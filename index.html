@@ -270,9 +270,14 @@ input:focus { border-color: #ff7e9d; }
 .tl-item .when { font-size: 11px; color: var(--text-faint); flex-shrink: 0; }
 /* 记录地点：移到卡片左下角 footer 行（原 meta 行内 40% 截断易挤掉），
    与互动操作条同一视觉层级；无地点的记录不渲染该行，布局不变 */
-.tl-place-bar { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-sub); margin-top: 7px; }
-.tl-place-bar .p-ico { font-size: 10.5px; opacity: .85; }
-.tl-place-bar .p-txt { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 地点：与互动操作条（♥/评论）同行——左「在哪」右「反应」，短记录不再多占一行。
+   独立渲染时（无互动条）靠左自成一格；与互动并存时挤右侧抢宽需截断 */
+.tl-place-bar { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-sub); min-width: 0; margin-right: auto; }
+.tl-place-bar .p-ico { font-size: 10.5px; opacity: .85; flex: none; }
+.tl-place-bar .p-txt { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 独立成行时（无互动条）保持原来的上下间距 */
+.tl-place-bar.solo { margin-top: 7px; }
+/* 与互动条同行时不用额外上边距（tl-react 自带 margin-top: 8px） */
 .tl-item .text { font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 .tl-item .text.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; } /* 长文本折叠，点「展开全文」放开 */
 .text-toggle { display: block; border: none; background: none; color: var(--primary); font-size: 12px; font-weight: 700; padding: 11px 0 3px; margin-top: -8px; cursor: pointer; position: relative; } /* 上下内边距拑开热区到 44px，与 text 的 margin 抵消保持原视觉间距 */
@@ -731,7 +736,6 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .place-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .place-chip { border: 1.5px solid var(--border-chip); background: var(--bg-soft); color: var(--text-main); border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place-chip:active { background: var(--bg-active); transform: scale(.96); }
-/* 「使用当前位置」选项：主色描边，与历史地点 chips 视觉区分 */ }
 #tlEditText, #tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
 #tlEditText:focus, #tlText:focus { border-color: #ff7e9d; }
 nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 0 -4px 16px rgba(245,87,127,.08); padding-bottom: env(safe-area-inset-bottom); max-width: 560px; width: 100%; margin: 0 auto; }
@@ -942,6 +946,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .tl-photos .ph.more::after { content: '+' attr(data-more); position: absolute; inset: 0; background: rgba(0,0,0,.45); color: #fff; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 /* 记录互动区：♥ 轻赞 + 一句回应（每条记录只有一条，由对方写） */
 .tl-react { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+/* 地点与互动同行：地点作为第一个子元素塞进 .tl-react，margin-right:auto 把按钮推到右侧 */
 .tl-like { display: inline-flex; align-items: center; gap: 4px; border: none; background: rgba(233,64,122,.08); color: #e9407a; font-size: 12px; padding: 5px 11px; border-radius: 999px; cursor: pointer; line-height: 1; font-family: inherit; transition: transform .15s ease, background .2s; -webkit-tap-highlight-color: transparent; }
 .tl-like:active { transform: scale(.9); }
 .tl-like.on { background: rgba(233,64,122,.18); font-weight: 600; }
@@ -3368,6 +3373,16 @@ function tlReactsHtml(t) {
       : `<button class="tl-reply-btn" type="button" onclick="tlReplyOpen('${esc(tid)}')"><span class="ic">💬</span>${cnt ? (cntMine ? '再评一句' : '评论') : '评论'}</button>`;
   }
   const bar = (likeHtml || replyBtn) ? `<div class="tl-react">${likeHtml}${replyBtn}</div>` : '';
+  // 地点并入互动操作条同一行（左地点右按钮）；无互动条时地点独占一行（solo 保持间距）
+  const placeBar = t.place
+    ? `<div class="tl-place-bar${bar ? '' : ' solo'}"><span class="p-ico">📍</span><span class="p-txt">${esc(t.place)}</span></div>`
+    : '';
+  let reactHtml = '';
+  if (bar) {
+    reactHtml = `<div class="tl-react">${placeBar}${likeHtml}${replyBtn}</div>`;
+  } else if (placeBar) {
+    reactHtml = placeBar;
+  }
 
   // 输入框（展开时）
   let inputHtml = '';
@@ -3381,8 +3396,8 @@ function tlReactsHtml(t) {
       + `</div>`;
   }
 
-  if (!bar && !listHtml && !inputHtml) return '';
-  return `${listHtml}${bar}${inputHtml}`;
+  if (!reactHtml && !listHtml && !inputHtml) return '';
+  return `${listHtml}${reactHtml}${inputHtml}`;
 }
 
 // 单条记录模板：meta → del → text → photo，位置由 DOM 顺序决定
@@ -3392,7 +3407,7 @@ function tlItemHtml(t) {
   const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
   const isTheirNew = theirFreshIds.includes(t.id); // 对方发的、本机还没看过：标「新」
   const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
-  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${t.place ? `<div class="tl-place-bar"><span class="p-ico">📍</span><span class="p-txt">${esc(t.place)}</span></div>` : ''}${tlReactsHtml(t)}</div>`;
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
 }
 
 function tlFindItemEl(root, id) {
@@ -3909,8 +3924,7 @@ function refocusPlace(targetInput) {
   if (!ipt) return;
   try { ipt.focus({ preventScroll: true }); } catch (e) { try { ipt.focus(); } catch (e2) {} }
 }
-// 渲染历史 chips：始终带一个「使用当前位置」选项（发起定位）+ 历史地点。
-// 设计动机：免打字选地点——80% 的记录发生在 10 个常用地点内，点一下即可；
+// 渲染历史 chips：免打字选地点——80% 的记录发生在 10 个常用地点内，点一下即可；
 // 输入时按已打文字实时过滤联想（见 filterPlaceChips）。
 function renderPlaceChips(targetInput) {
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
