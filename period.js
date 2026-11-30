@@ -250,24 +250,46 @@ function renderPeriods() {
   const st = dayState(today);
   let head = '还没有经期记录', sub = '记录一次经期的开始/结束日期，就会自动计算周期并预测下次经期';
   const todayDs0 = fmtDay(new Date());
+  // 预测置信度：样本 ≥3 次（有效间隔≥2 个）才称「约」，否则「初估」并鼓励多记录
+  const cycSamples = (() => {
+    const gaps = [];
+    for (let i = 0; i < Math.min(ps.length - 1, 5); i++) {
+      const g = diffDays(ps[i].start, ps[i + 1].start);
+      if (g >= 21 && g <= 45) gaps.push(g);
+    }
+    return gaps.length;
+  })();
+  const confid = cycSamples >= 2 ? '约' : '初估';
   // 超期未补结束日：明确提示去补填，而不是把日历整片染红让人以为数据错了
   const overdue = (S.periods || []).find(x => x && !x.deleted && x.start && !x.end && diffDays(todayDs0, x.start) >= ONGOING_MAX);
+  // 预测卡渲染：三种形态——hero（倒计时数字主视觉）/ big+按钮（经期中/超期）/ big（其它）
+  // 经期中未结束、超期未补两种状态都在卡内直接给「📍 今天结束」快捷按钮（原提示无动作）
   if (st === 'on') {
     const p = ps.find(x => today >= x.start && (!x.end || today <= x.end));
     const dayN = diffDays(today, p.start) + 1;
-    head = `🌹 经期第 ${dayN} 天`;
-    sub = p.end ? `本次记录到 ${p.end} 结束 · 多喝热水，好好休息` : '结束后记得补填结束日期，预测会更准 💕';
+    $('perPred').innerHTML = `<div class="big">🌹 经期第 ${dayN} 天</div>`
+      + (p && !p.end ? `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${p.id}')">📍 今天结束</button></div>` : '')
+      + `<div class="sub">${esc(p.end ? `本次记录到 ${p.end} 结束 · 多喝热水，好好休息` : '结束后记得补填结束日期，预测会更准 💕')}</div>`;
   } else if (overdue) {
     const dayN = diffDays(todayDs0, overdue.start) + 1;
-    head = '⚠️ 有一次经期还没填结束日';
-    sub = `${mdLabel(overdue.start)} 起已 ${dayN} 天 · 点下方「今天结束」补上，预测才会准`;
+    $('perPred').innerHTML = `<div class="big">⚠️ 有一次经期还没填结束日</div>`
+      + `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${overdue.id}')">📍 今天结束</button></div>`
+      + `<div class="sub">${esc(mdLabel(overdue.start) + ' 起已 ' + dayN + ' 天 · 点下方按钮补上，预测才会准')}</div>`;
   } else if (ps.length) {
     const nx = nextPeriod();
     const days = daysTo(nx);
-    head = days > 0 ? `距下次经期约 ${days} 天` : '下次经期预计就在这几天';
-    sub = `预计 ${fmtDay(nx)} 前后开始 · 平均周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天`;
+    const confTail = confid === '初估' ? ' · 多记几次更准' : '';
+    if (days > 0) {
+      // 视觉升级：倒计时数字为主视觉，日期与周期指标降为辅助行
+      $('perPred').innerHTML = `
+        <div class="pred-hero"><span class="ph-num">${days}</span><small>天后</small></div>
+        <div class="sub">预计 ${fmtDay(nx)} 前后开始（${confid}） · 周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天${confTail}</div>`;
+    } else {
+      $('perPred').innerHTML = `<div class="big">下次经期预计就在这几天</div><div class="sub">预计 ${fmtDay(nx)} 前后开始 · 平均周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天${confTail}</div>`;
+    }
+  } else {
+    $('perPred').innerHTML = `<div class="big">${esc(head)}</div><div class="sub">${esc(sub)}</div>`;
   }
-  $('perPred').innerHTML = `<div class="big">${esc(head)}</div><div class="sub">${esc(sub)}</div>`;
   // 列表：日期区间 + 本次天数 + 与上次间隔 + 记录时间；进行中可一键补填结束日
   const todayDs = fmtDay(new Date());
   $('perList').innerHTML = ps.length ? ps.map((p, i) => {

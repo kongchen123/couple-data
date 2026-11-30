@@ -191,6 +191,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 .per-home-body { background: var(--bg-soft); border-radius: 12px; padding: 10px 12px; }
 .per-home-main { font-size: 16px; font-weight: 700; color: var(--primary); line-height: 1.4; }
 .per-home-main.soon { color: #e8890a; }
+/* 关怀卡（对方端）：淡粉主色，语气软——它不是待办，是提醒 */
+.per-home-main.care { color: #d96a92; }
 .per-home-sub { font-size: 11.5px; color: var(--text-sub); margin-top: 3px; line-height: 1.5; }
 @media (prefers-color-scheme: dark) {
   .per-home-main.soon { color: #ffcf8a; }
@@ -402,6 +404,26 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .wp-year.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
 .capsule-item { position: relative; background: var(--bg-soft); border-radius: var(--radius-item); padding: 12px 14px; margin-bottom: 10px; }
 .capsule-item.locked { background: var(--bg-locked); }
+/* ---- 拆信仪式：已解锁未拆开的胶囊收成可点卡片，点击展开全文 ---- */
+.capsule-item.sealed-ready { background: var(--bg-card); border: 1.5px dashed var(--primary-light); cursor: pointer; transition: transform .15s; }
+.capsule-item.sealed-ready:active { transform: scale(.985); }
+.capsule-item .cap-tease { color: var(--text-sub); font-style: italic; }
+.capsule-item .cap-open-btn { margin-top: 10px; text-align: center; font-size: 13px; font-weight: 700; color: var(--primary); background: var(--primary-light); border-radius: 10px; padding: 9px 0; user-select: none; }
+/* 拆开瞬间：信纸展开——底色渐变到信纸色 + 轻微上浮 + 正文从信封里「抽出」（clip 展开） */
+.capsule-item.unsealing { animation: capUnseal .55s cubic-bezier(.22,.9,.32,1); }
+@keyframes capUnseal {
+  0% { transform: scale(.97) translateY(4px); box-shadow: 0 0 0 0 rgba(233,64,122,.25); background: linear-gradient(160deg, #fff8ec, #fffdf6); }
+  60% { transform: scale(1.01) translateY(0); box-shadow: 0 0 0 10px rgba(233,64,122,0); }
+  100% { transform: scale(1); }
+}
+/* 拆开后正文「信纸抽出」：clip-path 从左上角向右下展开 + 文字微移浮现 */
+.capsule-item.unsealing .text {
+  animation: capLetter .5s .12s cubic-bezier(.22,.9,.32,1) backwards;
+}
+@keyframes capLetter {
+  from { clip-path: inset(0 100% 0 0); opacity: .4; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
 .capsule-item .meta { font-size: 11px; color: var(--text-sub); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; padding-right: 30px; }
 .capsule-item .text { font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
 .badge { font-size: 10px; border-radius: 8px; padding: 2px 8px; font-weight: 700; }
@@ -426,6 +448,15 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .play-btn.loading { background: var(--play-loading); }
 .wave { display: flex; align-items: center; gap: 2px; height: 20px; }
 .wave .bar { width: 3px; height: 18px; border-radius: 2px; background: var(--wave-bar); transform-origin: center; animation: wave 0.9s ease-in-out infinite; will-change: transform; }
+/* 每根条随机相位与速度：固定 delay 时 8 根条同起同落像假浪；差异化后像真实声波 */
+.wave .bar:nth-child(1) { animation-duration: .72s; animation-delay: -.11s; }
+.wave .bar:nth-child(2) { animation-duration: .84s; animation-delay: -.32s; }
+.wave .bar:nth-child(3) { animation-duration: .68s; animation-delay: -.55s; }
+.wave .bar:nth-child(4) { animation-duration: .92s; animation-delay: -.2s; }
+.wave .bar:nth-child(5) { animation-duration: .76s; animation-delay: -.47s; }
+.wave .bar:nth-child(6) { animation-duration: .88s; animation-delay: -.05s; }
+.wave .bar:nth-child(7) { animation-duration: .7s; animation-delay: -.38s; }
+.wave .bar:nth-child(8) { animation-duration: .8s; animation-delay: -.62s; }
 /* 待上传缩略图：从 60px 小方块改成 84px，加序号角标，拖动时有落点提示 */
 #tlPreview.show, #tlEditPreview.show { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 #tlPreview .thumb, #tlEditPreview .thumb {
@@ -480,7 +511,12 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .cal-cell { aspect-ratio: 1; min-height: 32px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--text-cal); border-radius: 50%; }
 .cal-cell.dim { color: var(--text-dim); }
 .cal-cell.on { background: #ff8fa8; color: #fff; font-weight: 700; }
-.cal-cell.pred { background: #ffe3ea; color: #e9407a; }
+/* 预测格水波纹填充：进经期页时从中心扩散一次（clip-path circle 动画），贴合「周期」意象 */
+.cal-cell.pred { background: #ffe3ea; color: #e9407a; animation: predRipple .6s ease-out backwards; }
+@keyframes predRipple {
+  from { clip-path: circle(0% at 50% 50%); opacity: .3; }
+  to { clip-path: circle(75% at 50% 50%); opacity: 1; }
+}
 .cal-cell.today { box-shadow: inset 0 0 0 2px #e9407a; }
 .cal-legend { display: flex; gap: 14px; font-size: 11px; color: var(--text-sub); margin-top: 8px; flex-wrap: wrap; }
 .cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
@@ -508,6 +544,13 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .per-count { font-size: 12px; font-weight: 400; color: var(--text-sub); margin-left: auto; }
 .pred-card { background: var(--pred-grad); border-radius: var(--radius-item); padding: 12px 14px; margin-bottom: 10px; }
 .pred-card .big { font-size: 15px; font-weight: 700; color: #e9407a; }
+/* 预测卡 hero 形态：倒计时数字为主视觉（呼应首页 hero 的信息层级） */
+.pred-card .pred-hero { display: flex; align-items: baseline; gap: 5px; color: #e9407a; }
+.pred-card .pred-hero .ph-num { font-size: 40px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pred-card .pred-hero small { font-size: 15px; font-weight: 600; }
+/* 预测卡内的快捷动作行：把「提示」变成「动作」（今天结束），不用去列表里找 */
+.pred-card .per-act-row { margin-top: 8px; }
+.pred-card .per-act-row .btn { background: #fff; color: #e9407a; border: none; box-shadow: 0 2px 8px rgba(233,64,122,.18); }
 .pred-card .sub { font-size: 12px; color: var(--text-sub); margin-top: 4px; line-height: 1.6; }
 .sync-state { font-size: 12px; color: var(--text-sub); margin-top: 8px; }
 /* ---- 本地缓存卡片 ---- */
@@ -590,7 +633,7 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
    小屏（如 iPhone SE 568px 高）也不会被面板+键盘挤爆。 */
 #dpMask, #wpMask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 116; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; }
 #dpMask.show, #wpMask.show { opacity: 1; visibility: visible; }
-#dpPanel, #wpPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.92); opacity: 0; visibility: hidden; pointer-events: none; width: calc(100% - 36px); max-width: 420px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-card); border-radius: 18px; padding: 14px 16px 12px; z-index: 117; box-shadow: 0 12px 40px rgba(0,0,0,.24); transition: transform .16s ease-in, opacity .16s, visibility .16s; }
+#dpPanel, #wpPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.92); opacity: 0; visibility: hidden; pointer-events: none; width: calc(100% - 36px); max-width: 340px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-card); border-radius: 18px; padding: 12px 14px; z-index: 117; box-shadow: 0 12px 40px rgba(0,0,0,.24); transition: transform .16s ease-in, opacity .16s, visibility .16s; }
 #dpPanel.show, #wpPanel.show { transform: translate(-50%, -50%) scale(1); opacity: 1; visibility: visible; pointer-events: auto; transition: transform .22s cubic-bezier(.22,.9,.32,1), opacity .22s ease-out; }
 .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .dp-title { font-size: 15px; font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; border: none; background: none; cursor: pointer; padding: 4px 10px; border-radius: 8px; }
@@ -691,25 +734,6 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 #undoToast { position: fixed; left: 50%; bottom: calc(148px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); background: rgba(74,59,64,.94); color: #fff; font-size: 13px; padding: 7px 7px 7px 16px; border-radius: 22px; z-index: 99; opacity: 0; visibility: hidden; transition: opacity .25s, transform .25s, visibility .25s; pointer-events: none; display: flex; align-items: center; gap: 10px; max-width: 86vw; }
 #undoToast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); pointer-events: auto; }
 #undoToast .undo-btn { border: none; background: #ff8fa8; color: #fff; font-size: 12.5px; font-weight: 700; border-radius: 14px; padding: 5px 13px; cursor: pointer; flex-shrink: 0; }
-
-/* 新版本提示：比撤销条高一层，两者同时出现也不打架 */
-/* 底部间距 = 撤销条高度(43) + 间隙(10) + 撤销条自身 bottom(140) = 193。
-   撤销条 148 → 140（仍高于 FAB 的 72~128，不会压到浮动按钮），
-   更新提示 210 → 193，两条一起下移贴近底部内容区。
-   同时整体放大一档：字号 13→15、内边距 9→12、圆角 22→26、图标 14→17，
-   原来那条“扁扁的细条”变饱满，不再是页面中间一根孤零零的窄条 */
-#swToast { position: fixed; left: 50%; bottom: calc(235px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); background: rgba(74,59,64,.94); color: #fff; font-size: 15px; padding: 12px 12px 12px 16px; border-radius: 26px; z-index: 100; opacity: 0; visibility: hidden; transition: opacity .25s, transform .25s, visibility .25s; pointer-events: none; display: flex; align-items: center; gap: 11px; width: max-content; max-width: 92vw; box-shadow: 0 8px 26px rgba(74,59,64,.28); }
-#swToast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); pointer-events: auto; }
-#swToast .sw-ico { flex-shrink: 0; font-size: 17px; }
-/* min-width 是这条提示的关键：窄屏下若允许无限收缩，文字会被按钮挤成 1 列
-   （实测 375px 屏：消息区只剩 6px 宽，条高从 45px 涨到 135px） */
-#swToast #swMsg { flex: 1 1 auto; min-width: 108px; line-height: 1.4; }
-#swToast .sw-btn { border: none; background: #ff8fa8; color: #fff; font-size: 14px; font-weight: 700; border-radius: 16px; padding: 7px 15px; cursor: pointer; flex-shrink: 0; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
-/* 「稍后」改 ✕ 图标：文字版要占 40px，窄屏下正是它把消息区挤没了 */
-#swToast .sw-x { border: none; background: transparent; color: #cbb6bd; font-size: 17px; line-height: 1; padding: 8px 6px 8px 3px; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
-@media (prefers-color-scheme: dark) {
-  #swToast { background: rgba(58,42,49,.96); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
-}
 /* ---- 时间线动作面板 & 编辑面板：底部弹层（长按记录或点 ⋯ 呼出） ---- */
 #asMask, #tlEditMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; }
 #asMask.show, #tlEditMask.show, #tlComposeMask.show { opacity: 1; visibility: visible; transition: opacity .25s ease-out; }
@@ -807,6 +831,9 @@ nav.tabbar button { position: relative; }
   .cache-badge.warn { background: #331f24; color: #d98a99; }
   .chip.tag-new { color: #b39aa4; }
 }
+/* ---- 空状态呼吸浮动：让「空」不显得死 ---- */
+.empty .ico { display: inline-block; animation: emptyBreath 3.2s ease-in-out infinite; }
+@keyframes emptyBreath { 50% { transform: translateY(-4px); } }
 /* ---- 无障碍：动效降级 + 键盘焦点可见 ---- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -950,6 +977,24 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .tl-like { display: inline-flex; align-items: center; gap: 4px; border: none; background: rgba(233,64,122,.08); color: #e9407a; font-size: 12px; padding: 5px 11px; border-radius: 999px; cursor: pointer; line-height: 1; font-family: inherit; transition: transform .15s ease, background .2s; -webkit-tap-highlight-color: transparent; }
 .tl-like:active { transform: scale(.9); }
 .tl-like.on { background: rgba(233,64,122,.18); font-weight: 600; }
+/* 点赞爆心：.on 瞬间 ❤ 弹跳 + 六颗粉色粒子从按钮中心向外飞散 */
+.tl-like.burst .ic { display: inline-block; animation: likePop .35s cubic-bezier(.22,1.4,.36,1); }
+@keyframes likePop {
+  0% { transform: scale(.4); }
+  55% { transform: scale(1.5); }
+  100% { transform: scale(1); }
+}
+.tl-like.burst::after {
+  content: ''; position: absolute; left: 14px; top: 50%; width: 4px; height: 4px;
+  pointer-events: none; border-radius: 50%;
+  background: radial-gradient(circle, #e9407a 55%, transparent 60%);
+  box-shadow: -7px -5px 0 0 #ff8fa8, 8px -6px 0 0 #ffb3c6, -8px 5px 0 0 #e9407a, 7px 6px 0 0 #ff8fa8, 0 -8px 0 0 #ffb3c6, 0 8px 0 0 #e9407a;
+  animation: likeBurst .45s ease-out forwards;
+}
+@keyframes likeBurst {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(.4); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(2.4); }
+}
 .tl-like.static { cursor: default; }
 .tl-like.static:active { transform: none; }
 .tl-react .ic { font-size: 13px; line-height: 1; }
@@ -1086,7 +1131,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
         <input type="date" id="capDate" readonly onclick="openDatePicker('capDate')">
         <button class="btn small" onclick="addCapsule()">🔒 封存</button>
       </div>
-      <p class="tips">默认一年后解锁；未到期的信件内容会以 ♥ 遮蔽，仪式感拉满</p>
+      <p class="tips">默认一个月后解锁（可改日期）；未到期的信件内容会以 ♥ 遮蔽，仪式感拉满</p>
     </div>
     <div class="scroll-area"><div id="capList"></div></div>
   </section>
@@ -1315,13 +1360,6 @@ button.exam-cell { width: 100%; cursor: pointer; }
 <div id="uploadBar"><span id="uploadTxt">上传中…</span><button type="button" onclick="cancelUpload()">取消</button></div>
 <button class="fab" id="fab" onclick="fabAction()" aria-label="写一条记录">✍️</button>
 <div class="toast" id="toast"></div>
-<!-- 新版本提示：SW 激活接管后出现，避免用户长期跑着旧页面却不知道 -->
-<div id="swToast" role="status" aria-live="polite">
-  <span class="sw-ico">✨</span>
-  <span id="swMsg">小站有新版本啦</span>
-  <button class="sw-btn" onclick="swReload()">立即更新</button>
-  <button class="sw-x" onclick="swDismiss()" aria-label="稍后再说">✕</button>
-</div>
 <!-- 站内确认弹层：替代原生 confirm -->
 <div id="cfMask" onclick="cfCancel(event)">
   <div id="cfPanel" role="dialog" aria-modal="true" aria-label="确认操作">
@@ -1684,9 +1722,28 @@ let toastTimer;
 function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); const dur = ms || Math.min(4200, 1600 + String(msg || '').length * 45); toastTimer = setTimeout(() => t.classList.remove('show'), dur); }
 /* ---- 站内确认弹层（替代原生 confirm）+ 删除撤销 ---- */
 let cfCallback = null;
-function askConfirm(msg, cb, okLabel) { cfCallback = cb; $('cfMsg').textContent = msg; const b = $('cfOkBtn'); if (b) { b.textContent = okLabel || '删除'; b.className = okLabel ? 'btn small' : 'btn small danger'; } $('cfMask').classList.add('show'); ovPush('confirm'); }
-function cfCancel(e) { if (e && e.target && e.target.id !== 'cfMask') return; $('cfMask').classList.remove('show'); cfCallback = null; ovPop('confirm'); }
-function cfOk() { const cb = cfCallback; $('cfMask').classList.remove('show'); cfCallback = null; ovPop('confirm'); if (cb) cb(); }
+function askConfirm(msg, cb, okLabel) { cfCallback = cb; cfCleanupCb = null; cfHidePreview(); $('cfMsg').textContent = msg; const b = $('cfOkBtn'); if (b) { b.textContent = okLabel || '删除'; b.className = okLabel ? 'btn small' : 'btn small danger'; } $('cfMask').classList.add('show'); ovPush('confirm'); }
+// 确认弹窗三键扩展：在「取消/确定」前插一个可选动作键（如语音试听）。
+// cleanupCb 在弹窗关闭时调用（保存/取消/遮罩点击都会走），用于回收试听资源。
+let cfCleanupCb = null;
+function cfAddPreview(label, fn, cleanupCb) {
+  cfCleanupCb = cleanupCb || null;
+  const bar = $('cfBtns');
+  if (!bar) return;
+  cfHidePreview();
+  const btn = document.createElement('button');
+  btn.className = 'btn small ghost';
+  btn.id = 'cfPreviewBtn';
+  btn.textContent = label;
+  btn.onclick = fn;
+  bar.insertBefore(btn, bar.firstChild);
+}
+function cfHidePreview() {
+  const old = $('cfPreviewBtn');
+  if (old) old.remove();
+}
+function cfCancel(e) { if (e && e.target && e.target.id !== 'cfMask') return; $('cfMask').classList.remove('show'); cfHidePreview(); const c = cfCleanupCb; cfCleanupCb = null; cfCallback = null; ovPop('confirm'); if (c) c(); }
+function cfOk() { const cb = cfCallback; const c = cfCleanupCb; $('cfMask').classList.remove('show'); cfHidePreview(); cfCleanupCb = null; cfCallback = null; ovPop('confirm'); if (c) c(); if (cb) cb(); }
 let undoFn = null, undoTimer = null;
 function showUndo(msg, fn) {
   undoFn = fn; $('undoMsg').textContent = msg;
@@ -2612,6 +2669,31 @@ onSwipe($('countPager'), {
 // 尺寸变化后按当前页重新定高
 window.addEventListener('resize', syncCountHeight);
 
+/* ---- 纪念日数字滚动：每天首次打开首页，数字从 0 滚到当前天数（~700ms）----
+   给「每一天都在积累」一个可感知的载体。只在每天首次渲染时播放：
+   存 coupleDaysRollAt 记录上次播放的日期，同一天内切页/重渲染都不再重播。
+   数字过大时从 70% 处起滚（3000 天从 0 滚太拖沓）。 */
+const DAYS_ROLL_KEY = 'coupleDaysRollAt';
+function setDaysCounter(el, val) {
+  if (!el) return;
+  if (typeof val !== 'number') { el.textContent = val; return; }
+  let lastDay = '';
+  try { lastDay = localStorage.getItem(DAYS_ROLL_KEY) || ''; } catch (e) {}
+  const today = fmtDay(new Date());
+  if (lastDay === today) { el.textContent = String(val); return; } // 今天已播过，直接显示
+  try { localStorage.setItem(DAYS_ROLL_KEY, today); } catch (e) {}
+  const from = Math.max(0, Math.floor(val * 0.7)); // 大数字只滚最后 30%
+  const t0 = performance.now();
+  const DUR = 700;
+  const step = (t) => {
+    const p = Math.min(1, (t - t0) / DUR);
+    const eased = 1 - Math.pow(1 - p, 3); // ease-out cubic
+    el.textContent = String(Math.round(from + (val - from) * eased));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 // 轨道高度跟随当前页，避免短页留大片空白
 function syncCountHeight() {
   const track = $('countList');
@@ -2624,6 +2706,8 @@ function syncCountHeight() {
 
 /* ---- 首页经期速览：无记录时整块隐藏，避免空卡片占位 ---- */
 // 复用 nextPeriod / avgCycle / avgLen / dayState，保证与「经期记录」页的预测口径完全一致
+// 双视角：录入方看管理态（现状），对方看关怀卡（「TA 的经期约 N 天后 · 多担待」）。
+// 录入方按数据推断（谁录的记录谁负责），不硬编码 me 值——换手机/改身份也不会错。
 function renderHomePeriod() {
   const card = $('homePerCard'), body = $('homePerBody');
   if (!card || !body) return;
@@ -2632,6 +2716,32 @@ function renderHomePeriod() {
   card.style.display = '';
   const td = fmtDay(new Date());
   const st = dayState(td);
+  // 录入方推断：经期记录的 author 是谁（periods 无 author 字段的历史数据按「本机=me1 录入方」回退，
+  // 因为经期功能一直只在一台设备上用）
+  const recAuthor = ps[0].author || '';
+  const isRecorder = recAuthor ? recAuthor === myName() : S.me === 1;
+  /* ---- 对方端：关怀卡（不暴露细节天数区间，只给「怎么对待 TA」） ---- */
+  if (!isRecorder) {
+    const nx = nextPeriod();
+    const d = daysTo(nx);
+    let care = '', tip = '';
+    if (st === 'on') {
+      const p = ps.find(x => td >= x.start && (!x.end || td <= x.end));
+      care = `TA 的经期进行中（第 ${diffDays(td, p.start) + 1} 天）`;
+      tip = '多担待 ❤ 递杯热水、别惹 TA 生气';
+    } else if (d !== null && d <= 3) {
+      care = d > 0 ? `TA 的经期快到了 · ${d} 天后` : 'TA 的经期预计就在这几天';
+      tip = '这几天多体贴一点，情绪波动不是 TA 的错 ✿';
+    } else {
+      // 平时：轻提醒即可，不占视觉重量
+      care = d > 0 ? `TA 的经期约 ${d} 天后` : '';
+      tip = d > 0 ? '可以提前留意 TA 最近的状态' : '';
+    }
+    if (!care) { card.style.display = 'none'; return; }
+    body.innerHTML = `<div class="per-home-main care">${esc(care)}</div><div class="per-home-sub">${esc(tip)}</div>`;
+    return;
+  }
+  /* ---- 录入方：管理态（原逻辑不动） ---- */
   let main = '', sub = '', cls = '';
   if (st === 'on') {
     // 今日在经期中：显示第几天，未填结束日时提醒补填
@@ -2654,7 +2764,7 @@ function renderHome() {
   const ann = S.anniversary;
   $('hTitle').textContent = `${S.name1 || '我'} ♥ ${S.name2 || 'TA'}`;
   $('hSub').textContent = `${S.name1 || '我'} 和 ${S.name2 || 'TA'} 的专属空间`;
-  $('hDays').textContent = ann ? Math.max(0, diffDays(fmtDay(new Date()), ann)) : '—';
+  setDaysCounter($('hDays'), ann ? Math.max(0, diffDays(fmtDay(new Date()), ann)) : '—');
   $('hSince').textContent = ann ? `自 ${ann.replace(/-/g, ' . ')} 起，一直在一起` : '去「设置」里填上在一起的日子吧';  // 今日农历（含干支纪年）
   const lt = solarToLunar(new Date());
   $('hLunar').textContent = lt ? `农历${lunarMonthName(lt.month, lt.isLeap)}${lunarDayName(lt.day)} · ${ganzhiYear(lt.year)}年` : '';
@@ -3248,8 +3358,15 @@ function toggleLike(tid) {
     else S.reactions.push({ id: rid, tid, kind: 'like', author: me, createdAt: Date.now(), updatedAt: Date.now() });
   }
   if (tlIncrementalUpdate(t)) tlSkipRender = 1;
-  if (!live) buzz(18); // 只有点赞震，取消不震
+  if (!live) { buzz(18); likeBurstFx(tid); } // 只有点赞震+爆心，取消不震
   commit('reactions', 'trash');
+}
+// 点赞爆心动画：给刚变 .on 的 ♥ 按钮加 .burst 类，动画播完移除（可重复触发）
+function likeBurstFx(tid) {
+  const btn = document.querySelector(`.tl-like[onclick*="'${tid}'"]`);
+  if (!btn) return;
+  btn.classList.add('burst');
+  setTimeout(() => btn.classList.remove('burst'), 500);
 }
 // 新增一条评论：每人每条记录最多 REPLY_MAX_PER_USER 条
 function addReply(tid, text) {
@@ -3851,11 +3968,42 @@ async function addTimeline() {
   if (place) rec.place = place; // 空地点不写字段，保持旧数据结构干净
   addListItem('timeline', rec);
   $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); buzz(20); toast('已记录 ❤');
+  heartFly(); // 一颗 ❤ 飞行动画：从发布面板飞向时间线顶部
   // 日期回到今天：否则连续写第二条时会沿用上一条的日期（不报错，但记错时间）
   $('tlDate').value = fmtDay(new Date());
 }
 // 一条记录的照片列表：新数据用 photos 数组，旧数据回落到单张 photo
 function itemPhotos(t) { return Array.isArray(t.photos) && t.photos.length ? t.photos.filter(Boolean) : (t.photo ? [t.photo] : []); }
+/* ---- 发布成功 ❤ 飞行动画：从发布按钮位置飞向时间线列表顶部 ----
+   生成一个固定定位的 ❤ 元素，贝塞尔曲线位移 + 缩小淡出，400ms 后自移除。
+   找不到参考元素（面板已关）时静默跳过——动画是锦上添花，永不阻塞主流程。 */
+function heartFly() {
+  try {
+    const from = $('tlAdd') || $('fab');
+    const to = $('tlList');
+    if (!from || !to || typeof from.getBoundingClientRect !== 'function') return;
+    const fr = from.getBoundingClientRect();
+    const tr = to.getBoundingClientRect();
+    if (!fr.width || !tr.height) return;
+    const h = document.createElement('div');
+    h.textContent = '❤';
+    h.style.cssText = `position:fixed;left:${fr.left + fr.width / 2}px;top:${fr.top + fr.height / 2}px;font-size:22px;z-index:200;pointer-events:none;transform:translate(-50%,-50%);will-change:transform,opacity;`;
+    document.body.appendChild(h);
+    const dx = (tr.left + tr.width / 2) - (fr.left + fr.width / 2);
+    const dy = (tr.top + 30) - (fr.top + fr.height / 2);
+    const t0 = performance.now();
+    const DUR = 480;
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / DUR);
+      const ease = 1 - Math.pow(1 - p, 2);
+      h.style.transform = `translate(calc(-50% + ${dx * ease}px), calc(-50% + ${dy * ease - 40 * Math.sin(Math.PI * p)}px)) scale(${1 - 0.4 * p})`;
+      h.style.opacity = String(1 - 0.6 * p);
+      if (p < 1) requestAnimationFrame(step);
+      else h.remove();
+    };
+    requestAnimationFrame(step);
+  } catch (e) { /* 动画失败不影响发布 */ }
+}
 // 时间线照片区：单张保持原比例大图；多张排成网格，最后一张可显示 +N
 function tlPhotosHtml(t) {
   const photos = itemPhotos(t);
@@ -4952,16 +5100,23 @@ function toggleWish(id) {
   touch(w); w.done = !w.done; commit('wishes');
   if (w.done) {
     buzz(25); toast('又完成一个心愿，恭喜！🎉');
-    // 心愿→时间线闭环：完成时给一个入口把此刻写进时间线（可跳过，不影响勾选本身）
+    // 心愿→时间线闭环：完成时给一个**非阻断**入口写纪念（原来弹 askConfirm，
+    // 连续勾选多个心愿时每勾一个就要读+选一次弹窗，打断操作流）。
+    // 用撤销条形态（底部小条 + 动作按钮，5 秒自动消失）：点「写记录」预填发布面板，
+    // 不点也不影响勾选结果本身。
     const text = '❤ 完成了心愿：' + (w.text || '');
-    askConfirm('写一条时间线记录纪念一下？\n「' + (w.text || '') + '」', () => {
+    showUndo('🎉 ' + (w.text || '').slice(0, 18) + (w.text && w.text.length > 18 ? '…' : ''), () => {
       // 预填进发布面板：用户可改文字/加照片/加地点，点发布才真正入库
       tlComposeOpen();
       $('tlText').value = text;
       $('tlPlace').value = w.place || ''; // 心愿无地点字段，占位留空
       // 覆盖草稿：预填内容即视为当前草稿，避免关闭面板时旧草稿把预填顶掉
       try { localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: fmtDay(new Date()), place: '', at: Date.now() })); } catch (e) {}
-    }, '写记录');
+    });
+    // 撤销条按钮文案改为「写记录」（showUndo 的按钮文字是全局的，改完记得恢复）——
+    // 撤销条同时被删除场景使用，这里直接改 DOM 文本，hideUndo 时不还原也无妨（下次 showUndo 的调用方自己写文案）
+    const ub = document.querySelector('#undoToast .undo-btn');
+    if (ub) ub.textContent = '写记录';
   }
 }
 const delWish = (id) => quickDel('wishes', id);
@@ -4970,7 +5125,7 @@ const delWish = (id) => quickDel('wishes', id);
 function blurText(t) { return String(t == null ? '' : t).replace(/[^\s]/g, '♥'); }
 function renderCapsules() {
   const freshCap = _capNewId; _capNewId = '';
-  if (!$('capDate').value) { const d = new Date(); d.setFullYear(d.getFullYear() + 1); $('capDate').value = fmtDay(d); }
+  if (!$('capDate').value) { const d = new Date(); d.setMonth(d.getMonth() + 1); $('capDate').value = fmtDay(d); }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   // 兼容外部导入：unlockAt 可能是时间戳数字或 Date 字符串，统一成 'YYYY-MM-DD' 再比较
   const capDay = (v) => {
@@ -4984,9 +5139,39 @@ function renderCapsules() {
   const list = [...S.capsules].filter(c => !c.deleted)
     .map(c => { const ud = capDay(c.unlockAt); return Object.assign({}, c, { unlockAt: ud || c.unlockAt, unlocked: ud ? ud <= fmtDay(today) : false, daysLeft: ud ? Math.max(0, diffDays(ud, fmtDay(today))) : 0 }); })
     .sort((a, b) => (a.unlocked === b.unlocked) ? (a.unlocked ? b.createdAt - a.createdAt : String(a.unlockAt || '').localeCompare(String(b.unlockAt || ''))) : (a.unlocked ? 1 : -1));
-  $('capList').innerHTML = list.length
-    ? list.map(c => `<div class="capsule-item${c.id === freshCap ? ' anim-new' : ''} ${c.unlocked ? '' : 'locked'}"><div class="meta"><span class="badge ${c.unlocked ? 'open' : 'lock'}">${c.unlocked ? '已解锁' : `🔒 ${c.daysLeft} 天后开启`}</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${c.unlocked ? linkify(c.text) : esc(blurText(c.text))}</div>${c.unlocked ? '' : `<div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div>`}</div>`).join('')
-    : '<div class="empty"><i class="ico">💌</i>还没有封存的信<br>给未来的 TA 写一封吧</div>';
+  // 已解锁的胶囊：默认收起为「可拆」卡片，点击「拆开」才展开全文——
+  // 拆信要有仪式感（展开动画 + 震动），而不是解锁那天内容就静静躺在列表里。
+  // 展开状态存在 capOpenIds（会话内），刷新后恢复收起（仪式感每次都值得重演一次）。
+  // 例外：刚封存的当日解锁胶囊（自定义解锁日=今天）直接展开，不再要求「拆」一遍
+  const openHtml = list.filter(c => c.unlocked && (capOpenIds.has(c.id) || c.id === freshCap)).map(c => capOpenHtml(c, c.id === freshCap)).join('');
+  const sealedHtml = list.filter(c => c.unlocked && !capOpenIds.has(c.id) && c.id !== freshCap).map(c => capSealedHtml(c)).join('');
+  const lockedHtml = list.filter(c => !c.unlocked).map(c => capLockedHtml(c)).join('');
+  $('capList').innerHTML = (list.length
+    ? openHtml + sealedHtml + lockedHtml
+    : '<div class="empty"><i class="ico">💌</i>还没有封存的信<br>给未来的 TA 写一封吧</div>');
+}
+// 会话内「已拆开」的胶囊 id 集合（不持久化：每次进来重新演一遍拆信）
+let capOpenIds = new Set();
+function capOpenHtml(c, withAnim) {
+  return `<div class="capsule-item${withAnim ? ' anim-new' : ''}" data-cap="${esc(c.id)}"><div class="meta"><span class="badge open">已解锁</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${linkify(c.text)}</div><div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div></div>`;
+}
+function capSealedHtml(c) {
+  return `<div class="capsule-item sealed-ready" onclick="capOpen('${c.id}')"><div class="meta"><span class="badge open">💌 已可拆开</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><div class="text cap-tease">有一封信已到拆开的时间…</div><div class="cap-open-btn">✨ 拆开这封信</div></div>`;
+}
+function capLockedHtml(c) {
+  return `<div class="capsule-item locked"><div class="meta"><span class="badge lock">🔒 ${c.daysLeft} 天后开启</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${esc(blurText(c.text))}</div><div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div></div>`;
+}
+// 拆信：加入已开集合 → 重渲染出全文（带展开动画）+ 震动
+function capOpen(id) {
+  if (!capOpenIds.has(id)) {
+    capOpenIds.add(id);
+    buzz(30);
+    toast('信拆开啦 💌');
+  }
+  renderCapsules();
+  // 给刚拆开的条目加展开动画类（下一帧移除即播一次）
+  const el = document.querySelector(`.capsule-item[data-cap="${id}"]`);
+  if (el) requestAnimationFrame(() => el.classList.add('unsealing'));
 }
 let _capNewId = ''; // 刚添加的胶囊 id：入场动画播一次即清
 function addCapsule() {
@@ -5277,8 +5462,14 @@ async function onRecordStop() {
   reader.onerror = () => { console.error('录音读取失败：', reader.error); toast('录音读取失败 ❌'); };
   reader.onload = ev => {
     const dataUrl = ev.target.result;
-    // 二次确认：录完先问一句，避免误触直接存进云端
+    // 二次确认：录完先问一句，避免误触直接存进云端。
+    // 「试听」直接用常驻播放器播 Blob URL——不走列表播放状态机（playingId 不动，
+    // 列表 UI 不闪烁），弹窗保持打开，听完再决定保存或取消（取消即丢弃，可重录）。
+    const previewUrl = blobToUrl(blob);
     askConfirm(`保存这段 ${fmtSec(dur)} 的语音吗？`, async () => {
+      // 弹窗确认保存：若还在试听，先停掉再上传（避免试听声与上传动画重叠）
+      const a0 = voicePlayer();
+      if (previewUrl && a0 && !a0.paused && a0.src === previewUrl) { try { a0.pause(); } catch (e) {} }
       const id = uid();
       showUpload('语音上传中…');
       try {
@@ -5292,6 +5483,20 @@ async function onRecordStop() {
         toast('语音上传失败，请检查网络 ❌');
       } finally { hideUpload(); }
     }, '保存');
+    // 试听按钮：确认弹窗支持三键（试听 / 保存 / 取消），听完不满意取消即可重录
+    const a = voicePlayer();
+    if (previewUrl && a) {
+      cfAddPreview('▶ 试听', () => {
+        if (!a.paused && a.src === previewUrl) { a.pause(); return; } // 再点一次暂停
+        a.src = previewUrl;
+        a.onended = () => { try { a.removeAttribute('src'); } catch (e) {} }; // 试听结束清 src，避免常驻播放器残留状态
+        a.play().catch(() => { toast('试听播放失败'); });
+        // 播完自动停在开头；用户随时可点「保存」或「取消」
+      }, () => { // 弹窗关闭（保存或取消）时清理试听
+        try { a.pause(); a.removeAttribute('src'); a.onended = null; } catch (e) {}
+        try { URL.revokeObjectURL(previewUrl); } catch (e) {}
+      });
+    }
   };
   reader.readAsDataURL(blob);
 }
@@ -6266,14 +6471,23 @@ function enablePullRefresh(pageEl) {
   area.insertBefore(ind, area.firstChild);
   const txt = ind.querySelector('.txt');
   const THRESHOLD = 60;
-  let startY = 0, dist = 0, active = false, loading = false;
+  let startY = 0, startX = 0, dist = 0, active = false, loading = false, axisOk = false;
   area.addEventListener('touchstart', e => {
     if (loading || area.scrollTop > 0) return;
-    startY = e.touches[0].clientY; dist = 0; active = true;
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; active = true; axisOk = false;
   }, { passive: true });
   area.addEventListener('touchmove', e => {
     if (!active || loading) return;
-    dist = e.touches[0].clientY - startY;
+    const dy = e.touches[0].clientY - startY;
+    const dx = e.touches[0].clientX - startX;
+    // 轴向判定（与左右滑动切页的标准对齐，且更严格）：只有纵向明显占优才认领下拉手势。
+    // 原来只看 dy，斜 45° 的滑屏手势会被下拉刷新和切页同时认领——表现为翻页时列表先被拉出一段。
+    if (!axisOk) {
+      if (dy > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) axisOk = true;
+      else if (Math.abs(dx) > 8 || dy < -8) { active = false; return; } // 横向意图/向上滚：放弃，交给切页或滚动
+    }
+    if (!axisOk) return;
+    dist = dy;
     if (dist <= 0) { ind.style.height = '0px'; ind.classList.remove('ready'); return; }
     if (e.cancelable) e.preventDefault();
     const h = Math.min(dist * 0.5, 80);
@@ -6438,46 +6652,18 @@ boot().catch(err => console.error('启动同步流程异常：', err));
 })();
 
 // PWA：注册 Service Worker（离线可用 + 添加到主屏幕）；个别浏览器/无痕模式不支持，失败不影响使用
-// 更新提示：sw.js 用 skipWaiting + clients.claim，新版本会直接接管，因此
-// 监听 controllerchange 才知道“已经换到新版”。
-// 判定“首次安装 vs 版本更新”不能看 navigator.serviceWorker.controller（注销/接管
-// 都是异步的，读数不可靠），改用 localStorage 里持久化的标记：
-// 没标记 = 这辈子第一次用 → 静默写标记，不弹；有标记 = 之前用过 → 真更新，弹。
-const SW_SEEN_KEY = 'coupleSwSeen';
-let swSeenBefore = false;
-try { swSeenBefore = localStorage.getItem(SW_SEEN_KEY) === '1'; } catch (e) {}
-function swMarkSeen() { try { localStorage.setItem(SW_SEEN_KEY, '1'); } catch (e) {} }
-function swShowToast(msg) {
-  const el = $('swToast'); if (!el) return;
-  const m = $('swMsg'); if (m && msg) m.textContent = msg;
-  el.classList.add('show');
-}
-function swDismiss() { const el = $('swToast'); if (el) el.classList.remove('show'); }
-// 用户点「立即更新」：直接 reload 拿到新版页面（数据在 localStorage，不会丢）
-function swReload() {
-  swDismiss();
-  try { location.reload(); } catch (e) { location.href = location.pathname; }
-}
+// 更新策略：静默。sw.js 用 skipWaiting + clients.claim，新版本下载完直接接管，
+// 用户下次自然看到新页面——不再弹「有新版本」提示（弹出时更新其实已完成，
+// 信息量为零且打断操作）。数据全在 localStorage + 云端，刷新与否都不会丢。
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  // 页面一打开就写标记：这样本次会话之后的任何接管都算“更新”而不是“首装”
-  const isFirstRun = !swSeenBefore;
-  if (isFirstRun) swMarkSeen();
-
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
-      // 上次没接管成功的 waiting worker：已有标识才提示
-      if (reg.waiting && !isFirstRun) swShowToast('小站有新版本啦');
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing; if (!nw) return;
-        nw.addEventListener('statechange', () => {
-          if (nw.state === 'activated' && !isFirstRun) swShowToast('小站有新版本啦');
-        });
-      });
-    }).catch(e => console.warn('Service Worker 注册失败：', e));
-    // 新 SW 接管：首次使用不打扰（用户压根还没用过旧版）
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!isFirstRun) swShowToast('小站有新版本啦');
-    });
+    navigator.serviceWorker.register('./sw.js')
+      .then((reg) => {
+        // waiting worker（旧版滞留的极端场景）：skipWaiting 已在 sw.js install 时调用，
+        // 这里不需要任何提示——它激活后自然接管
+        void reg;
+      })
+      .catch(e => console.warn('Service Worker 注册失败：', e));
   });
 }
 </script>
