@@ -4610,10 +4610,10 @@ function renderWishes() {
     const dn = arr.filter(w => w.done).length;
     const exp = wpExpired(k);
     return `<div class="wish-group"><div class="wish-group-head"><span class="wish-g-label">${esc(wpLabel(k))}</span><span class="wish-g-cnt">${dn}/${arr.length}</span>${exp ? '<span class="wish-g-od">已过期</span>' : ''}</div>`
-      + arr.map(w => wishItemHtml(w, exp && !w.done)).join('') + '</div>';
+      + arr.map(w => wishItemHtml(w, exp && !w.done, freshWish)).join('') + '</div>';
   }).join('');
 }
-function wishItemHtml(w, showRoll) {
+function wishItemHtml(w, showRoll, freshWish) {
   return `<div class="wish-item${w.id === freshWish ? ' anim-new' : ''}${w.done ? ' done' : ''}${showRoll ? ' overdue' : ''}">`
     + `<input type="checkbox" ${w.done ? 'checked' : ''} onchange="toggleWish('${w.id}')">`
     + `<span class="text">${esc(w.text)}</span>`
