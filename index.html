@@ -268,8 +268,11 @@ input:focus { border-color: #ff7e9d; }
 .tl-tag { display: inline-block; font-size: 10.5px; color: #8a6e78; background: #fff5f7; border: 1px solid #f3dee4; border-radius: 8px; padding: 1px 8px; } /* 标签只出现在 meta 行内，无需独立 margin */
 .tl-item.who2 .who { color: #e9407a; background: var(--who2-bg); }
 .tl-item .when { font-size: 11px; color: var(--text-faint); flex-shrink: 0; }
-/* 记录地点：淡色小字，紧随标签之后；过长截断不换行，完整内容点条目可见（正文/编辑面板里） */
-.tl-item .tl-place { font-size: 11px; color: var(--text-sub); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 记录地点：移到卡片左下角 footer 行（原 meta 行内 40% 截断易挤掉），
+   与互动操作条同一视觉层级；无地点的记录不渲染该行，布局不变 */
+.tl-place-bar { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-sub); margin-top: 7px; }
+.tl-place-bar .p-ico { font-size: 10.5px; opacity: .85; }
+.tl-place-bar .p-txt { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-item .text { font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 .tl-item .text.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; } /* 长文本折叠，点「展开全文」放开 */
 .text-toggle { display: block; border: none; background: none; color: var(--primary); font-size: 12px; font-weight: 700; padding: 11px 0 3px; margin-top: -8px; cursor: pointer; position: relative; } /* 上下内边距拑开热区到 44px，与 text 的 margin 抵消保持原视觉间距 */
@@ -722,6 +725,15 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 /* 地点输入框：textarea 与 tag-picker 之间的轻量一行，非必填 */
 .place-ipt { width: 100%; border: 1.5px solid var(--border-input); border-radius: 10px; padding: 8px 11px; font-size: 13px; color: var(--text-main); background: var(--bg-input); outline: none; margin-bottom: 8px; }
 .place-ipt:focus-visible { border-color: #ff7e9d; }
+/* ---- 地点快捷行：📍按钮（定位/历史）+ 历史 chips，免打字选地点 ---- */
+.place-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.place-row .place-ipt { flex: 1; min-width: 0; margin-bottom: 0; }
+.place-btn { flex: none; width: 36px; height: 36px; border: 1.5px solid var(--border-chip); border-radius: 10px; background: var(--bg-soft); font-size: 15px; cursor: pointer; line-height: 1; }
+.place-btn:active { transform: scale(.94); }
+.place-btn.busy { animation: tlSpin .8s linear infinite; }
+.place-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.place-chip { border: 1.5px solid var(--border-chip); background: var(--bg-soft); color: var(--text-main); border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-chip:active { background: var(--bg-active); transform: scale(.96); }
 #tlEditText, #tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
 #tlEditText:focus, #tlText:focus { border-color: #ff7e9d; }
 nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 0 -4px 16px rgba(245,87,127,.08); padding-bottom: env(safe-area-inset-bottom); max-width: 560px; width: 100%; margin: 0 auto; }
@@ -1337,7 +1349,11 @@ button.exam-cell { width: 100%; cursor: pointer; }
     <button class="btn small" onclick="confirmAddTlTag()">添加</button>
     <button class="btn small ghost" onclick="toggleTlTagEditor(false)">取消</button>
   </div>
-  <input type="text" id="tlPlace" class="place-ipt" maxlength="30" placeholder="📍 在哪儿（可空）" autocomplete="off">
+  <div class="place-chips" id="tlPlaceChips" style="display:none"></div>
+  <div class="place-row">
+    <button type="button" class="place-btn" id="tlPlaceBtn" onclick="tlPlaceBtnClick()" title="定位当前位置 / 常用地点" aria-label="定位当前位置">📍</button>
+    <input type="text" id="tlPlace" class="place-ipt" maxlength="50" placeholder="📍 在哪儿（可空，点📍快捷选）" autocomplete="off">
+  </div>
   <div class="composer-row">
     <input type="date" id="tlDate" readonly onclick="openDatePicker('tlDate')">
     <label class="btn small ghost" style="display:inline-block">📷 照片<input type="file" id="tlPhoto" accept="image/*" multiple class="file-input-off"></label>
@@ -1351,7 +1367,11 @@ button.exam-cell { width: 100%; cursor: pointer; }
   <h2>✏️ 编辑记录</h2>
   <textarea id="tlEditText" placeholder="记录你们的点点滴滴…"></textarea>
   <div class="tag-picker" id="tlEditTagPicker"></div>
-  <input type="text" id="tlEditPlace" class="place-ipt" maxlength="30" placeholder="📍 在哪儿（可空）" autocomplete="off">
+  <div class="place-chips" id="tlEditPlaceChips" style="display:none"></div>
+  <div class="place-row">
+    <button type="button" class="place-btn" id="tlEditPlaceBtn" onclick="tlPlaceBtnClick('tlEditPlace')" title="定位当前位置 / 常用地点" aria-label="定位当前位置">📍</button>
+    <input type="text" id="tlEditPlace" class="place-ipt" maxlength="50" placeholder="📍 在哪儿（可空，点📍快捷选）" autocomplete="off">
+  </div>
   <div class="photo-preview multi" id="tlEditPreview"></div>
   <div class="composer-row">
     <label class="btn small ghost" style="display:inline-block">📷 添加照片<input type="file" id="tlEditPhoto" accept="image/*" multiple hidden></label>
@@ -3376,7 +3396,7 @@ function tlItemHtml(t) {
   const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
   const isTheirNew = theirFreshIds.includes(t.id); // 对方发的、本机还没看过：标「新」
   const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
-  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}${t.place ? `<span class="tl-place">📍${esc(t.place)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${t.place ? `<div class="tl-place-bar"><span class="p-ico">📍</span><span class="p-txt">${esc(t.place)}</span></div>` : ''}${tlReactsHtml(t)}</div>`;
 }
 
 function tlFindItemEl(root, id) {
@@ -3814,7 +3834,8 @@ async function addTimeline() {
   }
   const first = pendingPhotos[0] || {};
   tlNewId = id;
-  const place = ($('tlPlace').value || '').trim().slice(0, 30);
+  const place = ($('tlPlace').value || '').trim().slice(0, 50);
+  if (place) rememberPlace(place); // 进常用地点记忆，下次点 📍 直接选
   const rec = { id, author: myName(), text: text || `📷 分享了 ${paths.length} 张照片`, tag: draftTag, photo: paths[0] || '', photos: paths, date: draftDate, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 };
   if (place) rec.place = place; // 空地点不写字段，保持旧数据结构干净
   addListItem('timeline', rec);
@@ -3856,6 +3877,8 @@ function clearTlDraft() { try { localStorage.removeItem('coupleTlDraft'); } catc
 /* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
 function tlComposeOpen() {
   if (!$('tlText').value) loadTlDraft();
+  // 草稿/预填带了地点就顺手出 chips 行，方便改选别的地方
+  if ($('tlPlace') && $('tlPlace').value) renderPlaceChips('tlPlace');
   $('tlComposeMask').classList.add('show');
   $('tlComposePanel').classList.add('show');
   // 等面板滑入完成再聚焦：避开 transition 期间的 --kb 抖动，也避免键盘推起时面板还在动画中
@@ -3864,6 +3887,92 @@ function tlComposeOpen() {
 }
 /* 面板内输入框聚焦后，若被键盘挡住则把面板内容滚到可见处。
    --kb 抬高已处理大部分场景，这里兜底「面板本身高于可视区」的情况（小屏 + 多行输入）。 */
+/* ================= 地点快捷选择 =================
+   三层兜底：历史 chips（80% 场景点一下）→ 浏览器定位 + 逆地理（新地点一键）
+   → 手动输入（始终保留）。无 API key 依赖：逆地理用 OSM Nominatim，失败静默降级。 */
+const PLACE_HIST_KEY = 'couplePlaceHist';
+const PLACE_HIST_MAX = 10;
+function loadPlaceHist() {
+  try { const a = JSON.parse(localStorage.getItem(PLACE_HIST_KEY)); return Array.isArray(a) ? a : []; }
+  catch (e) { return []; }
+}
+// 发布/保存成功后记录地点：去重、最新在前、上限 10 个
+function rememberPlace(place) {
+  const p = String(place || '').trim();
+  if (!p) return;
+  const hist = loadPlaceHist().filter(x => x !== p);
+  hist.unshift(p);
+  try { localStorage.setItem(PLACE_HIST_KEY, JSON.stringify(hist.slice(0, PLACE_HIST_MAX))); } catch (e) { /* 配额满放弃 */ }
+}
+// 渲染历史 chips：有历史才显示；点击填入目标输入框并收起
+function renderPlaceChips(targetInput) {
+  const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  const ipt = $(targetInput);
+  if (!box || !ipt) return;
+  const hist = loadPlaceHist();
+  if (!hist.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = hist.map(p => `<button type="button" class="place-chip" onclick="pickPlaceChip('${targetInput}', this.textContent)">📍 ${esc(p)}</button>`).join('');
+  box.style.display = 'flex';
+}
+function pickPlaceChip(targetInput, place) {
+  const ipt = $(targetInput);
+  if (ipt) { ipt.value = place; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+  const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  if (box) box.style.display = 'none';
+}
+// 📍 按钮入口：有历史且输入框为空 → 先出 chips；同时发起定位（两者不互斥）
+function tlPlaceBtnClick(targetInput) {
+  const which = targetInput || 'tlPlace';
+  const ipt = $(which);
+  if (!ipt) return;
+  if (!ipt.value.trim()) renderPlaceChips(which);
+  geolocatePlace(which);
+}
+// 浏览器定位 → Nominatim 逆地理 → 填入输入框；任何一步失败都只 toast，不堵手动输入
+let placeLocating = false;
+function geolocatePlace(targetInput) {
+  if (placeLocating) { toast('正在定位中，稍等…'); return; }
+  if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+    toast('当前环境不支持定位，手动填一下吧 📍'); return;
+  }
+  placeLocating = true;
+  const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
+  if (btn) btn.classList.add('busy');
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    try {
+      const { latitude: la, longitude: lo } = pos.coords;
+      // Nominatim 要求可识别的 User-Agent/Referer；浏览器 fetch 自动带 Referer，满足政策
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=16&accept-language=zh-CN`;
+      const r = await netFetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      // 取「可读短名」：优先 city + suburb/road 组合，全取 address 里最贴切的两个字段
+      const a = d.address || {};
+      const part1 = a.city || a.town || a.village || a.county || a.state || '';
+      const part2 = a.suburb || a.city_district || a.road || a.neighbourhood || a.tourism || '';
+      const label = [part1, part2].filter(Boolean).join(' · ');
+      if (!label) throw new Error('无地名结果');
+      const ipt = $(targetInput);
+      if (ipt) { ipt.value = label.slice(0, 50); ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+      const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+      if (box) box.style.display = 'none';
+      buzz(15);
+      toast('已填入当前位置 📍' + (pos.coords.accuracy > 500 ? '（精度约 ' + Math.round(pos.coords.accuracy) + ' 米，可手动修正）' : ''));
+    } catch (e) {
+      console.warn('逆地理失败：', e);
+      toast('定位到了但没拿到地名，手动填一下吧 📍');
+    } finally {
+      placeLocating = false;
+      const b2 = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
+      if (b2) b2.classList.remove('busy');
+    }
+  }, (err) => {
+    placeLocating = false;
+    if (btn) btn.classList.remove('busy');
+    if (err && err.code === err.PERMISSION_DENIED) toast('定位权限被拒绝，手动填一下吧 📍');
+    else toast('定位失败，手动填一下吧 📍');
+  }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+}
 function ensureVisibleInPanel(panelId) {
   const panel = $(panelId);
   if (!panel) return;
@@ -4609,8 +4718,8 @@ async function tlEditSave() {
   else if (photos.length === 1 && addedPaths.length === 1) { it.pw = tlEditAdded[0].w || 0; it.ph = tlEditAdded[0].h || 0; }
   else { it.pw = 0; it.ph = 0; }
   it.text = text; it.tag = tlEditTag;
-  const ep = ($('tlEditPlace').value || '').trim().slice(0, 30);
-  if (ep) it.place = ep; else delete it.place; // 清空 = 移除地点
+  const ep = ($('tlEditPlace').value || '').trim().slice(0, 50);
+  if (ep) { it.place = ep; rememberPlace(ep); } else delete it.place; // 清空 = 移除地点
   const dateChanged = ($('tlEditDate').value || it.date) !== it.date;
   it.date = $('tlEditDate').value || it.date;
   touch(it);
