@@ -3944,19 +3944,29 @@ function pickPlaceChip(targetInput, btn) {
   // 填入后焦点/键盘立即回来，可直接继续打字修正或跳到正文
   refocusPlace(targetInput);
 }
-// chips 里的「使用当前位置」：IP 定位优先（免权限、任何浏览器可用、秒回城市级），
-// 拿不到再降级 GPS。成功后收起 chips。
+// chips 里的「使用当前位置」：GPS 优先（街区级精度，用户已开齐权限），IP 降为兜底
+// （IP 解析运营商出口，手机流量下可能挂到省级骨干网，只配兜底）。成功后收起 chips。
 function chipIpLocate(targetInput) {
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
   // 点击 chip 本身就是 button 点击 → 输入框失焦 → 键盘收起。
-  // 此函数还在手势栈内，同步还原焦点，键盘不掉；后续 IP/GPS 只改输入框的值，不再碰焦点。
+  // 此函数还在手势栈内，同步还原焦点，键盘不掉；后续 GPS/IP 只改输入框的值，不再碰焦点。
   refocusPlace(targetInput);
   const finish = () => { if (box) box.style.display = 'none'; };
-  ipLocatePlace(targetInput).then((label) => {
-    if (label) { buzz(15); toast('已填入当前位置 📍 ' + label); }
-    finish();
-    // 异步返回后不抢焦点：用户可能已在打字，键盘顶起会打断
-  });
+  gpsLocateThenIp(targetInput, finish);
+}
+// 定位主链路：GPS 优先，失败/不支持时静默降级 IP（带缓存与服务商降级链）
+function gpsLocateThenIp(targetInput, finish) {
+  // GPS 能用就直取：onDone 在成功/失败时都会回调，失败时走 IP 兜底
+  const gpsOk = geolocatePlace(targetInput, (gotIt) => {
+    if (gotIt) { finish(); return; }
+    // GPS 失败（权限/超时/无定位内核）→ 静默切 IP
+    ipLocatePlace(targetInput).then((label) => { if (label) finish(); });
+  }, true);
+  // geolocatePlace 同步返回 false = 环境根本不支持 GPS（无 API/非 HTTPS），
+  // 不会有任何回调，这里立即降级 IP
+  if (gpsOk === false) {
+    ipLocatePlace(targetInput).then((label) => { if (label) finish(); });
+  }
 }
 // IP 定位：城市级精度，正配「在哪儿」的粒度。三层防限流/单点故障：
 //   1) 结果缓存 10 分钟（ipwho.is 免费档 ~10k/月，反复点击很容易 429——缓存是治本）
@@ -4028,29 +4038,35 @@ let placeLocating = false;
 let placeWatchdog = null;
 // 看门狗：部分 WebView 里 getCurrentPosition 成功/失败回调都不触发（权限请求被静默吞掉），
 // placeLocating 会永久卡死 → 之后每次点都提示「正在定位中」。20 秒后强制复位。
-function placeLocateReset() {
+let placeWatchdogCb = null; // 超时也要通知降级链（GPS 静默超时 → 切 IP）
+function placeLocateReset(doneCb) {
+  placeWatchdogCb = doneCb || null;
   clearTimeout(placeWatchdog);
   placeWatchdog = setTimeout(() => {
     if (!placeLocating) return;
     placeLocating = false;
     ['tlPlaceBtn', 'tlEditPlaceBtn'].forEach(id => { const b = $(id); if (b) b.classList.remove('busy'); });
     toast('定位超时了，手动填一下吧 📍');
+    if (placeWatchdogCb) try { placeWatchdogCb(false); } catch (e) {}
+    placeWatchdogCb = null;
   }, 20000);
 }
 function geolocatePlace(targetInput, onDone, silent) {
-  if (placeLocating) { if (!silent) toast('正在定位中，稍等…'); return; }
-  const finish = () => { if (typeof onDone === 'function') try { onDone(); } catch (e) {} };
+  // 返回值：true = 已发起（结果走回调）；false = 环境不支持，不会有任何回调。
+  // 回调参数 onDone(gotIt)：true = 成功填入；false = 失败（降级链据此切换下一层）。
+  const done = (gotIt) => { if (typeof onDone === 'function') try { onDone(gotIt); } catch (e) {} };
+  if (placeLocating) { if (!silent) toast('正在定位中，稍等…'); return true; }
   if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
-    if (!silent) toast('当前环境不支持定位，手动填一下吧 📍'); finish(); return;
+    if (!silent) toast('当前环境不支持定位，手动填一下吧 📍'); done(false); return false;
   }
   // 安全校验前置：非 HTTPS 页面浏览器会直接拒绝定位（localhost 除外）
   if (typeof window.isSecureContext === 'boolean' && !window.isSecureContext) {
-    if (!silent) toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); finish(); return;
+    if (!silent) toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); done(false); return false;
   }
   placeLocating = true;
   const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
   if (btn) btn.classList.add('busy');
-  placeLocateReset();
+  placeLocateReset(() => done(false));
   try {
     navigator.geolocation.getCurrentPosition(async (pos) => {
       placeLocating = false;
@@ -4079,7 +4095,7 @@ function geolocatePlace(targetInput, onDone, silent) {
         console.warn('逆地理失败：', e);
         toast('定位到了但没拿到地名，手动填一下吧 📍');
       }
-      finish();
+      done(label ? true : false);
     }, (err) => {
       placeLocating = false;
       clearTimeout(placeWatchdog);
@@ -4094,7 +4110,7 @@ function geolocatePlace(targetInput, onDone, silent) {
         else if (code === 3) toast('定位超时：信号弱或系统定位服务未开，稍后再试 📍');
         else toast('定位失败（' + (code || '?') + '），手动填一下吧 📍');
       }
-      finish();
+      done(false);
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   } catch (e) {
     // 同步抛异常（部分容器对 getCurrentPosition 直接 throw）：立刻复位，不堵后续点击
@@ -4103,7 +4119,7 @@ function geolocatePlace(targetInput, onDone, silent) {
     if (btn) btn.classList.remove('busy');
     console.warn('定位调用异常：', e);
     if (!silent) toast('当前环境不支持定位，手动填一下吧 📍');
-    finish();
+    done(false);
   }
 }
 function ensureVisibleInPanel(panelId) {
