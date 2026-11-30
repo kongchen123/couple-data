@@ -3947,6 +3947,10 @@ function geolocatePlace(targetInput) {
   if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
     toast('当前环境不支持定位，手动填一下吧 📍'); return;
   }
+  // 安全校验前置：非 HTTPS 页面浏览器会直接拒绝定位（localhost 除外）
+  if (typeof window.isSecureContext === 'boolean' && !window.isSecureContext) {
+    toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); return;
+  }
   placeLocating = true;
   const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
   if (btn) btn.classList.add('busy');
@@ -3983,9 +3987,14 @@ function geolocatePlace(targetInput) {
       placeLocating = false;
       clearTimeout(placeWatchdog);
       if (btn) btn.classList.remove('busy');
-      if (err && err.code === err.PERMISSION_DENIED) toast('定位权限被拒绝，手动填一下吧 📍');
-      else toast('定位失败，手动填一下吧 📍');
-    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+      console.warn('定位失败：code=' + (err && err.code), (err && err.message) || '');
+      // 分错误码给可行动的提示：安卓两层权限（网页授权 + 系统给浏览器 app 的授权）最容易踩
+      const code = err && err.code;
+      if (code === 1) toast('权限被拒：除浏览器里的允许外，还要到「手机设置→应用→该浏览器→权限→位置信息」设为允许 📍');
+      else if (code === 2) toast('拿不到位置：检查手机「位置信息」开关是否打开，或在开阔处再试 📍');
+      else if (code === 3) toast('定位超时：信号弱或系统定位服务未开，稍后再试 📍');
+      else toast('定位失败（' + (code || '?') + '），手动填一下吧 📍');
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   } catch (e) {
     // 同步抛异常（部分容器对 getCurrentPosition 直接 throw）：立刻复位，不堵后续点击
     placeLocating = false;
