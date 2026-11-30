@@ -163,6 +163,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 /* 左右滑动切页的入场动画 */
 @keyframes pageInL { from { transform: translateX(16px); opacity: .7; } }
 @keyframes pageInR { from { transform: translateX(-16px); opacity: .7; } }
+@keyframes pageOut { to { opacity: .55; } }
+.page.anim-leave { animation: pageOut .15s ease-out; } /* 旧页快速淡出缓冲，配合新页滑入减少「跳」感 */
 .page.active.anim-l { animation: pageInL .26s cubic-bezier(.22,.9,.32,1); }
 .page.active.anim-r { animation: pageInR .26s cubic-bezier(.22,.9,.32,1); }
 .page.active > * { flex-shrink: 0; }
@@ -322,7 +324,10 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .tl-sentinel { height: 1px; } /* 分批渲染哨兵：滚到它附近就追加下一批 */
 .tl-more-tip { text-align: center; font-size: 12px; color: var(--text-sub); padding: 10px 0 16px; }
 @keyframes tlNew { from { opacity: 0; transform: translateY(10px); } }
+@keyframes itemNew { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 .tl-item.new { animation: tlNew .4s ease; } /* 新写入的记录淡入落位 */
+/* 列表新条目通用入场（心愿/胶囊/语音共用）：只动 transform+opacity，GPU 合成 */
+.anim-new { animation: itemNew .35s cubic-bezier(.22,.9,.32,1); }
 .empty .ico { display: block; font-style: normal; font-size: 34px; margin-bottom: 6px; opacity: .9; }
 .x-del { border: none; background: none; color: #d9a3b1; cursor: pointer; padding: 9px; }
 /* 文件选择：不要用 display:none —— 部分 WebView（小米浏览器网页应用 / 网页壳）只对渲染中的 input 弹选择器 */
@@ -575,10 +580,10 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
    同类底部弹层会与宿主面板争底部空间（旧版 z-index 111 < 发布面板 113，
    直接被压住，下旬日期与「今天/清除/取消」点不到）。居中不占底部空间，
    小屏（如 iPhone SE 568px 高）也不会被面板+键盘挤爆。 */
-#dpMask, #wpMask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 116; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+#dpMask, #wpMask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 116; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; }
 #dpMask.show, #wpMask.show { opacity: 1; visibility: visible; }
-#dpPanel, #wpPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.92); opacity: 0; visibility: hidden; pointer-events: none; width: calc(100% - 36px); max-width: 420px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-card); border-radius: 18px; padding: 14px 16px 12px; z-index: 117; box-shadow: 0 12px 40px rgba(0,0,0,.24); transition: transform .22s ease, opacity .22s, visibility .22s; }
-#dpPanel.show, #wpPanel.show { transform: translate(-50%, -50%) scale(1); opacity: 1; visibility: visible; pointer-events: auto; }
+#dpPanel, #wpPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.92); opacity: 0; visibility: hidden; pointer-events: none; width: calc(100% - 36px); max-width: 420px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-card); border-radius: 18px; padding: 14px 16px 12px; z-index: 117; box-shadow: 0 12px 40px rgba(0,0,0,.24); transition: transform .16s ease-in, opacity .16s, visibility .16s; }
+#dpPanel.show, #wpPanel.show { transform: translate(-50%, -50%) scale(1); opacity: 1; visibility: visible; pointer-events: auto; transition: transform .22s cubic-bezier(.22,.9,.32,1), opacity .22s ease-out; }
 .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .dp-title { font-size: 15px; font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; border: none; background: none; cursor: pointer; padding: 4px 10px; border-radius: 8px; }
 .dp-title:active { background: var(--bg-soft); }
@@ -666,9 +671,9 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .bd-cur { font-size: 11.5px; color: var(--text-faint); margin: 2px 0 10px; }
 .who-me-row .tag-picker { margin-bottom: 0; }
 /* ---- 站内确认弹层（替代原生 confirm） ---- */
-#cfMask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 130; opacity: 0; visibility: hidden; transition: opacity .22s, visibility .22s; display: flex; align-items: center; justify-content: center; padding: 28px; }
+#cfMask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 130; opacity: 0; visibility: hidden; transition: opacity .16s ease-in, visibility .16s; display: flex; align-items: center; justify-content: center; padding: 28px; }
 #cfMask.show { opacity: 1; visibility: visible; }
-#cfPanel { width: 100%; max-width: 320px; background: var(--bg-card); border-radius: 16px; padding: 20px 18px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.2); transform: scale(.92); transition: transform .22s; }
+#cfPanel { width: 100%; max-width: 320px; background: var(--bg-card); border-radius: 16px; padding: 20px 18px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.2); transform: scale(.92); transition: transform .16s ease-in, opacity .16s; }
 #cfMask.show #cfPanel { transform: scale(1); }
 #cfMsg { font-size: 14.5px; line-height: 1.6; color: var(--text-main); white-space: pre-line; text-align: center; }
 #cfBtns { display: flex; gap: 10px; margin-top: 16px; }
@@ -698,12 +703,15 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
   #swToast { background: rgba(58,42,49,.96); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
 }
 /* ---- 时间线动作面板 & 编辑面板：底部弹层（长按记录或点 ⋯ 呼出） ---- */
-#asMask, #tlEditMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+#asMask, #tlEditMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; }
+#asMask.show, #tlEditMask.show, #tlComposeMask.show { opacity: 1; visibility: visible; transition: opacity .25s ease-out; }
 #asMask.show, #tlEditMask.show, #tlComposeMask.show { opacity: 1; visibility: visible; }
 /* bottom 用 --kb（键盘高度）：iOS/安卓键盘弹出时 fixed 元素默认不被推起，
    靠 JS 监听 visualViewport 写入 --kb 把面板整体抬高，否则输入框会被键盘盖住 */
-#asPanel, #tlEditPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15); transition: transform .28s ease; }
-#asPanel.show, #tlEditPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); }
+#asPanel, #tlEditPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15);
+  /* 退场曲线：.show 移除后走 .22s ease-in（快收），进场由 .show 规则覆盖为 .28s ease-out（缓入落定） */
+  transition: transform .22s cubic-bezier(.4,0,1,1); }
+#asPanel.show, #tlEditPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); transition: transform .28s cubic-bezier(.22,.9,.32,1); }
 .as-title { font-size: 13px; color: var(--text-sub); text-align: center; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .as-item { display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--border-chip); background: var(--bg-soft); border-radius: var(--radius-item); padding: 12px 14px; font-size: 14.5px; font-weight: 700; color: var(--text-main); cursor: pointer; transition: background .2s, transform .15s; }
@@ -720,7 +728,7 @@ nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 
 nav.tabbar button { flex: 1; border: none; background: none; padding: 10px 0 9px; font-size: 11px; color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 nav.tabbar button .ico { font-size: 19px; }
 nav.tabbar button.on { color: var(--primary); font-weight: 700; }
-#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center; z-index: 115; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; touch-action: none; overflow: hidden; }
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center; z-index: 115; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; touch-action: none; overflow: hidden; }
 #lightbox.show { opacity: 1; visibility: visible; }
 #lightbox img { max-width: 94vw; max-height: 84vh; border-radius: 8px; transform-origin: 50% 50%; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 #lbPrev, #lbNext { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border: none; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; display: none; align-items: center; justify-content: center; }
@@ -4527,6 +4535,7 @@ let newPeriod = wpCurMonth();          // 新建心愿默认本月
 let wpViewYear = new Date().getFullYear();
 
 function renderWishes() {
+  const freshWish = _wishNewId; _wishNewId = '';
   /* 进度：大数字看全部，下面补本月 / 今年两条小账 */
   const act = S.wishes.filter(w => !w.deleted);
   const done = act.filter(w => w.done).length;
@@ -4605,7 +4614,7 @@ function renderWishes() {
   }).join('');
 }
 function wishItemHtml(w, showRoll) {
-  return `<div class="wish-item${w.done ? ' done' : ''}${showRoll ? ' overdue' : ''}">`
+  return `<div class="wish-item${w.id === freshWish ? ' anim-new' : ''}${w.done ? ' done' : ''}${showRoll ? ' overdue' : ''}">`
     + `<input type="checkbox" ${w.done ? 'checked' : ''} onchange="toggleWish('${w.id}')">`
     + `<span class="text">${esc(w.text)}</span>`
     + (w.tag ? `<span class="wish-tag">${esc(w.tag)}</span>` : '')
@@ -4697,10 +4706,13 @@ function delTag(e, id) {
     toast('标签已删除');
   });
 }
+let _wishNewId = ''; // 刚添加的心愿 id：下次渲染入场动画，播一次即清
 function addWish() {
   const text = $('wishText').value.trim();
   if (!text) { toast('先写一个心愿吧～'); return; }
-  addListItem('wishes', { id: uid(), text, tag: newTag, done: false, period: wpIsValid(newPeriod) ? newPeriod : '', createdAt: Date.now() });
+  const wishId = uid();
+  _wishNewId = wishId;
+  addListItem('wishes', { id: wishId, text, tag: newTag, done: false, period: wpIsValid(newPeriod) ? newPeriod : '', createdAt: Date.now() });
   $('wishText').value = ''; newTag = ''; toast('心愿已加入 ✨');
 }
 /* 输入区选项（时间节点 / 标签）默认收起，把高度让给列表 */
@@ -4746,6 +4758,7 @@ const delWish = (id) => quickDel('wishes', id);
 /* ================= 时间胶囊 ================= */
 function blurText(t) { return String(t == null ? '' : t).replace(/[^\s]/g, '♥'); }
 function renderCapsules() {
+  const freshCap = _capNewId; _capNewId = '';
   if (!$('capDate').value) { const d = new Date(); d.setFullYear(d.getFullYear() + 1); $('capDate').value = fmtDay(d); }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   // 兼容外部导入：unlockAt 可能是时间戳数字或 Date 字符串，统一成 'YYYY-MM-DD' 再比较
@@ -4761,14 +4774,17 @@ function renderCapsules() {
     .map(c => { const ud = capDay(c.unlockAt); return Object.assign({}, c, { unlockAt: ud || c.unlockAt, unlocked: ud ? ud <= fmtDay(today) : false, daysLeft: ud ? Math.max(0, diffDays(ud, fmtDay(today))) : 0 }); })
     .sort((a, b) => (a.unlocked === b.unlocked) ? (a.unlocked ? b.createdAt - a.createdAt : String(a.unlockAt || '').localeCompare(String(b.unlockAt || ''))) : (a.unlocked ? 1 : -1));
   $('capList').innerHTML = list.length
-    ? list.map(c => `<div class="capsule-item ${c.unlocked ? '' : 'locked'}"><div class="meta"><span class="badge ${c.unlocked ? 'open' : 'lock'}">${c.unlocked ? '已解锁' : `🔒 ${c.daysLeft} 天后开启`}</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${c.unlocked ? linkify(c.text) : esc(blurText(c.text))}</div>${c.unlocked ? '' : `<div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div>`}</div>`).join('')
+    ? list.map(c => `<div class="capsule-item${c.id === freshCap ? ' anim-new' : ''} ${c.unlocked ? '' : 'locked'}"><div class="meta"><span class="badge ${c.unlocked ? 'open' : 'lock'}">${c.unlocked ? '已解锁' : `🔒 ${c.daysLeft} 天后开启`}</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${c.unlocked ? linkify(c.text) : esc(blurText(c.text))}</div>${c.unlocked ? '' : `<div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div>`}</div>`).join('')
     : '<div class="empty"><i class="ico">💌</i>还没有封存的信<br>给未来的 TA 写一封吧</div>';
 }
+let _capNewId = ''; // 刚添加的胶囊 id：入场动画播一次即清
 function addCapsule() {
   const text = $('capText').value.trim();
   if (!text) { toast('写点什么再封存吧～'); return; }
   if (!$('capDate').value) { toast('请选择解锁日期'); return; }
-  addListItem('capsules', { id: uid(), author: myName(), text, unlockAt: $('capDate').value, createdAt: Date.now() });
+  const capId = uid();
+  _capNewId = capId;
+  addListItem('capsules', { id: capId, author: myName(), text, unlockAt: $('capDate').value, createdAt: Date.now() });
   $('capText').value = ''; toast('已封存 🔒，到期见');
 }
 const delCapsule = (id) => quickDel('capsules', id);
@@ -5057,6 +5073,7 @@ async function onRecordStop() {
       try {
         const path = `voices/${id}.${ext}`;
         await ghPutBinary(path, dataUrl);
+        _voiceNewId = id; // 渲染时给这条播入场动画
         addListItem('voices', { id, by: myName(), audio: path, mime: mime, duration: dur, createdAt: Date.now() });
         buzz(20); toast('语音已保存 ❤');
       } catch (e) {
@@ -5067,7 +5084,9 @@ async function onRecordStop() {
   };
   reader.readAsDataURL(blob);
 }
+let _voiceNewId = ''; // 刚录完的语音 id：入场动画播一次即清
 function renderVoices() {
+  const freshVoice = _voiceNewId; _voiceNewId = ''; // 入场动画播一次即清
   const list = [...S.voices].filter(v => !v.deleted).sort((a, b) => b.createdAt - a.createdAt);
   if (!list.length) {
     $('voiceList').innerHTML = '<div class="empty"><i class="ico">🎙</i>还没有语音留言<br><span style="font-size:12px;opacity:.75">录一段今晚的晚安，或者一句想说的话</span></div>';
@@ -5105,7 +5124,7 @@ function renderVoices() {
     const staticBar = (!isPlaying && durSec > 0)
       ? `<div class="voice-static"><i style="width:${Math.min(100, Math.max(4, durSec / MAX_SECONDS * 100)).toFixed(1)}%"></i></div>`
       : '';
-    return `<div class="voice-item${isPlaying ? ' playing' : ''}${whoCls}">
+    return `<div class="voice-item${v.id === freshVoice ? ' anim-new' : ''}${isPlaying ? ' playing' : ''}${whoCls}">
       <button class="play-btn${isLoading ? ' loading' : ''}" onclick="togglePlay('${v.id}')" aria-label="${isPaused ? '继续播放' : (isPlaying ? '暂停语音' : '播放语音')}">${ico}</button>
       <div class="voice-msg">
         <div class="who"><span class="who-tag">${whoTag}</span>${whoName}<span class="dur">${fmtSecMin1(durSec)}</span></div>
@@ -5981,8 +6000,14 @@ function go(p, btn, dir, opts) {
   saveScroll(currentPage()); // 离开前记住滚动位置（页面 display:none 后会丢失）
   if (p !== 'home' && typeof wallSelectMode !== 'undefined' && wallSelectMode) exitWallSelect();
   const target = $('page-' + p);
+  // 离开页快速淡出缓冲：先播 150ms 淡出再隐藏（仅视觉，不影响切换时机）
+  const leaving = document.querySelector('.page.active');
   // 同时清掉滑动跟手留下的内联 transform/transition，避免残留影响下次入场动画
-  document.querySelectorAll('.page').forEach(el => { el.classList.remove('active', 'anim-l', 'anim-r'); el.style.transform = ''; el.style.transition = ''; });
+  document.querySelectorAll('.page').forEach(el => { el.classList.remove('active', 'anim-l', 'anim-r', 'anim-leave'); el.style.transform = ''; el.style.transition = ''; });
+  if (leaving) {
+    leaving.classList.add('anim-leave');
+    leaving.addEventListener('animationend', () => leaving.classList.remove('anim-leave'), { once: true });
+  }
   target.classList.add('active');
   if (dir) target.classList.add(dir === 'l' ? 'anim-l' : 'anim-r');
   if (!btn) btn = document.querySelector('nav.tabbar button[data-p="' + (PAGE_TAB[p] || p) + '"]');
