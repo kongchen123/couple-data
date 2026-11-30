@@ -3948,13 +3948,14 @@ function pickPlaceChip(targetInput, btn) {
 // 拿不到再降级 GPS。成功后收起 chips。
 function chipIpLocate(targetInput) {
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  // 点击 chip 本身就是 button 点击 → 输入框失焦 → 键盘收起。
+  // 此函数还在手势栈内，同步还原焦点，键盘不掉；后续 IP/GPS 只改输入框的值，不再碰焦点。
+  refocusPlace(targetInput);
   const finish = () => { if (box) box.style.display = 'none'; };
   ipLocatePlace(targetInput).then((label) => {
     if (label) { buzz(15); toast('已填入当前位置 📍 ' + label); }
     finish();
-    // 定位是异步的，此处已脱离手势栈——部分浏览器会拒绝重新聚焦，尽力而为：
-    // iPhone 上用户先点了「使用当前位置」（手势栈内 focus 已被 renderPlaceChips 还原），
-    // 异步回来不再强行抢焦点，避免打字打到一半键盘被顶起
+    // 异步返回后不抢焦点：用户可能已在打字，键盘顶起会打断
   });
 }
 // IP 定位：城市级精度，正配「在哪儿」的粒度。三层防限流/单点故障：
@@ -4004,12 +4005,14 @@ async function ipLocatePlace(targetInput) {
     try { localStorage.setItem(IP_LOC_CACHE_KEY, JSON.stringify({ label, at: Date.now() })); } catch (e) { /* 配额满放弃 */ }
     const ipt = $(targetInput);
     if (ipt) { ipt.value = label; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+    // IP 定位解析的是运营商出口，手机流量下可能挂到省级骨干网（如人在杭州解析到北京）。
+    // 明示这个局限，让用户知道可以改，而不是信任一个可能错的值。
+    toast('已按网络位置填入 📍 ' + label + '（可能不准，可直接改）');
     return label;
   }
-  // 3) 全部失败 → 降级 GPS
+  // 3) 全部失败 → 降级 GPS（静默模式，不再叠一层错误提示）
   console.warn('IP 定位全部失败，降级 GPS');
-  toast('IP 定位没成功，试试 GPS…');
-  geolocatePlace(targetInput);
+  geolocatePlace(targetInput, null, true);
   return null;
 }
 // 📍 按钮入口：立即弹出 chips（历史地点 + 定位选项），不自动发起定位。
@@ -4034,15 +4037,15 @@ function placeLocateReset() {
     toast('定位超时了，手动填一下吧 📍');
   }, 20000);
 }
-function geolocatePlace(targetInput, onDone) {
-  if (placeLocating) { toast('正在定位中，稍等…'); return; }
+function geolocatePlace(targetInput, onDone, silent) {
+  if (placeLocating) { if (!silent) toast('正在定位中，稍等…'); return; }
   const finish = () => { if (typeof onDone === 'function') try { onDone(); } catch (e) {} };
   if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
-    toast('当前环境不支持定位，手动填一下吧 📍'); finish(); return;
+    if (!silent) toast('当前环境不支持定位，手动填一下吧 📍'); finish(); return;
   }
   // 安全校验前置：非 HTTPS 页面浏览器会直接拒绝定位（localhost 除外）
   if (typeof window.isSecureContext === 'boolean' && !window.isSecureContext) {
-    toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); finish(); return;
+    if (!silent) toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); finish(); return;
   }
   placeLocating = true;
   const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
@@ -4082,12 +4085,15 @@ function geolocatePlace(targetInput, onDone) {
       clearTimeout(placeWatchdog);
       if (btn) btn.classList.remove('busy');
       console.warn('定位失败：code=' + (err && err.code), (err && err.message) || '');
-      // 分错误码给可行动的提示：安卓两层权限（网页授权 + 系统给浏览器 app 的授权）最容易踩
-      const code = err && err.code;
-      if (code === 1) toast('权限被拒：除浏览器里的允许外，还要到「手机设置→应用→该浏览器→权限→位置信息」设为允许 📍');
-      else if (code === 2) toast('拿不到位置：检查手机「位置信息」开关是否打开，或在开阔处再试 📍');
-      else if (code === 3) toast('定位超时：信号弱或系统定位服务未开，稍后再试 📍');
-      else toast('定位失败（' + (code || '?') + '），手动填一下吧 📍');
+      // 静默模式（IP 定位降级链里调用）：错误已由 IP 层面提示，这里不再叠加
+      if (!silent) {
+        // 分错误码给可行动的提示：安卓两层权限（网页授权 + 系统给浏览器 app 的授权）最容易踩
+        const code = err && err.code;
+        if (code === 1) toast('权限被拒：除浏览器里的允许外，还要到「手机设置→应用→该浏览器→权限→位置信息」设为允许 📍');
+        else if (code === 2) toast('拿不到位置：检查手机「位置信息」开关是否打开，或在开阔处再试 📍');
+        else if (code === 3) toast('定位超时：信号弱或系统定位服务未开，稍后再试 📍');
+        else toast('定位失败（' + (code || '?') + '），手动填一下吧 📍');
+      }
       finish();
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   } catch (e) {
@@ -4096,7 +4102,7 @@ function geolocatePlace(targetInput, onDone) {
     clearTimeout(placeWatchdog);
     if (btn) btn.classList.remove('busy');
     console.warn('定位调用异常：', e);
-    toast('当前环境不支持定位，手动填一下吧 📍');
+    if (!silent) toast('当前环境不支持定位，手动填一下吧 📍');
     finish();
   }
 }
