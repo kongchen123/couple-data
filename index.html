@@ -734,6 +734,8 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .place-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .place-chip { border: 1.5px solid var(--border-chip); background: var(--bg-soft); color: var(--text-main); border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place-chip:active { background: var(--bg-active); transform: scale(.96); }
+/* 「使用当前位置」选项：主色描边，与历史地点 chips 视觉区分 */
+.place-chip-geo { border-color: var(--primary); color: var(--primary); font-weight: 600; }
 #tlEditText, #tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
 #tlEditText:focus, #tlText:focus { border-color: #ff7e9d; }
 nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 0 -4px 16px rgba(245,87,127,.08); padding-bottom: env(safe-area-inset-bottom); max-width: 560px; width: 100%; margin: 0 auto; }
@@ -3904,14 +3906,21 @@ function rememberPlace(place) {
   hist.unshift(p);
   try { localStorage.setItem(PLACE_HIST_KEY, JSON.stringify(hist.slice(0, PLACE_HIST_MAX))); } catch (e) { /* 配额满放弃 */ }
 }
-// 渲染历史 chips：有历史才显示；点击填入目标输入框并收起
+// 渲染历史 chips：始终带一个「使用当前位置」选项（发起定位）+ 历史地点。
+// 设计动机：部分浏览器（小米等）点定位无反应、套壳 WebView 直接权限拒绝——
+// 把定位降级为 chips 里的一个可选项，📍 按钮任何环境下都立即有响应，
+// 定位失败不再表现为「按了没动静」的黑洞。
 function renderPlaceChips(targetInput) {
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
   const ipt = $(targetInput);
   if (!box || !ipt) return;
   const hist = loadPlaceHist();
-  if (!hist.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.innerHTML = hist.map(p => `<button type="button" class="place-chip" onclick="pickPlaceChip('${targetInput}', this.textContent)">📍 ${esc(p)}</button>`).join('');
+  const geoBtn = `<button type="button" class="place-chip place-chip-geo" onclick="chipGeolocate('${targetInput}')">📡 使用当前位置</button>`;
+  if (!hist.length) {
+    box.innerHTML = geoBtn;
+  } else {
+    box.innerHTML = geoBtn + hist.map(p => `<button type="button" class="place-chip" onclick="pickPlaceChip('${targetInput}', this.textContent)">📍 ${esc(p)}</button>`).join('');
+  }
   box.style.display = 'flex';
 }
 function pickPlaceChip(targetInput, place) {
@@ -3920,13 +3929,18 @@ function pickPlaceChip(targetInput, place) {
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
   if (box) box.style.display = 'none';
 }
-// 📍 按钮入口：有历史且输入框为空 → 先出 chips；同时发起定位（两者不互斥）
+// chips 里的「使用当前位置」：发起定位，成功后填入并收起 chips
+function chipGeolocate(targetInput) {
+  const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  geolocatePlace(targetInput, () => { if (box) box.style.display = 'none'; });
+}
+// 📍 按钮入口：立即弹出 chips（历史地点 + 定位选项），不自动发起定位。
+// 定位是否可用由用户在 chips 里显式选择，失败也有明确提示路径。
 function tlPlaceBtnClick(targetInput) {
   const which = targetInput || 'tlPlace';
   const ipt = $(which);
   if (!ipt) return;
-  if (!ipt.value.trim()) renderPlaceChips(which);
-  geolocatePlace(which);
+  renderPlaceChips(which);
 }
 // 浏览器定位 → Nominatim 逆地理 → 填入输入框；任何一步失败都只 toast，不堵手动输入
 let placeLocating = false;
@@ -3942,14 +3956,15 @@ function placeLocateReset() {
     toast('定位超时了，手动填一下吧 📍');
   }, 20000);
 }
-function geolocatePlace(targetInput) {
+function geolocatePlace(targetInput, onDone) {
   if (placeLocating) { toast('正在定位中，稍等…'); return; }
+  const finish = () => { if (typeof onDone === 'function') try { onDone(); } catch (e) {} };
   if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
-    toast('当前环境不支持定位，手动填一下吧 📍'); return;
+    toast('当前环境不支持定位，手动填一下吧 📍'); finish(); return;
   }
   // 安全校验前置：非 HTTPS 页面浏览器会直接拒绝定位（localhost 除外）
   if (typeof window.isSecureContext === 'boolean' && !window.isSecureContext) {
-    toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); return;
+    toast('定位需要 HTTPS 页面（地址栏有锁图标），当前环境不支持 📍'); finish(); return;
   }
   placeLocating = true;
   const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
@@ -3983,6 +3998,7 @@ function geolocatePlace(targetInput) {
         console.warn('逆地理失败：', e);
         toast('定位到了但没拿到地名，手动填一下吧 📍');
       }
+      finish();
     }, (err) => {
       placeLocating = false;
       clearTimeout(placeWatchdog);
@@ -3994,6 +4010,7 @@ function geolocatePlace(targetInput) {
       else if (code === 2) toast('拿不到位置：检查手机「位置信息」开关是否打开，或在开阔处再试 📍');
       else if (code === 3) toast('定位超时：信号弱或系统定位服务未开，稍后再试 📍');
       else toast('定位失败（' + (code || '?') + '），手动填一下吧 📍');
+      finish();
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   } catch (e) {
     // 同步抛异常（部分容器对 getCurrentPosition 直接 throw）：立刻复位，不堵后续点击
@@ -4002,6 +4019,7 @@ function geolocatePlace(targetInput) {
     if (btn) btn.classList.remove('busy');
     console.warn('定位调用异常：', e);
     toast('当前环境不支持定位，手动填一下吧 📍');
+    finish();
   }
 }
 function ensureVisibleInPanel(panelId) {
