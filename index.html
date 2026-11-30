@@ -321,6 +321,9 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .tl-count { font-size: 11.5px; color: var(--text-sub); margin: -4px 0 8px 4px; } /* 搜索命中计数：显隐由 JS 内联控制 */
 .tl-sentinel { height: 1px; } /* 分批渲染哨兵：滚到它附近就追加下一批 */
 .tl-more-tip { text-align: center; font-size: 12px; color: var(--text-sub); padding: 10px 0 16px; }
+/* 作者筛选栏：与标签筛选栏同款 chip，独立一行避免拥挤 */
+.tl-author-bar { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 4px; scrollbar-width: none; }
+.tl-author-bar::-webkit-scrollbar { display: none; }
 @keyframes tlNew { from { opacity: 0; transform: translateY(10px); } }
 .tl-item.new { animation: tlNew .4s ease; } /* 新写入的记录淡入落位 */
 .empty .ico { display: block; font-style: normal; font-size: 34px; margin-bottom: 6px; opacity: .9; }
@@ -621,6 +624,9 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .sum-head .sum-yr { font-size: 13px; font-weight: 600; opacity: .92; letter-spacing: .5px; }
 .sum-head .sum-big { font-size: 34px; font-weight: 800; line-height: 1.2; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .sum-head .sum-sub { font-size: 12px; opacity: .9; margin-top: 4px; }
+/* 年度小结分享按钮：白描边胶囊，与粉渐变头卡对齐 */
+.sum-share-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 8px 18px; border: 1.5px solid rgba(255,255,255,.75); border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sum-share-btn:active { background: rgba(255,255,255,.3); }
 .sum-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sum-cell { background: var(--bg-card); border: 1px solid var(--border-input); border-radius: 12px; padding: 12px 12px 10px; }
 .sum-cell .sc-num { font-size: 26px; font-weight: 800; color: var(--primary); line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -994,6 +1000,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
   <!-- ============ 时间线 ============ -->
   <section class="page active" id="page-timeline">
     <div class="search-box"><input type="text" id="tlSearch" placeholder="🔍 搜索内容 / 地点 / 作者 / 日期（如 2026-11）…"><button class="search-clear" id="tlSearchClear" onclick="tlClearSearch()" title="清空搜索" aria-label="清空搜索" type="button">✕</button></div>
+    <div class="tl-author-bar" id="tlAuthorBar" style="display:none"></div>
     <div class="filter-bar" id="tlFilterBar"></div>
     <div id="tlCount" class="tl-count"></div>
     <div class="scroll-area"><div id="tlStats" class="tl-stats"></div><div id="tlList"></div></div>
@@ -3007,9 +3014,28 @@ function renderTlStats() {
 }
 // 时间线标签筛选（空字符串 = 全部），与心愿页的 chip 筛选同构
 let tlFilter = '';
+let tlAuthorFilter = ''; // 作者筛选：'' 全部 / S.name1 / S.name2（用实际名字存，改名后自动归位）
 function renderTlFilterBar() {
   const bar = $('tlFilterBar');
   if (!bar) return;
+  // 作者筛选行：两人名字都填了且有记录才显示（单人/未设置时筛作者没有意义）
+  const n1 = S.name1 || '', n2 = S.name2 || '';
+  const hasRecords = (S.timeline || []).some(t => !t.deleted);
+  const authorBar = $('tlAuthorBar');
+  if (authorBar) {
+    if (n1 && n2 && hasRecords) {
+      authorBar.style.display = 'flex';
+      const cur = tlAuthorFilter;
+      const chip = (val, label) =>
+        `<button class="chip ${cur === val ? 'on' : ''}" data-a="${esc(val)}" onclick="pickTlAuthor(this.dataset.a)">${esc(label)}</button>`;
+      authorBar.innerHTML = chip('', '全部') + chip(n1, n1 + ' 写的') + chip(n2, n2 + ' 写的');
+      if (cur && cur !== n1 && cur !== n2) tlAuthorFilter = ''; // 改名后自动归位
+    } else {
+      authorBar.style.display = 'none';
+      authorBar.innerHTML = '';
+      tlAuthorFilter = '';
+    }
+  }
   const used = [...new Set((S.timeline || []).filter(t => !t.deleted && t.tag).map(t => t.tag))];
   if (!used.length) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
   bar.style.display = 'flex';
@@ -3019,6 +3045,7 @@ function renderTlFilterBar() {
   ).join('');
 }
 function pickTlFilter(t) { tlFilter = t || ''; renderTimeline(); }
+function pickTlAuthor(a) { tlAuthorFilter = a || ''; renderTimeline(); }
 /* ===== 时间线分批渲染 + 增量渲染 =====
    500 条记录一次 innerHTML 约 34ms（手机 70~130ms），改成：
    ① 首屏只渲染 TL_PAGE 条，滚到哨兵附近再追加下一批；
@@ -3330,7 +3357,7 @@ function tlRenderBatch(n) {
 function tlIncrementalInsert(t) {
   const root = $('tlList');
   if (!root || !tlUnits.length) return false;
-  if (tlFilter || ($('tlSearch').value || '').trim()) return false; // 有筛选：交给全量渲染保证正确
+  if (tlFilter || tlAuthorFilter || ($('tlSearch').value || '').trim()) return false; // 有筛选：交给全量渲染保证正确
   const key = tlKeyOf(t);
   const m = (t.date || '').slice(0, 7) || '未知时间';
   let groupPos = -1;
@@ -3419,26 +3446,27 @@ function renderTimeline() {
   const kw = $('tlSearch').value.trim().toLowerCase();
   $('tlSearchClear').classList.toggle('show', !!kw); // 有内容才显示✕
   const list = [...S.timeline].filter(t => !t.deleted)
+    .filter(t => !tlAuthorFilter || (t.author || '') === tlAuthorFilter)
     .filter(t => !tlFilter || (t.tag || '') === tlFilter)
     .filter(t => !kw || (t.text || '').toLowerCase().includes(kw) || (t.author || '').toLowerCase().includes(kw) || (t.tag || '').toLowerCase().includes(kw) || (t.place || '').toLowerCase().includes(kw) || (t.date || '').includes(kw) || tlDateSearchText(t.date).includes(kw))
     .sort((a, b) => ((b.date || '') + (tlTimeOf(b) || '00:00') + b.id).localeCompare((a.date || '') + (tlTimeOf(a) || '00:00') + a.id));
   // 搜索命中计数：有搜索词或筛选时显示，避免「到底筛没筛到」的困惑
   const cnt = $('tlCount');
-  if (kw || tlFilter) {
+  if (kw || tlFilter || tlAuthorFilter) {
     cnt.style.display = 'block';
-    cnt.textContent = `${tlFilter ? '「' + tlFilter + '」' : ''}共 ${list.length} 条记录`;
+    cnt.textContent = `${tlAuthorFilter ? esc(tlAuthorFilter) + ' 写的 · ' : ''}${tlFilter ? '「' + tlFilter + '」' : ''}共 ${list.length} 条记录`;
   }
   else cnt.style.display = 'none';
   if (!list.length) {
     tlUnits = []; tlRenderPos = 0; tlRenderedCount = 0; tlLastSig = '';
     if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
-    const filtered = !!kw || !!tlFilter;
+    const filtered = !!kw || !!tlFilter || !!tlAuthorFilter;
     $('tlList').innerHTML = `<div class="empty"><i class="ico">${filtered ? '🔍' : '✍️'}</i>${filtered ? '没有匹配的记录<br><button class="btn small" onclick="tlResetFilter()">清除筛选</button>' : '还没有记录<br>写下第一条吧<br><button class="btn small" onclick="tlComposeOpen()">✍️ 写第一条</button>'}</div>`;
     return;
   }
   // 列表已按日期倒序，同月记录必然相邻，直接顺序分组
   // 拼成 tlUnits（月份头 + 记录交错的线性序列），分批渲染与增量插入共用这一份结构
-  const sig = (kw || '') + '\u0001' + (tlFilter || '');
+  const sig = (kw || '') + '\u0001' + (tlFilter || '') + '\u0001' + (tlAuthorFilter || '');
   const keepCount = (sig === tlLastSig && tlRenderedCount > 0) ? tlRenderedCount : TL_PAGE; // 筛选未变则保持已展开量
   tlLastSig = sig;
   tlUnits = [];
@@ -3455,7 +3483,7 @@ function renderTimeline() {
 }
 function tlClearSearch() { $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); renderTimeline(); }
 // 清掉搜索与标签筛选，回到全量视图（空状态按钮用）
-function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; renderTimeline(); }
+function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; tlAuthorFilter = ''; renderTimeline(); }
 /* 「展开全文」校准：是否截断以实际溢出为准。
    旧逻辑只看字数 >120，而 clamp 是 6 行，120 个中文字往往不到 6 行 →
    按钮显示着但点下去毫无变化。这里临时解除 clamp 量真实高度，再决定去留。 */
@@ -3893,7 +3921,7 @@ function shareTl(id) {
   buzz(15);
   const plain = `${author}${text}\n\n— ${it.date || '未注明日期'} · 第 ${annDays()} 天`;
   if (!photos.length) { shareText(plain); return; }
-  shareCard(it, photos[0], plain, photos.length);
+  shareCard(it, photos, plain);
 }
 
 /* ---- 分享卡片合成（canvas，1080 宽输出） ---- */
@@ -3917,57 +3945,75 @@ function scDrawCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
-async function shareCard(it, photoPath, plain, photoCount) {
-  toast('正在生成分享卡片…');
-  let img = null;
+// 单张照片加载（getPhotoCached → Image 解码），失败返回 null 而不抛
+async function scLoadImg(photoPath) {
   try {
     const url = await getPhotoCached(photoPath);
-    if (!url) throw new Error('no photo');
-    img = await new Promise((resolve, reject) => {
+    if (!url) return null;
+    return await new Promise((resolve) => {
       const im = new Image();
       im.onload = () => resolve(im);
-      im.onerror = () => reject(new Error('图片解析失败'));
+      im.onerror = () => resolve(null);
       im.src = url;
     });
-  } catch (e) {
-    shareText(plain); // 取图失败：降级为纯文本分享，不阻塞
-    return;
-  }
-  // 照片区高度按图片比例夹在 [1:1, 4:5]，卡片总高 = 照片区 + 信息条
-  let ph = Math.max(SHARE_CARD_W, Math.round(SHARE_CARD_W * 1.25 * (img.height / img.width)));
-  ph = Math.min(ph, Math.round(SHARE_CARD_W * 1.25));
+  } catch (e) { return null; }
+}
+
+async function shareCard(it, photos, plain) {
+  toast('正在生成分享卡片…');
+  // 并行取图；某张失败就跳过它，全失败才降级纯文本
+  const imgs = (await Promise.all(photos.slice(0, 4).map(scLoadImg))).filter(Boolean);
+  if (!imgs.length) { shareText(plain); return; }
+  const n = imgs.length;
+  // 照片区高度：单图按比例夹在 [1:1, 4:5]；多图固定方形网格区
+  const ph = n === 1
+    ? Math.min(Math.max(SHARE_CARD_W, Math.round(SHARE_CARD_W * 1.25 * (imgs[0].height / imgs[0].width))), Math.round(SHARE_CARD_W * 1.25))
+    : SHARE_CARD_W;
   const H = ph + SHARE_INFO_H;
   const cv = document.createElement('canvas');
   cv.width = SHARE_CARD_W; cv.height = H;
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff7f9';
   ctx.fillRect(0, 0, SHARE_CARD_W, H);
-  scDrawCover(ctx, img, 0, 0, SHARE_CARD_W, ph);
+  // ---- 照片区：1 图全幅 cover；2 图左右对分；3 图上大下二；4 图田字格 ----
+  const GAP = 6; // 拼版白缝
+  if (n === 1) {
+    scDrawCover(ctx, imgs[0], 0, 0, SHARE_CARD_W, ph);
+  } else if (n === 2) {
+    const w2 = Math.round((SHARE_CARD_W - GAP) / 2);
+    scDrawCover(ctx, imgs[0], 0, 0, w2, ph);
+    scDrawCover(ctx, imgs[1], w2 + GAP, 0, w2, ph);
+  } else if (n === 3) {
+    const topH = Math.round((ph - GAP) / 2);
+    const botH = ph - GAP - topH;
+    const w2 = Math.round((SHARE_CARD_W - GAP) / 2);
+    scDrawCover(ctx, imgs[0], 0, 0, SHARE_CARD_W, topH);
+    scDrawCover(ctx, imgs[1], 0, topH + GAP, w2, botH);
+    scDrawCover(ctx, imgs[2], w2 + GAP, topH + GAP, w2, botH);
+  } else {
+    const w2 = Math.round((SHARE_CARD_W - GAP) / 2);
+    const h2 = Math.round((ph - GAP) / 2);
+    const pos = [[0, 0], [w2 + GAP, 0], [0, h2 + GAP], [w2 + GAP, h2 + GAP]];
+    imgs.forEach((im, i) => scDrawCover(ctx, im, pos[i][0], pos[i][1], w2, h2));
+  }
   // 照片区→信息条过渡阴影
   const grad = ctx.createLinearGradient(0, ph - 60, 0, ph);
   grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,.18)');
   ctx.fillStyle = grad; ctx.fillRect(0, ph - 60, SHARE_CARD_W, 60);
-  // 信息条：文案摘要 + 信息行
-  let y = ph;
-  ctx.fillStyle = '#fff7f9'; ctx.fillRect(0, y, SHARE_CARD_W, SHARE_INFO_H);
+  // 信息条：文案摘要 + 信息行（多图且无文字时摘要位显示张数）
+  ctx.fillStyle = '#fff7f9'; ctx.fillRect(0, ph, SHARE_CARD_W, SHARE_INFO_H);
   const t = (it.text || '').replace(/\s+/g, ' ').trim();
-  const short = t.length > SHARE_TEXT_MAX ? t.slice(0, SHARE_TEXT_MAX) + '…' : (t || (photoCount > 1 ? `📷 ${photoCount} 张照片` : ''));
-  y = scDrawLine(ctx, short, 64, y + 86, '#4a3b40', '600 46px -apple-system, sans-serif');
+  const short = t.length > SHARE_TEXT_MAX ? t.slice(0, SHARE_TEXT_MAX) + '…' : (t || (n > 1 ? `📷 ${n} 张照片` : ''));
+  let y = scDrawLine(ctx, short, 64, ph + 86, '#4a3b40', '600 46px -apple-system, sans-serif');
   const bits = [];
   if (it.date) bits.push(it.date.replace(/-/g, '.'));
   if (it.place) bits.push('📍' + it.place);
   bits.push(`第 ${annDays()} 天`);
   y = scDrawLine(ctx, bits.join(' · '), 64, y + 62, '#a0878f', '36px -apple-system, sans-serif');
-  // 多图角标（右下角，画在照片区上）
-  if (photoCount > 1) {
-    ctx.font = '30px -apple-system, sans-serif';
-    const label = `1/${photoCount}`;
-    const lw = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(0,0,0,.45)';
-    const bx = SHARE_CARD_W - lw - 56, by = ph - 76;
-    ctx.fillRect(bx - 18, by, lw + 36, 48);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(label, bx, by + 36);
+  // 部分图加载失败时注明（如 4 张里只成功 2 张，避免误导「只发了 2 张」）
+  if (n < photos.length) {
+    ctx.fillStyle = '#a0878f'; ctx.font = '30px -apple-system, sans-serif';
+    ctx.fillText(`📷 共 ${photos.length} 张`, 64, y + 46);
   }
   const dataUrl = cv.toDataURL('image/jpeg', 0.92);
   const blob = dataUrlToBlob(dataUrl);
@@ -4113,6 +4159,9 @@ function annDays() {
   el.addEventListener('contextmenu', e => { e.preventDefault(); shareAnniversary(); });
 })();
 /* ================= 年度小结：纯本地统计，不写库 ================= */
+/* 年度小结分享卡片：renderSummary 每次渲染时把统计结果暂存到 SUM_STATS，
+   点「生成分享图」时用它画 canvas（不重新统计，保证看到的=分享出去的） */
+let SUM_STATS = null;
 function renderSummary() {
   const root = $('sumRoot');
   if (!root) return;
@@ -4157,11 +4206,16 @@ function renderSummary() {
   const last = withDate.length ? withDate.sort((a, b) => a.date > b.date ? -1 : 1)[0] : null;
   const total = annDays(); // 总天数（不分年）
   const a = S.name1 || '我', b = S.name2 || 'TA';
+  SUM_STATS = { Y, a, b, records: tlY.length, streak: maxStreak, total,
+    voices: vY.length, voiceStr: vStr, wall: wY.length, caps: cY.length,
+    wishDone: wshY.filter(w => w.done).length, wishNew: wshY.length,
+    tags: topTags, places: topPlaces };
   root.innerHTML = `
   <div class="sum-head">
     <div class="sum-yr">${a} ♥ ${b} · ${Y} 年度小结</div>
     <div class="sum-big">${tlY.length} 条记录</div>
     <div class="sum-sub">最长连续 ${maxStreak} 天 · 我们在一起的总天数第 ${total} 天</div>
+    <button class="sum-share-btn" onclick="shareSummary()">📸 生成分享图</button>
   </div>
   <div class="sum-grid">
     <div class="sum-cell"><div class="sc-num">${vY.length}<small>段</small></div><div class="sc-lab">语音留言 · 共 ${vStr}</div></div>
@@ -4173,6 +4227,84 @@ function renderSummary() {
   ${topPlaces.length ? `<div class="sum-card"><h3>今年一起去过的地方 · ${topPlaces.length} 个</h3>${topPlaces.map(([pl, n]) => `<span class="chip on" style="margin:0 6px 4px 0">📍${esc(pl)}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div>` : ''}
   ${first || last ? `<div class="sum-card"><h3>这一年的两端</h3>${first ? `<div class="sum-quote">${esc(first.text || (itemPhotos(first).length ? `📷 ${itemPhotos(first).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(first.date)} · ${esc(first.author || '')} 写下</span></div>` : ''}${last && last.id !== first.id ? `<div class="sum-quote">${esc(last.text || (itemPhotos(last).length ? `📷 ${itemPhotos(last).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(last.date)} · ${esc(last.author || '')} 写下</span></div>` : ''}</div>` : ''}
   ${tlY.length || vY.length || wY.length ? '' : `<div class="sum-empty"><span class="se-ico">🌱</span>${Y} 年还没有记录。<br>从今天开始，一起把这一年填满吧。</div>`}`;
+}
+/* ---- 年度小结分享卡片：纯 canvas 绘制（无照片依赖，离线可生成） ---- */
+async function shareSummary() {
+  if (!SUM_STATS) { toast('先打开年度小结页'); return; }
+  const st = SUM_STATS;
+  toast('正在生成年度分享图…');
+  const W = 1080, H = 1440;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  // 背景：粉色渐变（与主题 hero-grad 同系）
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#ff8fa8'); bg.addColorStop(0.6, '#f5577f'); bg.addColorStop(1, '#e9407a');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  // 装饰爱心（淡白，随机分布，固定种子避免每次生成不同）
+  let seed = st.Y * 7919;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  ctx.globalAlpha = 0.12; ctx.fillStyle = '#fff';
+  for (let i = 0; i < 14; i++) {
+    const x = rnd() * W, y = rnd() * H * 0.55, s = 26 + rnd() * 46;
+    ctx.font = s + 'px sans-serif';
+    ctx.fillText('♥', x, y);
+  }
+  ctx.globalAlpha = 1;
+  // 标题区
+  let y = scDrawLine(ctx, `${st.a} ♥ ${st.b}`, 84, 170, '#fff', '700 64px -apple-system, sans-serif');
+  y = scDrawLine(ctx, `${st.Y} 年度小结`, 84, y + 96, 'rgba(255,255,255,.92)', '600 46px -apple-system, sans-serif');
+  // 大数字
+  y = scDrawLine(ctx, String(st.records), 84, y + 190, '#fff', '800 200px -apple-system, sans-serif');
+  const rw = ctx.measureText(String(st.records)).width;
+  ctx.font = '44px -apple-system, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  ctx.fillText(' 条记录', 84 + rw + 16, y - 14);
+  y = scDrawLine(ctx, `最长连续 ${st.streak} 天 · 在一起第 ${st.total} 天`, 84, y + 64, 'rgba(255,255,255,.85)', '36px -apple-system, sans-serif');
+  // 统计卡：白色半透明圆角面板
+  const px = 84, pw = W - 168, py = y + 40;
+  const rows = [
+    ['🎙', `语音留言 ${st.voices} 段 · 共 ${st.voiceStr}`],
+    ['📷', `照片墙新增 ${st.wall} 张`],
+    ['⏳', `时间胶囊 ${st.caps} 封到期`],
+    ['💫', `心愿完成 ${st.wishDone} / 新增 ${st.wishNew}`],
+  ];
+  const phh = rows.length * 92 + 40;
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(px, py, pw, phh, 24); else ctx.rect(px, py, pw, phh);
+  ctx.fill();
+  let ry = py + 62;
+  rows.forEach(r => {
+    ctx.font = '40px -apple-system, sans-serif';
+    ctx.fillStyle = '#fff'; ctx.fillText(r[0], px + 36, ry);
+    ctx.font = '38px -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillText(r[1], px + 110, ry);
+    ry += 92;
+  });
+  // 地点行（有才画）
+  let sy = py + phh + 56;
+  if (st.places.length) {
+    const placeStr = st.places.slice(0, 4).map(p => p[0] + (p[1] > 1 ? '×' + p[1] : '')).join(' · ');
+    sy = scDrawLine(ctx, `📍 今年去过 ${st.places.length} 个地方`, px, sy, '#fff', '600 38px -apple-system, sans-serif');
+    scDrawLine(ctx, placeStr, px, sy + 56, 'rgba(255,255,255,.85)', '34px -apple-system, sans-serif');
+  }
+  // 底部落款
+  scDrawLine(ctx, '— 记录于情侣小站 —', W / 2 - 190, H - 70, 'rgba(255,255,255,.75)', '30px -apple-system, sans-serif');
+  const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+  const blob = dataUrlToBlob(dataUrl);
+  if (!blob) { toast('生成失败，请重试'); return; }
+  const file = new File([blob], `annual-${st.Y}.jpg`, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], text: `${st.a} ♥ ${st.b} 的 ${st.Y}：${st.records} 条记录，最长连续 ${st.streak} 天 ❤`, title: '年度小结' });
+      buzz(15);
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  openDataUrlPreview(dataUrl, '年度分享图已生成：长按或右键保存');
 }
 /* ================= 回收站（最近删除） =================
    删除一律是打墓碑（deleted=true）且保留 30 天，所以回收站不另建数据结构，
@@ -4616,7 +4748,24 @@ function syncWishMoreHint() {
   btn.classList.toggle('has-pick', parts.length > 0);
   btn.title = parts.length ? '已选：' + parts.join(' · ') : '更多选项';
 }
-function toggleWish(id) { const w = S.wishes.find(x => x.id === id); if (!w) return; touch(w); w.done = !w.done; commit('wishes'); if (w.done) { buzz(25); toast('又完成一个心愿，恭喜！🎉'); } }
+function toggleWish(id) {
+  const w = S.wishes.find(x => x.id === id);
+  if (!w) return;
+  touch(w); w.done = !w.done; commit('wishes');
+  if (w.done) {
+    buzz(25); toast('又完成一个心愿，恭喜！🎉');
+    // 心愿→时间线闭环：完成时给一个入口把此刻写进时间线（可跳过，不影响勾选本身）
+    const text = '❤ 完成了心愿：' + (w.text || '');
+    askConfirm('写一条时间线记录纪念一下？\n「' + (w.text || '') + '」', () => {
+      // 预填进发布面板：用户可改文字/加照片/加地点，点发布才真正入库
+      tlComposeOpen();
+      $('tlText').value = text;
+      $('tlPlace').value = w.place || ''; // 心愿无地点字段，占位留空
+      // 覆盖草稿：预填内容即视为当前草稿，避免关闭面板时旧草稿把预填顶掉
+      try { localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: fmtDay(new Date()), place: '', at: Date.now() })); } catch (e) {}
+    }, '写记录');
+  }
+}
 const delWish = (id) => quickDel('wishes', id);
 
 /* ================= 时间胶囊 ================= */
