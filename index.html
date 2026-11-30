@@ -1371,7 +1371,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
   </div>
 </div>
 <!-- 撤销提示条：删除后短时间内可反悔 -->
-<div id="undoToast"><span id="undoMsg"></span><button class="undo-btn" onclick="undoDelete()">撤销</button></div>
+<div id="undoToast"><span id="undoMsg"></span><button class="undo-btn" onclick="undoAction()">撤销</button></div>
 <!-- 时间线动作面板：长按记录或点 ⋯ 呼出（编辑 / 复制 / 删除） -->
 <div id="asMask" onclick="closeActionSheet(event)"></div>
 <div id="asPanel" role="dialog" aria-modal="true" aria-label="记录操作">
@@ -1744,14 +1744,21 @@ function cfHidePreview() {
 }
 function cfCancel(e) { if (e && e.target && e.target.id !== 'cfMask') return; $('cfMask').classList.remove('show'); cfHidePreview(); const c = cfCleanupCb; cfCleanupCb = null; cfCallback = null; ovPop('confirm'); if (c) c(); }
 function cfOk() { const cb = cfCallback; const c = cfCleanupCb; $('cfMask').classList.remove('show'); cfHidePreview(); cfCleanupCb = null; cfCallback = null; ovPop('confirm'); if (c) c(); if (cb) cb(); }
-let undoFn = null, undoTimer = null;
-function showUndo(msg, fn) {
-  undoFn = fn; $('undoMsg').textContent = msg;
+let undoFn = null, undoTimer = null, undoDoneMsg = null;
+const UNDO_BTN_DEFAULT = '撤销'; // 按钮默认文案：hideUndo 时恢复，避免「写记录」文案泄漏到下次删除场景
+function showUndo(msg, fn, opt) {
+  opt = opt || {};
+  undoFn = fn; undoDoneMsg = opt.doneMsg || null;
+  $('undoMsg').textContent = msg;
+  const btn = document.querySelector('#undoToast .undo-btn');
+  if (btn) btn.textContent = opt.btnLabel || UNDO_BTN_DEFAULT;
   $('undoToast').classList.add('show');
   clearTimeout(undoTimer); undoTimer = setTimeout(hideUndo, 5000);
 }
-function hideUndo() { clearTimeout(undoTimer); $('undoToast').classList.remove('show'); undoFn = null; }
-function undoDelete() { const fn = undoFn; hideUndo(); if (fn) { fn(); toast('已撤销 ✅'); } }
+function hideUndo() { clearTimeout(undoTimer); $('undoToast').classList.remove('show'); undoFn = null; undoDoneMsg = null; const btn = document.querySelector('#undoToast .undo-btn'); if (btn) btn.textContent = UNDO_BTN_DEFAULT; }
+// 按钮点击：动作完成后不再硬编码「已撤销 ✅」——完成文案由调用方通过 doneMsg 提供，
+// 「写记录」这类非撤销语义的按钮弹「已撤销」会让人以为面板刚才是误开（2026-12 实测反馈）
+function undoAction() { const fn = undoFn; const msg = undoDoneMsg; hideUndo(); if (fn) { fn(); if (msg) toast(msg); } }
 /* ================= 弹层栈：返回键 / Esc 先关弹层，焦点回到原处 ================= */
 const ovStack = [];
 const ovReturnFocus = {};
@@ -4147,7 +4154,7 @@ function quickDel(key, id) {
     // 撤销时若节点已被摘掉，同样只插回一个节点，不重建整表
     if (key === 'timeline' && tlIncrementalInsert(cur)) tlSkipRender = 1;
     commit(key, 'trash');
-  });
+  }, { doneMsg: '已撤销 ✅' });
 }
 const delTimeline = (id) => quickDel('timeline', id);
 let curWallId = null; // 当前灯箱中预览的照片墙条目（非照片墙照片为 null，不显示删除按钮）
@@ -5112,11 +5119,7 @@ function toggleWish(id) {
       $('tlPlace').value = w.place || ''; // 心愿无地点字段，占位留空
       // 覆盖草稿：预填内容即视为当前草稿，避免关闭面板时旧草稿把预填顶掉
       try { localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: fmtDay(new Date()), place: '', at: Date.now() })); } catch (e) {}
-    });
-    // 撤销条按钮文案改为「写记录」（showUndo 的按钮文字是全局的，改完记得恢复）——
-    // 撤销条同时被删除场景使用，这里直接改 DOM 文本，hideUndo 时不还原也无妨（下次 showUndo 的调用方自己写文案）
-    const ub = document.querySelector('#undoToast .undo-btn');
-    if (ub) ub.textContent = '写记录';
+    }, { btnLabel: '写记录', doneMsg: '已预填到发布面板 ✏️' });
   }
 }
 const delWish = (id) => quickDel('wishes', id);
@@ -5632,7 +5635,7 @@ function delVoice(id) {
     showUndo('已删除语音', () => {
       const it = S.voices.find(x => x.id === id);
       if (it) { touch(it); it.deleted = false; commit('voices'); }
-    });
+    }, { doneMsg: '已撤销 ✅' });
   });
 }
 // 离开页面时收尾：停录音、停播放、释放语音/照片 Blob 缓存
