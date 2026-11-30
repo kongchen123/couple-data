@@ -321,9 +321,6 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .tl-count { font-size: 11.5px; color: var(--text-sub); margin: -4px 0 8px 4px; } /* 搜索命中计数：显隐由 JS 内联控制 */
 .tl-sentinel { height: 1px; } /* 分批渲染哨兵：滚到它附近就追加下一批 */
 .tl-more-tip { text-align: center; font-size: 12px; color: var(--text-sub); padding: 10px 0 16px; }
-/* 作者筛选栏：与标签筛选栏同款 chip，独立一行避免拥挤 */
-.tl-author-bar { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 4px; scrollbar-width: none; }
-.tl-author-bar::-webkit-scrollbar { display: none; }
 @keyframes tlNew { from { opacity: 0; transform: translateY(10px); } }
 .tl-item.new { animation: tlNew .4s ease; } /* 新写入的记录淡入落位 */
 .empty .ico { display: block; font-style: normal; font-size: 34px; margin-bottom: 6px; opacity: .9; }
@@ -1000,7 +997,6 @@ button.exam-cell { width: 100%; cursor: pointer; }
   <!-- ============ 时间线 ============ -->
   <section class="page active" id="page-timeline">
     <div class="search-box"><input type="text" id="tlSearch" placeholder="🔍 搜索内容 / 地点 / 作者 / 日期（如 2026-11）…"><button class="search-clear" id="tlSearchClear" onclick="tlClearSearch()" title="清空搜索" aria-label="清空搜索" type="button">✕</button></div>
-    <div class="tl-author-bar" id="tlAuthorBar" style="display:none"></div>
     <div class="filter-bar" id="tlFilterBar"></div>
     <div id="tlCount" class="tl-count"></div>
     <div class="scroll-area"><div id="tlStats" class="tl-stats"></div><div id="tlList"></div></div>
@@ -3014,28 +3010,9 @@ function renderTlStats() {
 }
 // 时间线标签筛选（空字符串 = 全部），与心愿页的 chip 筛选同构
 let tlFilter = '';
-let tlAuthorFilter = ''; // 作者筛选：'' 全部 / S.name1 / S.name2（用实际名字存，改名后自动归位）
 function renderTlFilterBar() {
   const bar = $('tlFilterBar');
   if (!bar) return;
-  // 作者筛选行：两人名字都填了且有记录才显示（单人/未设置时筛作者没有意义）
-  const n1 = S.name1 || '', n2 = S.name2 || '';
-  const hasRecords = (S.timeline || []).some(t => !t.deleted);
-  const authorBar = $('tlAuthorBar');
-  if (authorBar) {
-    if (n1 && n2 && hasRecords) {
-      authorBar.style.display = 'flex';
-      const cur = tlAuthorFilter;
-      const chip = (val, label) =>
-        `<button class="chip ${cur === val ? 'on' : ''}" data-a="${esc(val)}" onclick="pickTlAuthor(this.dataset.a)">${esc(label)}</button>`;
-      authorBar.innerHTML = chip('', '全部') + chip(n1, n1 + ' 写的') + chip(n2, n2 + ' 写的');
-      if (cur && cur !== n1 && cur !== n2) tlAuthorFilter = ''; // 改名后自动归位
-    } else {
-      authorBar.style.display = 'none';
-      authorBar.innerHTML = '';
-      tlAuthorFilter = '';
-    }
-  }
   const used = [...new Set((S.timeline || []).filter(t => !t.deleted && t.tag).map(t => t.tag))];
   if (!used.length) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
   bar.style.display = 'flex';
@@ -3045,7 +3022,6 @@ function renderTlFilterBar() {
   ).join('');
 }
 function pickTlFilter(t) { tlFilter = t || ''; renderTimeline(); }
-function pickTlAuthor(a) { tlAuthorFilter = a || ''; renderTimeline(); }
 /* ===== 时间线分批渲染 + 增量渲染 =====
    500 条记录一次 innerHTML 约 34ms（手机 70~130ms），改成：
    ① 首屏只渲染 TL_PAGE 条，滚到哨兵附近再追加下一批；
@@ -3357,7 +3333,7 @@ function tlRenderBatch(n) {
 function tlIncrementalInsert(t) {
   const root = $('tlList');
   if (!root || !tlUnits.length) return false;
-  if (tlFilter || tlAuthorFilter || ($('tlSearch').value || '').trim()) return false; // 有筛选：交给全量渲染保证正确
+  if (tlFilter || ($('tlSearch').value || '').trim()) return false; // 有筛选：交给全量渲染保证正确
   const key = tlKeyOf(t);
   const m = (t.date || '').slice(0, 7) || '未知时间';
   let groupPos = -1;
@@ -3446,27 +3422,26 @@ function renderTimeline() {
   const kw = $('tlSearch').value.trim().toLowerCase();
   $('tlSearchClear').classList.toggle('show', !!kw); // 有内容才显示✕
   const list = [...S.timeline].filter(t => !t.deleted)
-    .filter(t => !tlAuthorFilter || (t.author || '') === tlAuthorFilter)
     .filter(t => !tlFilter || (t.tag || '') === tlFilter)
     .filter(t => !kw || (t.text || '').toLowerCase().includes(kw) || (t.author || '').toLowerCase().includes(kw) || (t.tag || '').toLowerCase().includes(kw) || (t.place || '').toLowerCase().includes(kw) || (t.date || '').includes(kw) || tlDateSearchText(t.date).includes(kw))
     .sort((a, b) => ((b.date || '') + (tlTimeOf(b) || '00:00') + b.id).localeCompare((a.date || '') + (tlTimeOf(a) || '00:00') + a.id));
   // 搜索命中计数：有搜索词或筛选时显示，避免「到底筛没筛到」的困惑
   const cnt = $('tlCount');
-  if (kw || tlFilter || tlAuthorFilter) {
+  if (kw || tlFilter) {
     cnt.style.display = 'block';
-    cnt.textContent = `${tlAuthorFilter ? esc(tlAuthorFilter) + ' 写的 · ' : ''}${tlFilter ? '「' + tlFilter + '」' : ''}共 ${list.length} 条记录`;
+    cnt.textContent = `${tlFilter ? '「' + tlFilter + '」' : ''}共 ${list.length} 条记录`;
   }
   else cnt.style.display = 'none';
   if (!list.length) {
     tlUnits = []; tlRenderPos = 0; tlRenderedCount = 0; tlLastSig = '';
     if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
-    const filtered = !!kw || !!tlFilter || !!tlAuthorFilter;
+    const filtered = !!kw || !!tlFilter;
     $('tlList').innerHTML = `<div class="empty"><i class="ico">${filtered ? '🔍' : '✍️'}</i>${filtered ? '没有匹配的记录<br><button class="btn small" onclick="tlResetFilter()">清除筛选</button>' : '还没有记录<br>写下第一条吧<br><button class="btn small" onclick="tlComposeOpen()">✍️ 写第一条</button>'}</div>`;
     return;
   }
   // 列表已按日期倒序，同月记录必然相邻，直接顺序分组
   // 拼成 tlUnits（月份头 + 记录交错的线性序列），分批渲染与增量插入共用这一份结构
-  const sig = (kw || '') + '\u0001' + (tlFilter || '') + '\u0001' + (tlAuthorFilter || '');
+  const sig = (kw || '') + '\u0001' + (tlFilter || '');
   const keepCount = (sig === tlLastSig && tlRenderedCount > 0) ? tlRenderedCount : TL_PAGE; // 筛选未变则保持已展开量
   tlLastSig = sig;
   tlUnits = [];
@@ -3483,7 +3458,7 @@ function renderTimeline() {
 }
 function tlClearSearch() { $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); renderTimeline(); }
 // 清掉搜索与标签筛选，回到全量视图（空状态按钮用）
-function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; tlAuthorFilter = ''; renderTimeline(); }
+function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; renderTimeline(); }
 /* 「展开全文」校准：是否截断以实际溢出为准。
    旧逻辑只看字数 >120，而 clamp 是 6 行，120 个中文字往往不到 6 行 →
    按钮显示着但点下去毫无变化。这里临时解除 clamp 量真实高度，再决定去留。 */
