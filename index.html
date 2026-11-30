@@ -3956,9 +3956,12 @@ function chipIpLocate(targetInput) {
   const finish = () => { if (box) box.style.display = 'none'; };
   gpsLocateThenIp(targetInput, finish);
 }
-// 定位主链路：GPS 优先，失败/不支持时静默降级 IP（带缓存与服务商降级链）
-// 进度反馈不用 toast（会被发布面板 z-index 遮挡、几秒消失），用按钮+chip 状态：
-// 📍 按钮转圈（.busy）+「📡 使用当前位置」chip 文字变「定位中…」，面板内永远可见。
+// 定位主链路：GPS 与 IP **并行赛跑**，谁先出结果用谁。
+// 为何并行而非「GPS 失败再切 IP」：部分环境（套壳 WebView）里 GPS 硬件确实在定位
+// （通知栏图标亮）但回调远超 8 秒——串行等待会让看门狗误判失败，先填了 IP 结果、
+// 之后 GPS 迟到的回调又覆盖一遍（填两次 + 精度结果反而被省县级覆盖）。
+// 并行下：GPS 快 → 用精确结果；GPS 慢 → IP 先填，GPS 迟到结果**放弃**（输掉比赛）。
+// 进度反馈不用 toast（会被发布面板 z-index 遮挡、几秒消失），用 chip 呼吸态 + 文字。
 let placeGeoChip = null; // 当前处于「定位中」状态的 chip 元素
 function setPlaceGeoChipBusy(busy) {
   if (placeGeoChip) { placeGeoChip.classList.remove('locating'); placeGeoChip = null; }
@@ -3970,17 +3973,33 @@ function setPlaceGeoChipBusy(busy) {
     }
   }
 }
+let placeRaceOver = false; // 比赛 是否已有人胜出（迟到的一方不再填入）
 function gpsLocateThenIp(targetInput, finish) {
   setPlaceGeoChipBusy(true);
+  placeRaceOver = false;
   const wrapFinish = () => { setPlaceGeoChipBusy(false); finish(); };
-  // GPS 能用就直取：onDone 在成功/失败时都会回调，失败时走 IP 兜底
+  // GPS：赢了（先回调且成功）就填入；输了（IP 先填）后迟到的回调直接丢弃
   geolocatePlace(targetInput, (gotIt) => {
-    if (gotIt) { wrapFinish(); return; }
-    // GPS 失败（权限/超时/无定位内核/回调被吞）→ 静默切 IP，chip 文字改「IP 定位中…」
-    const chip = placeGeoChip;
-    if (chip) chip.textContent = '⏳ IP 定位中…';
-    ipLocatePlace(targetInput).then((label) => { if (label) wrapFinish(); else setPlaceGeoChipBusy(false); });
+    if (placeRaceOver) { console.warn('GPS 迟到结果已丢弃（IP 先完成）'); return; }
+    if (gotIt) { placeRaceOver = true; wrapFinish(); return; }
+    // GPS 确认失败：IP 可能还在跑，也可能没跑起来（同步不支持），按需补跑
+    if (!placeRaceOver) {
+      const chip = placeGeoChip;
+      if (chip) chip.textContent = '⏳ IP 定位中…';
+      ipLocatePlace(targetInput).then((label) => {
+        if (placeRaceOver) return; // IP 期间 GPS 又成了？不可能——GPS 失败后不会再回调。防御而已
+        placeRaceOver = true;
+        if (label) wrapFinish(); else setPlaceGeoChipBusy(false);
+      });
+    }
   }, true);
+  // IP 同时起跑：GPS 8 秒内出结果 → IP 结果被丢弃；否则 IP 先填（GPS 迟到结果弃权）
+  ipLocatePlace(targetInput).then((label) => {
+    if (placeRaceOver) return; // GPS 已经赢了
+    if (!label) return;        // IP 也没成，等 GPS/看门狗收尾
+    placeRaceOver = true;
+    wrapFinish();
+  });
 }
 // IP 定位：城市级精度，正配「在哪儿」的粒度。三层防限流/单点故障：
 //   1) 结果缓存 10 分钟（ipwho.is 免费档 ~10k/月，反复点击很容易 429——缓存是治本）
@@ -4088,6 +4107,8 @@ function geolocatePlace(targetInput, onDone, silent) {
       placeLocating = false;
       clearTimeout(placeWatchdog);
       if (btn) btn.classList.remove('busy');
+      // 并行赛跑：IP 已先填入（placeRaceOver=true）→ 本次 GPS 结果弃权，不填不 toast
+      if (placeRaceOver) { console.warn('GPS 迟到，结果弃权（IP 已先完成）'); return; }
       let label = '';
       try {
         const { latitude: la, longitude: lo } = pos.coords;
