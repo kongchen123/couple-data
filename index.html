@@ -736,6 +736,8 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .place-chip:active { background: var(--bg-active); transform: scale(.96); }
 /* 「使用当前位置」选项：主色描边，与历史地点 chips 视觉区分 */
 .place-chip-geo { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.place-chip-geo.locating { opacity: .6; pointer-events: none; animation: placePulse 1.1s ease-in-out infinite; }
+@keyframes placePulse { 50% { opacity: 1; } }
 #tlEditText, #tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
 #tlEditText:focus, #tlText:focus { border-color: #ff7e9d; }
 nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 0 -4px 16px rgba(245,87,127,.08); padding-bottom: env(safe-area-inset-bottom); max-width: 560px; width: 100%; margin: 0 auto; }
@@ -3955,13 +3957,29 @@ function chipIpLocate(targetInput) {
   gpsLocateThenIp(targetInput, finish);
 }
 // 定位主链路：GPS 优先，失败/不支持时静默降级 IP（带缓存与服务商降级链）
+// 进度反馈不用 toast（会被发布面板 z-index 遮挡、几秒消失），用按钮+chip 状态：
+// 📍 按钮转圈（.busy）+「📡 使用当前位置」chip 文字变「定位中…」，面板内永远可见。
+let placeGeoChip = null; // 当前处于「定位中」状态的 chip 元素
+function setPlaceGeoChipBusy(busy) {
+  if (placeGeoChip) { placeGeoChip.classList.remove('locating'); placeGeoChip = null; }
+  if (busy) {
+    const boxes = [document.getElementById('tlPlaceChips'), document.getElementById('tlEditPlaceChips')];
+    for (const b of boxes) {
+      const chip = b && b.querySelector('.place-chip-geo');
+      if (chip) { chip.classList.add('locating'); chip.textContent = '⏳ 定位中…'; placeGeoChip = chip; }
+    }
+  }
+}
 function gpsLocateThenIp(targetInput, finish) {
-  toast('正在 GPS 定位…'); // 进度反馈：GPS 慢（搜星/回调被吞）时用户知道按钮活着
+  setPlaceGeoChipBusy(true);
+  const wrapFinish = () => { setPlaceGeoChipBusy(false); finish(); };
   // GPS 能用就直取：onDone 在成功/失败时都会回调，失败时走 IP 兜底
   geolocatePlace(targetInput, (gotIt) => {
-    if (gotIt) { finish(); return; }
-    // GPS 失败（权限/超时/无定位内核/回调被吞）→ 静默切 IP
-    ipLocatePlace(targetInput).then((label) => { if (label) finish(); });
+    if (gotIt) { wrapFinish(); return; }
+    // GPS 失败（权限/超时/无定位内核/回调被吞）→ 静默切 IP，chip 文字改「IP 定位中…」
+    const chip = placeGeoChip;
+    if (chip) chip.textContent = '⏳ IP 定位中…';
+    ipLocatePlace(targetInput).then((label) => { if (label) wrapFinish(); else setPlaceGeoChipBusy(false); });
   }, true);
 }
 // IP 定位：城市级精度，正配「在哪儿」的粒度。三层防限流/单点故障：
