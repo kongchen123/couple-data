@@ -3941,25 +3941,60 @@ function chipIpLocate(targetInput) {
     finish();
   });
 }
-// IP 定位（ipwho.is，免 key 免权限，CORS 全开）：城市级精度，正配「在哪儿」的粒度
-// 返回填入的地名；失败返回 null（调用方决定是否降级 GPS）
+// IP 定位：城市级精度，正配「在哪儿」的粒度。三层防限流/单点故障：
+//   1) 结果缓存 10 分钟（ipwho.is 免费档 ~10k/月，反复点击很容易 429——缓存是治本）
+//   2) 服务商降级链：ipwho.is（中文）→ freeipapi.com（英文，本地映射中文）
+//   3) 都失败才降级 GPS
+const IP_LOC_CACHE_KEY = 'coupleIpLocCache';
+const IP_LOC_TTL = 10 * 60 * 1000;
+// freeipapi 返回英文地名，映射成常用中文（未收录的截断原文，不影响可用性）
+const IP_REGION_ZH = { Beijing: '北京', Shanghai: '上海', Guangdong: '广东', Zhejiang: '浙江', Jiangsu: '江苏', Sichuan: '四川', Hubei: '湖北', Hunan: '湖南', Shandong: '山东', Fujian: '福建', Henan: '河南', Hebei: '河北', Shanxi: '山西', 'Shaanxi': '陕西', Anhui: '安徽', Liaoning: '辽宁', Jilin: '吉林', 'Heilongjiang': '黑龙江', Chongqing: '重庆', Tianjin: '天津', Guangxi: '广西', Yunnan: '云南', Guizhou: '贵州', Gansu: '甘肃', Hainan: '海南', Qinghai: '青海', Ningxia: '宁夏', Xinjiang: '新疆', 'Inner Mongolia': '内蒙古', Tibet: '西藏', Hangzhou: '杭州', Ningbo: '宁波', Wenzhou: '温州', Jiaxing: '嘉兴', Huzhou: '湖州', Shaoxing: '绍兴', Jinhua: '金华', Quzhou: '衢州', Zhoushan: '舟山', Taizhou: '台州', Lishui: '丽水', Suzhou: '苏州', Nanjing: '南京', Chengdu: '成都', Wuhan: '武汉', 'Xi`an': '西安' };
+const ipZh = (s) => IP_REGION_ZH[s] || s || '';
 async function ipLocatePlace(targetInput) {
-  try {
-    const r = await netFetch('https://ipwho.is/?lang=zh-CN', { headers: { 'Accept': 'application/json' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    if (!d || d.success === false || !d.city) throw new Error('IP 定位无结果');
-    const label = [d.region, d.city].filter(Boolean).join(' · ').slice(0, 50);
+  // 1) 会话内缓存：10 分钟内重复点击直接复用，不打 API（跨会话也可用 localStorage）
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(IP_LOC_CACHE_KEY) || 'null'); } catch (e) { cached = null; }
+  if (cached && cached.label && Date.now() - cached.at < IP_LOC_TTL) {
     const ipt = $(targetInput);
-    if (ipt && label) { ipt.value = label; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
-    return label;
-  } catch (e) {
-    console.warn('IP 定位失败：', e);
-    // 降级 GPS：权限/内核齐全的环境里拿更准的位置；小米浏览器等静默失败的环境会走超时提示
-    toast('IP 定位没成功，试试 GPS…');
-    geolocatePlace(targetInput);
-    return null;
+    if (ipt) { ipt.value = cached.label; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+    toast('已填入当前位置 📍 ' + cached.label + '（缓存）');
+    return cached.label;
   }
+  // 2) 服务商降级链
+  const providers = [
+    // ipwho.is：支持 lang=zh-CN，直出中文
+    async () => {
+      const r = await netFetch('https://ipwho.is/?lang=zh-CN', { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      if (!d || d.success === false || !d.city) throw new Error('无结果');
+      return [d.region, d.city].filter(Boolean).join(' · ');
+    },
+    // freeipapi.com：英文返回，本地映射
+    async () => {
+      const r = await netFetch('https://freeipapi.com/api/json', { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      if (!d || !d.cityName) throw new Error('无结果');
+      return [ipZh(d.regionName), ipZh(d.cityName)].filter(Boolean).join(' · ');
+    },
+  ];
+  let label = '';
+  for (const p of providers) {
+    try { label = await p(); if (label) break; } catch (e) { console.warn('IP 定位服务商失败：', e.message); }
+  }
+  if (label) {
+    label = label.slice(0, 50);
+    try { localStorage.setItem(IP_LOC_CACHE_KEY, JSON.stringify({ label, at: Date.now() })); } catch (e) { /* 配额满放弃 */ }
+    const ipt = $(targetInput);
+    if (ipt) { ipt.value = label; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+    return label;
+  }
+  // 3) 全部失败 → 降级 GPS
+  console.warn('IP 定位全部失败，降级 GPS');
+  toast('IP 定位没成功，试试 GPS…');
+  geolocatePlace(targetInput);
+  return null;
 }
 // 📍 按钮入口：立即弹出 chips（历史地点 + 定位选项），不自动发起定位。
 // 定位是否可用由用户在 chips 里显式选择，失败也有明确提示路径。
