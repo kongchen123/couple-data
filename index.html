@@ -728,6 +728,24 @@ nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 
 nav.tabbar button { flex: 1; border: none; background: none; padding: 10px 0 9px; font-size: 11px; color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 nav.tabbar button .ico { font-size: 19px; }
 nav.tabbar button.on { color: var(--primary); font-weight: 700; }
+/* ---- 对方新内容红点：tab 上常亮直到进入对应页面 ---- */
+nav.tabbar button { position: relative; }
+.tab-dot {
+  position: absolute; top: 6px; right: calc(50% - 18px);
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #e9407a; box-shadow: 0 0 0 2px var(--bg-card);
+  opacity: 0; transform: scale(.5); pointer-events: none;
+  transition: opacity .2s, transform .2s;
+}
+.tab-dot.show { opacity: 1; transform: scale(1); }
+/* 页内「新」条目标记：进页后指出该看哪几条（重渲染后自然消失） */
+.tl-item.their-new > .meta::after,
+.voice-item.their-new .who::after {
+  content: '新'; display: inline-block; margin-left: 6px;
+  font-size: 9px; font-weight: 700; line-height: 1;
+  color: #fff; background: #e9407a; border-radius: 4px; padding: 2px 4px;
+  vertical-align: 1px;
+}
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center; z-index: 115; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; touch-action: none; overflow: hidden; }
 #lightbox.show { opacity: 1; visibility: visible; }
 #lightbox img { max-width: 94vw; max-height: 84vh; border-radius: 8px; transform-origin: 50% 50%; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
@@ -1272,9 +1290,9 @@ button.exam-cell { width: 100%; cursor: pointer; }
 
 <nav class="tabbar">
   <button data-p="home" onclick="go('home', this)"><span class="ico">🏠</span><span class="label">首页</span></button>
-  <button class="on" data-p="timeline" onclick="go('timeline', this)"><span class="ico">📖</span><span class="label">时间线</span></button>
+  <button class="on" data-p="timeline" onclick="go('timeline', this)"><span class="ico">📖</span><span class="label">时间线</span><i class="tab-dot" id="tabDotTimeline"></i></button>
   <button data-p="wishes" onclick="go('wishes', this)"><span class="ico">💫</span><span class="label">心愿</span></button>
-  <button data-p="voice" onclick="go('voice', this)"><span class="ico">🎙</span><span class="label">语音</span></button>
+  <button data-p="voice" onclick="go('voice', this)"><span class="ico">🎙</span><span class="label">语音</span><i class="tab-dot" id="tabDotVoice"></i></button>
   <button data-p="more" onclick="go('more', this)"><span class="ico">🧩</span><span class="label">更多</span></button>
 </nav>
 <!-- FAB：浮动主操作按钮（时间线/心愿/胶囊页显示），弹层或键盘出现时自动隐藏 -->
@@ -1844,6 +1862,95 @@ function notifyIsMine(it) {
   if (!it || !it.a) return true;
   return it.a === myName();
 }
+
+/* ================= 对方新内容红点 =================
+   推送（NOTIFY_SNAP 管线）负责「即时叫你来」，这里负责「没看掉的不会丢」：
+   后台拉取合并后，把对方新增的时间线/语音条目记成未读（coupleTheirSeen），
+   tab 上亮红点、页内条目标「新」，进入对应页面即熄灭。
+   与推送管线完全独立：不改摘要、不进 commit message、不参与上传。 */
+const THEIR_SEEN_KEY = 'coupleTheirSeen';
+const THEIR_KINDS = [
+  ['timeline', 'tabDotTimeline'],
+  ['voices',   'tabDotVoice'],
+];
+let theirSeen = null; // { seen: {}, marked: {} }，懒加载
+let theirFreshIds = []; // 进页时 consumeTheirNew 返回的未读 id，供当次渲染标「新」
+function loadTheirSeen() {
+  if (theirSeen) return theirSeen;
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(THEIR_SEEN_KEY)); } catch (e) { raw = null; }
+  theirSeen = { seen: {}, marked: {} }; // seen=已看过（不再标新），marked=未读（待进页清除），两者都要持久化
+  if (raw && typeof raw === 'object') {
+    THEIR_KINDS.forEach(([k]) => {
+      theirSeen.seen[k] = Array.isArray(raw[k]) ? new Set(raw[k]) : new Set();
+      theirSeen.marked[k] = Array.isArray(raw['m_' + k]) ? new Set(raw['m_' + k]) : new Set();
+    });
+  }
+  THEIR_KINDS.forEach(([k]) => {
+    if (!theirSeen.seen[k]) theirSeen.seen[k] = new Set();
+    if (!theirSeen.marked[k]) theirSeen.marked[k] = new Set();
+  });
+  return theirSeen;
+}
+function saveTheirSeen() {
+  const s = loadTheirSeen();
+  const out = {};
+  THEIR_KINDS.forEach(([k]) => {
+    out[k] = [...s.seen[k]].slice(-500);      // 上限 500 条，防无限膨胀
+    out['m_' + k] = [...s.marked[k]].slice(-500);
+  });
+  try { localStorage.setItem(THEIR_SEEN_KEY, JSON.stringify(out)); } catch (e) { /* 配额满放弃 */ }
+}
+// 这条远端条目是不是「对方的」：有署名且不是本机身份（与 notifyIsMine 同一规则的反向）
+function theirItem(it) {
+  const who = (it && (it.author || it.by)) || '';
+  return !!who && who !== myName();
+}
+// importData 合并后调用：diff 出对方新增条目，标红点 + 记「新」列表
+// 返回每类新增数（供后续提示用）；首装无基线时只建基线不标记
+function trackTheirNew(prevLists, curLists) {
+  const s = loadTheirSeen();
+  const firstRun = !localStorage.getItem(THEIR_SEEN_KEY);
+  const result = {};
+  let dirty = false;
+  THEIR_KINDS.forEach(([k]) => {
+    const prevIds = new Set((prevLists[k] || []).map(x => x && x.id));
+    const added = (curLists[k] || []).filter(it => it && !it.deleted && !prevIds.has(it.id) && theirItem(it));
+    result[k] = added.length;
+    if (firstRun) { // 首装基线：全部记为已看，避免旧数据轰炸
+      added.forEach(it => s.seen[k].add(it.id));
+      if (added.length) dirty = true;
+    } else {
+      const fresh = added.filter(it => !s.seen[k].has(it.id) && !s.marked[k].has(it.id));
+      fresh.forEach(it => s.marked[k].add(it.id));
+      if (fresh.length) dirty = true;
+    }
+  });
+  if (dirty) { saveTheirSeen(); renderTabDots(); }
+  return result;
+}
+// tab 红点：seen 里没有、且在 marked 里的条目存在 → 亮
+function renderTabDots() {
+  const s = loadTheirSeen();
+  THEIR_KINDS.forEach(([k, dotId]) => {
+    const dot = $(dotId);
+    if (!dot) return;
+    const list = S[k] || [];
+    const unreads = [...s.marked[k]].filter(id => !s.seen[k].has(id) && list.some(it => it && it.id === id && !it.deleted));
+    dot.classList.toggle('show', unreads.length > 0);
+  });
+}
+// 进入对应页面时熄灭：把 marked 的条目转成 seen，并返回这些 id（供页内渲染「新」标）
+function consumeTheirNew(kind) {
+  const s = loadTheirSeen();
+  const ids = [...s.marked[kind]].filter(id => !s.seen[kind].has(id));
+  if (!ids.length) return [];
+  ids.forEach(id => s.seen[kind].add(id));
+  s.marked[kind].clear();
+  saveTheirSeen();
+  renderTabDots();
+  return ids;
+}
 // 生成一句话摘要。首次运行只建立基线、不报变更（否则第一次就误报「全部是新增」）
 function buildNotifyDigest() {
   let prev = null;
@@ -2094,6 +2201,9 @@ function mergeList(local, remote) {
 function importData(d) {
   if (!d || typeof d !== 'object') return false;
   const before = JSON.stringify(buildPayload());
+  // 红点 diff 基线：合并前抓一份「对方条目 id」，合并后对比（见 trackTheirNew）
+  const prevLists = {};
+  THEIR_KINDS.forEach(([k]) => { prevLists[k] = (S[k] || []).filter(x => x && !x.deleted); });
   LIST_FIELDS.forEach(k => { S[k] = mergeList(S[k] || [], d[k]); });
   if (d.periodCfg && d.periodCfg.cycle) S.periodCfg = { cycle: d.periodCfg.cycle, len: d.periodCfg.len || 5 };
   ['name1','name2','anniversary'].forEach(k => { if (d[k]) S[k] = d[k]; });
@@ -2108,6 +2218,10 @@ function importData(d) {
     invalidatePeriods(); // 经期数据可能被远端更新，缓存失效
     persist();      // 拉到的数据立刻落本地缓存
     renderAll();    // 页面始终按「本地缓存的最新状态」渲染
+    // 合并后统计对方新增：亮红点 / 记「新」标列表（自身操作触发的 importData 不该有对方新增）
+    const curLists = {};
+    THEIR_KINDS.forEach(([k]) => { curLists[k] = S[k] || []; });
+    trackTheirNew(prevLists, curLists);
   }
   return changed;
 }
@@ -3260,8 +3374,9 @@ function tlItemHtml(t) {
   const who2 = S.name2 && t.author === S.name2;
   const long = (t.text || '').length > 120; // 约 6 行以上才给折叠按钮（实际由 calibrateTlClamp 按真实溢出校准）
   const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
+  const isTheirNew = theirFreshIds.includes(t.id); // 对方发的、本机还没看过：标「新」
   const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
-  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}${t.place ? `<span class="tl-place">📍${esc(t.place)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}${t.place ? `<span class="tl-place">📍${esc(t.place)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
 }
 
 function tlFindItemEl(root, id) {
@@ -5124,7 +5239,7 @@ function renderVoices() {
     const staticBar = (!isPlaying && durSec > 0)
       ? `<div class="voice-static"><i style="width:${Math.min(100, Math.max(4, durSec / MAX_SECONDS * 100)).toFixed(1)}%"></i></div>`
       : '';
-    return `<div class="voice-item${v.id === freshVoice ? ' anim-new' : ''}${isPlaying ? ' playing' : ''}${whoCls}">
+    return `<div class="voice-item${v.id === freshVoice ? ' anim-new' : ''}${isPlaying ? ' playing' : ''}${whoCls}${theirFreshIds.includes(v.id) ? ' their-new' : ''}">
       <button class="play-btn${isLoading ? ' loading' : ''}" onclick="togglePlay('${v.id}')" aria-label="${isPaused ? '继续播放' : (isPlaying ? '暂停语音' : '播放语音')}">${ico}</button>
       <div class="voice-msg">
         <div class="who"><span class="who-tag">${whoTag}</span>${whoName}<span class="dur">${fmtSecMin1(durSec)}</span></div>
@@ -6021,7 +6136,8 @@ function go(p, btn, dir, opts) {
   else { const el = activeScroller(); if (el) el.scrollTop = 0; }
   if (!opts.silent) pushHist(p);
   if (p === 'home') { syncCountHeight(); setTimeout(syncCountHeight, 60); } // 切回首页时补量高度（隐藏时量不到；rAF 在部分 WebView 会被节流，用直接调用+短延时兜底）
-  if (p === 'voice') { renderVoices(); scheduleVoicePrefetch(300); } // 进页面就先偷偷把最近几条下载好
+  if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') renderTimeline(); else renderVoices(); } // 进页消费未读：熄红点 + 重渲染出「新」标
+  if (p === 'voice') { scheduleVoicePrefetch(300); }
   if (p === 'period') renderPeriods(); // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
   if (p === 'exam') ensureExamLoaded().then(ok => { if (ok && typeof examEnter === 'function') examEnter(); });
   // 软考高项：脚本按需注入，加载完成后再渲染（避免自愈式白屏）
@@ -6129,6 +6245,7 @@ onSwipe(document.querySelector('main'), {
 function renderAll() {
   renderHome(); renderTimeline(); renderWishes(); renderCapsules(); renderVoices(); renderPeriods(); renderSettings();
   refreshCacheUI(); renderSetupHint(); // 数据一变就同步刷新「本地缓存」卡片
+  renderTabDots(); // 红点跟随最新数据（删除/对方撤回后未读集合可能失效）
 }
 
 $('tlPhoto').addEventListener('change', onPhotoChange);
