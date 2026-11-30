@@ -3930,6 +3930,18 @@ function tlPlaceBtnClick(targetInput) {
 }
 // 浏览器定位 → Nominatim 逆地理 → 填入输入框；任何一步失败都只 toast，不堵手动输入
 let placeLocating = false;
+let placeWatchdog = null;
+// 看门狗：部分 WebView 里 getCurrentPosition 成功/失败回调都不触发（权限请求被静默吞掉），
+// placeLocating 会永久卡死 → 之后每次点都提示「正在定位中」。20 秒后强制复位。
+function placeLocateReset() {
+  clearTimeout(placeWatchdog);
+  placeWatchdog = setTimeout(() => {
+    if (!placeLocating) return;
+    placeLocating = false;
+    ['tlPlaceBtn', 'tlEditPlaceBtn'].forEach(id => { const b = $(id); if (b) b.classList.remove('busy'); });
+    toast('定位超时了，手动填一下吧 📍');
+  }, 20000);
+}
 function geolocatePlace(targetInput) {
   if (placeLocating) { toast('正在定位中，稍等…'); return; }
   if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
@@ -3938,40 +3950,50 @@ function geolocatePlace(targetInput) {
   placeLocating = true;
   const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
   if (btn) btn.classList.add('busy');
-  navigator.geolocation.getCurrentPosition(async (pos) => {
-    try {
-      const { latitude: la, longitude: lo } = pos.coords;
-      // Nominatim 要求可识别的 User-Agent/Referer；浏览器 fetch 自动带 Referer，满足政策
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=16&accept-language=zh-CN`;
-      const r = await netFetch(url, { headers: { 'Accept': 'application/json' } });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
-      // 取「可读短名」：优先 city + suburb/road 组合，全取 address 里最贴切的两个字段
-      const a = d.address || {};
-      const part1 = a.city || a.town || a.village || a.county || a.state || '';
-      const part2 = a.suburb || a.city_district || a.road || a.neighbourhood || a.tourism || '';
-      const label = [part1, part2].filter(Boolean).join(' · ');
-      if (!label) throw new Error('无地名结果');
-      const ipt = $(targetInput);
-      if (ipt) { ipt.value = label.slice(0, 50); ipt.dispatchEvent(new Event('input', { bubbles: true })); }
-      const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
-      if (box) box.style.display = 'none';
-      buzz(15);
-      toast('已填入当前位置 📍' + (pos.coords.accuracy > 500 ? '（精度约 ' + Math.round(pos.coords.accuracy) + ' 米，可手动修正）' : ''));
-    } catch (e) {
-      console.warn('逆地理失败：', e);
-      toast('定位到了但没拿到地名，手动填一下吧 📍');
-    } finally {
+  placeLocateReset();
+  try {
+    navigator.geolocation.getCurrentPosition(async (pos) => {
       placeLocating = false;
-      const b2 = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
-      if (b2) b2.classList.remove('busy');
-    }
-  }, (err) => {
+      clearTimeout(placeWatchdog);
+      if (btn) btn.classList.remove('busy');
+      try {
+        const { latitude: la, longitude: lo } = pos.coords;
+        // Nominatim 要求可识别的 User-Agent/Referer；浏览器 fetch 自动带 Referer，满足政策
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=16&accept-language=zh-CN`;
+        const r = await netFetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        // 取「可读短名」：优先 city + suburb/road 组合，全取 address 里最贴切的两个字段
+        const a = d.address || {};
+        const part1 = a.city || a.town || a.village || a.county || a.state || '';
+        const part2 = a.suburb || a.city_district || a.road || a.neighbourhood || a.tourism || '';
+        const label = [part1, part2].filter(Boolean).join(' · ');
+        if (!label) throw new Error('无地名结果');
+        const ipt = $(targetInput);
+        if (ipt) { ipt.value = label.slice(0, 50); ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+        const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+        if (box) box.style.display = 'none';
+        buzz(15);
+        toast('已填入当前位置 📍' + (pos.coords.accuracy > 500 ? '（精度约 ' + Math.round(pos.coords.accuracy) + ' 米，可手动修正）' : ''));
+      } catch (e) {
+        console.warn('逆地理失败：', e);
+        toast('定位到了但没拿到地名，手动填一下吧 📍');
+      }
+    }, (err) => {
+      placeLocating = false;
+      clearTimeout(placeWatchdog);
+      if (btn) btn.classList.remove('busy');
+      if (err && err.code === err.PERMISSION_DENIED) toast('定位权限被拒绝，手动填一下吧 📍');
+      else toast('定位失败，手动填一下吧 📍');
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  } catch (e) {
+    // 同步抛异常（部分容器对 getCurrentPosition 直接 throw）：立刻复位，不堵后续点击
     placeLocating = false;
+    clearTimeout(placeWatchdog);
     if (btn) btn.classList.remove('busy');
-    if (err && err.code === err.PERMISSION_DENIED) toast('定位权限被拒绝，手动填一下吧 📍');
-    else toast('定位失败，手动填一下吧 📍');
-  }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+    console.warn('定位调用异常：', e);
+    toast('当前环境不支持定位，手动填一下吧 📍');
+  }
 }
 function ensureVisibleInPanel(panelId) {
   const panel = $(panelId);
