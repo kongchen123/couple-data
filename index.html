@@ -3956,17 +3956,13 @@ function chipIpLocate(targetInput) {
 }
 // 定位主链路：GPS 优先，失败/不支持时静默降级 IP（带缓存与服务商降级链）
 function gpsLocateThenIp(targetInput, finish) {
+  toast('正在 GPS 定位…'); // 进度反馈：GPS 慢（搜星/回调被吞）时用户知道按钮活着
   // GPS 能用就直取：onDone 在成功/失败时都会回调，失败时走 IP 兜底
-  const gpsOk = geolocatePlace(targetInput, (gotIt) => {
+  geolocatePlace(targetInput, (gotIt) => {
     if (gotIt) { finish(); return; }
-    // GPS 失败（权限/超时/无定位内核）→ 静默切 IP
+    // GPS 失败（权限/超时/无定位内核/回调被吞）→ 静默切 IP
     ipLocatePlace(targetInput).then((label) => { if (label) finish(); });
   }, true);
-  // geolocatePlace 同步返回 false = 环境根本不支持 GPS（无 API/非 HTTPS），
-  // 不会有任何回调，这里立即降级 IP
-  if (gpsOk === false) {
-    ipLocatePlace(targetInput).then((label) => { if (label) finish(); });
-  }
 }
 // IP 定位：城市级精度，正配「在哪儿」的粒度。三层防限流/单点故障：
 //   1) 结果缓存 10 分钟（ipwho.is 免费档 ~10k/月，反复点击很容易 429——缓存是治本）
@@ -4037,19 +4033,21 @@ function tlPlaceBtnClick(targetInput) {
 let placeLocating = false;
 let placeWatchdog = null;
 // 看门狗：部分 WebView 里 getCurrentPosition 成功/失败回调都不触发（权限请求被静默吞掉），
-// placeLocating 会永久卡死 → 之后每次点都提示「正在定位中」。20 秒后强制复位。
+// placeLocating 会永久卡死 → 之后每次点都提示「正在定位中」。
+// 超时阈值：静默模式（降级链里）8 秒——正常 GPS 室内 3-8 秒出结果，再久大概率是被吞了；
+// 非静默（独立 GPS 调用）20 秒——给慢搜星留足时间，且失败会给出完整错误提示。
 let placeWatchdogCb = null; // 超时也要通知降级链（GPS 静默超时 → 切 IP）
-function placeLocateReset(doneCb) {
+function placeLocateReset(doneCb, silent) {
   placeWatchdogCb = doneCb || null;
   clearTimeout(placeWatchdog);
   placeWatchdog = setTimeout(() => {
     if (!placeLocating) return;
     placeLocating = false;
     ['tlPlaceBtn', 'tlEditPlaceBtn'].forEach(id => { const b = $(id); if (b) b.classList.remove('busy'); });
-    toast('定位超时了，手动填一下吧 📍');
+    if (!silent) toast('定位超时了，手动填一下吧 📍');
     if (placeWatchdogCb) try { placeWatchdogCb(false); } catch (e) {}
     placeWatchdogCb = null;
-  }, 20000);
+  }, silent ? 8000 : 20000);
 }
 function geolocatePlace(targetInput, onDone, silent) {
   // 返回值：true = 已发起（结果走回调）；false = 环境不支持，不会有任何回调。
@@ -4066,24 +4064,38 @@ function geolocatePlace(targetInput, onDone, silent) {
   placeLocating = true;
   const btn = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceBtn' : 'tlPlaceBtn');
   if (btn) btn.classList.add('busy');
-  placeLocateReset(() => done(false));
+  placeLocateReset(() => done(false), silent);
   try {
     navigator.geolocation.getCurrentPosition(async (pos) => {
       placeLocating = false;
       clearTimeout(placeWatchdog);
       if (btn) btn.classList.remove('busy');
+      let label = '';
       try {
         const { latitude: la, longitude: lo } = pos.coords;
-        // Nominatim 要求可识别的 User-Agent/Referer；浏览器 fetch 自动带 Referer，满足政策
-        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=16&accept-language=zh-CN`;
-        const r = await netFetch(url, { headers: { 'Accept': 'application/json' } });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const d = await r.json();
-        // 取「可读短名」：优先 city + suburb/road 组合，全取 address 里最贴切的两个字段
-        const a = d.address || {};
-        const part1 = a.city || a.town || a.village || a.county || a.state || '';
-        const part2 = a.suburb || a.city_district || a.road || a.neighbourhood || a.tourism || '';
-        const label = [part1, part2].filter(Boolean).join(' · ');
+        // 逆地理双服务降级：Nominatim（OSM）→ BigDataCloud（免key，直出中文）。
+        // 部分 WebView 里 Nominatim 不可达（GPS 成功但拿不到地名），备选保证链路完整。
+        // 取「可读短名」：城市/县 + 街区/道路组合
+        const rev = [
+          // Nominatim：zoom=16 街区级
+          async () => {
+            const r = await netFetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=16&accept-language=zh-CN`, { headers: { 'Accept': 'application/json' } });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const d = await r.json();
+            const a = d.address || {};
+            return [a.city || a.town || a.village || a.county || a.state, a.suburb || a.city_district || a.road || a.neighbourhood || a.tourism].filter(Boolean).join(' · ');
+          },
+          // BigDataCloud：city + locality（中文直出）
+          async () => {
+            const r = await netFetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${la}&longitude=${lo}&localityLanguage=zh`, { headers: { 'Accept': 'application/json' } });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const d = await r.json();
+            return [d.city || d.principalSubdivision, d.locality && d.locality !== d.city ? d.locality : ''].filter(Boolean).join(' · ');
+          },
+        ];
+        for (const p of rev) {
+          try { label = await p(); if (label) break; } catch (e) { console.warn('逆地理服务失败：', e.message); }
+        }
         if (!label) throw new Error('无地名结果');
         const ipt = $(targetInput);
         if (ipt) { ipt.value = label.slice(0, 50); ipt.dispatchEvent(new Event('input', { bubbles: true })); }
