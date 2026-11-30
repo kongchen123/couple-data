@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 
 let pass = 0;
 let fail = 0;

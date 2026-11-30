@@ -12,13 +12,15 @@
  * 用法：node test-frontend.js
  */
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
-const html = fs.readFileSync('index.html', 'utf8');
-const sw = fs.readFileSync('sw.js', 'utf8');
-const sender = fs.readFileSync('scripts/send-push.js', 'utf8');
-const keys = JSON.parse(fs.readFileSync('vapid-keys.json', 'utf8'));
+const ROOT = path.dirname(__dirname);
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+const sender = fs.readFileSync(path.join(ROOT, 'scripts/send-push.js'), 'utf8');
+const keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -28,14 +30,15 @@ function check(name, cond, extra) {
 }
 
 function syntaxOk(content) {
-  fs.writeFileSync('__syntax_tmp.js', content);
+  const tmp = path.join(ROOT, '__syntax_tmp.js');
+  fs.writeFileSync(tmp, content);
   try {
-    execFileSync('node', ['--check', '__syntax_tmp.js'], { stdio: 'pipe' });
+    execFileSync('node', ['--check', tmp], { stdio: 'pipe' });
     return true;
   } catch (e) {
     return false;
   } finally {
-    try { fs.unlinkSync('__syntax_tmp.js'); } catch (_) {}
+    try { fs.unlinkSync(tmp); } catch (_) {}
   }
 }
 

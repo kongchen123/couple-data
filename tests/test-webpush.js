@@ -13,9 +13,11 @@
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const { execFile } = require('child_process');
 
-const { encryptPayload, vapidHeader, b64u, fromB64u } = require('./scripts/send-push.js');
+const ROOT = path.join(__dirname, '..');
+const { encryptPayload, vapidHeader, b64u, fromB64u } = require(path.join(ROOT, 'scripts', 'send-push.js'));
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -116,7 +118,7 @@ function testVAPID() {
   console.log('2) VAPID (RFC 8292) —— JWT 结构与签名验证');
   console.log('='.repeat(72));
 
-  const keys = JSON.parse(fs.readFileSync('vapid-keys.json', 'utf8'));
+  const keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
 
   // 密钥本身
   const pub = fromB64u(keys.publicKey);
@@ -187,7 +189,7 @@ function makeSub(who, device, status) {
 function runNode(file, env) {
   return new Promise((resolve) => {
     execFile('node', [file], {
-      encoding: 'utf8', timeout: 30000,
+      cwd: ROOT, encoding: 'utf8', timeout: 30000,
       env: Object.assign({}, process.env, env),
     }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.code || 1) : 0, out: (stdout || '') + (stderr || '') });
@@ -200,7 +202,7 @@ async function testEndToEnd() {
   console.log('3) 端到端分发 —— 假推送服务器');
   console.log('='.repeat(72));
 
-  const keys = JSON.parse(fs.readFileSync('vapid-keys.json', 'utf8'));
+  const keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
 
   // 三台设备：婷婷 2 部（其中 1 部已失效）、巩振 1 部
   const subs = [

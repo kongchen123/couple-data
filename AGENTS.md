@@ -10,8 +10,8 @@
 
 | 项目 | 值 |
 |---|---|
-| 形态 | 单文件 PWA，**无构建、无框架、无依赖、无 node_modules** |
-| 主文件 | `index.html`（4003 行 / 230 KB，CSS + HTML + JS 全在里面） |
+| 形态 | 单页 PWA，**无构建、无框架、无依赖、无 node_modules**（2026-11 起拆出 4 个外部 JS 文件，见 §1） |
+| 主文件 | `index.html`（CSS + HTML + 核心 JS；农历/灯箱/经期逻辑在同名外部 js） |
 | 数据 | localStorage 本地优先 + GitHub Contents API 云同步 |
 | 二进制 | 照片/语音存 GitHub 仓库，本地用 IndexedDB 缓存 Blob |
 | 运行宿主 | 手机浏览器 / PWA，且**可能运行在「无思」平台内**（有 `wusiFetch`/`wusiStorage` 桥接） |
@@ -21,6 +21,7 @@
 1. 改了函数名却没改内联 `onclick` → 点击静默失败，**不报错**
 2. 绕过 `commit()` 直接改 `S` → 数据不落盘、不上传
 3. 新增文件没同步 `sw.js` 的 `SHELL` → 离线白屏
+4. 改了任何 js/html 后没跑 `node scripts/bump-sw.js` → 老设备永远用旧缓存
 
 ---
 
@@ -31,13 +32,34 @@
 ```
 .gitignore
 README.md
-index.html              ← 全部代码
+AGENTS.md                ← 本文件
+index.html               ← CSS + HTML + 核心 JS（数据层/同步/首页/照片墙/时间线/心愿/语音/设置）
+lunar.js                 ← 农历工具库（阻塞加载，导出 normalizeBirthday/solarToLunar 等 9 个符号）
+lightbox.js              ← 灯箱手势（双击缩放/拖动/切换）
+period.js                ← 经期记录 & 预测（含日历标记；启动期被 renderAll 依赖，故阻塞加载而非按需）
+exam-data.js / exam-notes.js / notes.js / exam.js   ← 软考模块，ensureExamLoaded() 按需注入
 manifest.webmanifest
 sw.js
+scripts/                 ← 构建辅助 + 运维脚本
+  bump-sw.js             ←   SW 版本自动化：按内容 hash 重算 VERSION（提交前跑 --check）
+  pack-notes.py          ←   软考资料/*.md 打包成 exam-notes.js（改 md 后必须跑）
+  send-push.js           ←   GitHub Actions 发 Web Push（生产运维，RFC 8291/8292 零依赖实现）
+tests/                   ← 全部测试（见 tests/README.md；从仓库根运行）
+  test-frontend.js       ←   通知逻辑自洽性 + 内联 JS 语法（需本地 vapid-keys.json）
+  test-sw-click.js       ←   sw.js 通知点击逻辑
+  test-webpush.js        ←   Web Push 端到端（需本地 vapid-keys.json）
+  test-notes.js          ←   Markdown 渲染器
+  test-notify.py         ←   [STALE 已失效] 测的 remind.yml 已删除
 icons/icon-180.png
 icons/icon-192.png
 icons/icon-512.png
+软考资料/                ← 18 篇章节 md 源（改完跑 python scripts/pack-notes.py）
 ```
+
+**拆分规则（2026-11 起）**：新增低频大块逻辑时优先抽成外部 js，
+在 index.html 原位置用 `<script src>` 替换（同位置插入，注意先 `</script>` 闭合前一内联块再写 src 标签），
+并把文件加入 `sw.js` 的 `SHELL` 与 `scripts/bump-sw.js` 的 `FILES`。
+HTML/DOM 结构不拆（弹层容器仍在 index.html）。
 
 **已删除**（数据迁往私有仓库 `couple-data-private`）：
 `couple-data.json`、`photos/`、`voices/`、`data/couple.json`、`undefined`、`.github/workflows/remind.yml`

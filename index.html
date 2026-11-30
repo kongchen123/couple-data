@@ -266,6 +266,8 @@ input:focus { border-color: #ff7e9d; }
 .tl-tag { display: inline-block; font-size: 10.5px; color: #8a6e78; background: #fff5f7; border: 1px solid #f3dee4; border-radius: 8px; padding: 1px 8px; } /* 标签只出现在 meta 行内，无需独立 margin */
 .tl-item.who2 .who { color: #e9407a; background: var(--who2-bg); }
 .tl-item .when { font-size: 11px; color: var(--text-faint); flex-shrink: 0; }
+/* 记录地点：淡色小字，紧随标签之后；过长截断不换行，完整内容点条目可见（正文/编辑面板里） */
+.tl-item .tl-place { font-size: 11px; color: var(--text-sub); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-item .text { font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 .tl-item .text.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; } /* 长文本折叠，点「展开全文」放开 */
 .text-toggle { display: block; border: none; background: none; color: var(--primary); font-size: 12px; font-weight: 700; padding: 11px 0 3px; margin-top: -8px; cursor: pointer; position: relative; } /* 上下内边距拑开热区到 44px，与 text 的 margin 抵消保持原视觉间距 */
@@ -706,6 +708,9 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .as-item.danger { color: #e05070; }
 .as-item .ico { font-size: 18px; }
 #tlEditPanel h2, #tlComposePanel h2 { font-size: 15px; margin-bottom: 10px; }
+/* 地点输入框：textarea 与 tag-picker 之间的轻量一行，非必填 */
+.place-ipt { width: 100%; border: 1.5px solid var(--border-input); border-radius: 10px; padding: 8px 11px; font-size: 13px; color: var(--text-main); background: var(--bg-input); outline: none; margin-bottom: 8px; }
+.place-ipt:focus-visible { border-color: #ff7e9d; }
 #tlEditText, #tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
 #tlEditText:focus, #tlText:focus { border-color: #ff7e9d; }
 nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 0 -4px 16px rgba(245,87,127,.08); padding-bottom: env(safe-area-inset-bottom); max-width: 560px; width: 100%; margin: 0 auto; }
@@ -988,7 +993,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
 
   <!-- ============ 时间线 ============ -->
   <section class="page active" id="page-timeline">
-    <div class="search-box"><input type="text" id="tlSearch" placeholder="🔍 搜索内容 / 作者 / 日期（如 2026-11）…"><button class="search-clear" id="tlSearchClear" onclick="tlClearSearch()" title="清空搜索" aria-label="清空搜索" type="button">✕</button></div>
+    <div class="search-box"><input type="text" id="tlSearch" placeholder="🔍 搜索内容 / 地点 / 作者 / 日期（如 2026-11）…"><button class="search-clear" id="tlSearchClear" onclick="tlClearSearch()" title="清空搜索" aria-label="清空搜索" type="button">✕</button></div>
     <div class="filter-bar" id="tlFilterBar"></div>
     <div id="tlCount" class="tl-count"></div>
     <div class="scroll-area"><div id="tlStats" class="tl-stats"></div><div id="tlList"></div></div>
@@ -1303,6 +1308,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
     <button class="btn small" onclick="confirmAddTlTag()">添加</button>
     <button class="btn small ghost" onclick="toggleTlTagEditor(false)">取消</button>
   </div>
+  <input type="text" id="tlPlace" class="place-ipt" maxlength="30" placeholder="📍 在哪儿（可空）" autocomplete="off">
   <div class="composer-row">
     <input type="date" id="tlDate" readonly onclick="openDatePicker('tlDate')">
     <label class="btn small ghost" style="display:inline-block">📷 照片<input type="file" id="tlPhoto" accept="image/*" multiple class="file-input-off"></label>
@@ -1316,6 +1322,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
   <h2>✏️ 编辑记录</h2>
   <textarea id="tlEditText" placeholder="记录你们的点点滴滴…"></textarea>
   <div class="tag-picker" id="tlEditTagPicker"></div>
+  <input type="text" id="tlEditPlace" class="place-ipt" maxlength="30" placeholder="📍 在哪儿（可空）" autocomplete="off">
   <div class="photo-preview multi" id="tlEditPreview"></div>
   <div class="composer-row">
     <label class="btn small ghost" style="display:inline-block">📷 添加照片<input type="file" id="tlEditPhoto" accept="image/*" multiple hidden></label>
@@ -1394,223 +1401,8 @@ button.exam-cell { width: 100%; cursor: pointer; }
 <!-- 常驻语音播放器：不随列表重渲染销毁，避免「停不下来 / 播不了」 -->
 <audio id="voiceAudio" preload="none" playsinline></audio>
 
-<!-- ======== 农历算法模块（已内联，原 lunar.js） ======== -->
-<script>
-'use strict';
-/* =========================================================
- * 农历（阴历）工具库
- * 功能：公历 ⇄ 农历互转、农历中文名称、干支纪年、
- *       生日数据规范化、下一次农历生日推算
- * 支持范围：1900-01-31 ~ 2100-12-31
- *
- * 【自包含边界】本块不引用块外任何变量，可整块抽出为独立文件。
- * 若抽出，需同时导出下面这 9 个符号（只有它们被块外引用）：
- *   normalizeBirthday(v)        生日字段规范化（字符串/对象 → {y,m,d,leap}）
- *   solarToLunar(date)          公历 Date → {year,month,day,isLeap}
- *   nextLunarBirthday(bd,from)  下一次农历生日；闰月/三十自动回退
- *   lunarMonthName(m,isLeap)    农历月份中文名（正/二/…/腊）
- *   lunarDayName(d)             农历日期中文名（初一/十五/廿九）
- *   ganzhiYear(y)               干支纪年（甲子…）
- *   birthdayLabel(bd)           生日展示文案（公历/农历两种口径）
- *   bdAutoConverted             标记：生日是否由公历自动转换而来
- *   lunarMonthDays(y,m)         某农历月的天数（大小月判定）
- * 其余符号（LUNAR_INFO / LUNAR_MONTH_CN / GAN_CN / ZHI_CN /
- * lunarLeapMonth / lunarLeapDays / lunarYearDays / lunarToSolar）
- * 仅供本块内部使用，外部无需引用。
- * ========================================================= */
-
-// 1900-2100 年农历数据表：Base64 紧凑编码，每年 3 字节（24 位）：
-// 低 4 位   = 闰月月份（0 表示当年无闰月）
-// 第 17 位  = 闰月是否 30 天
-// 第 4-15 位 = 正月至腊月是否 30 天
-// 解码一次成数组，后续按索引取值（与原十六进制数组完全等价）
-const LUNAR_INFO = (() => {
-  const b64 = 'AEvYAErgAKVwAFTVANJgANlQAWVUAFagAJrQAFXSAErgAKW2AKTQANJQAdJVALVAANagAK2iAJWwAUl3AElwAKSwALS1AGpQAG1AAatUACtgAJVwAFLyAElwAGVmANSgAOpQAG6VAFrQACtgAYbjAJLgAcjXAMlQANSgAdimALVQAFagAaW0ACXQAJLQANKyAKlQALVXAGygALVQAVNVAE2gAKWwAUVzAFKwAKmoAOlQAGqgAK6mAKtQAEtgAKrkAKVwAFJgAPJjANlQAFtXAFagAJbQAE3VAErQAKTQANTUANJQANVYALVAALagAZWmAJWwAEmwAKl0AKSwALJ6AGpQAG1AAK9GAKtgAJVwAEr1AElwAGSwAHSjAOpQAGtYAFXAAKtgAJbVAJLgAMlgANlUANSgANpQAHVSAFagAKu3ACXQAJLQAMq1AKlQALSgALqkAK1QAFXZAEugAKWwAVF2AFKwAKkwAHlUAGqgAK1QAFtSAEtgAKbmAKTgANJgAOplANUwAFqgAHajAJbQAEr7AErQAKTQAdC2ANJQANUgAN1FALWgAFbQAFWyAEmwAKV3AKSwAKpQAbJVAG0gAK2gAUtjAJNwAEn4AElwAGSwAWimAOpQAGsgAabEAKrgAKLgANLjAMlgANVXANSgANpQAF1VAFagAKbQAFXUAFLQAKm4AKlQALSgALamAK1QAFWgAKukAKWwAFKwALJzAGkwAHM3AGqgAK1QAUtVAEtgAKVwAFTkANFgAOloANUgANqgAWqmAFbQAErgAKnUAKLQANFQAPJSANUg';
-  const bin = atob(b64);
-  const out = new Array(bin.length / 3);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = (bin.charCodeAt(i * 3) << 16) | (bin.charCodeAt(i * 3 + 1) << 8) | bin.charCodeAt(i * 3 + 2);
-  }
-  return out;
-})();
-
-const LUNAR_MONTH_CN = ['正', '二', '三', '四', '五', '六', '七', '八', '九', '十', '冬', '腊'];
-const GAN_CN = '甲乙丙丁戊己庚辛壬癸';
-const ZHI_CN = '子丑寅卯辰巳午未申酉戌亥';
-
-// 某农历年的闰月月份，0 表示无闰月
-function lunarLeapMonth(y) {
-  return LUNAR_INFO[y - 1900] & 0xf;
-}
-
-// 某农历年闰月的天数（无闰月返回 0）
-function lunarLeapDays(y) {
-  if (!lunarLeapMonth(y)) return 0;
-  return (LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29;
-}
-
-// 某农历年第 m 个月（非闰月）的天数
-function lunarMonthDays(y, m) {
-  return (LUNAR_INFO[y - 1900] & (0x10000 >> m)) ? 30 : 29;
-}
-
-// 某农历年的总天数
-function lunarYearDays(y) {
-  let sum = 348;
-  for (let i = 0x8000; i > 0x8; i >>= 1) {
-    sum += (LUNAR_INFO[y - 1900] & i) ? 1 : 0;
-  }
-  return sum + lunarLeapDays(y);
-}
-
-// 公历 Date → 农历 { year, month, day, isLeap }
-function solarToLunar(date) {
-  const sy = date.getFullYear();
-  const sm = date.getMonth();
-  const sd = date.getDate();
-  if (sy < 1900 || sy > 2100) return null;
-  let offset = Math.floor((Date.UTC(sy, sm, sd) - Date.UTC(1900, 0, 31)) / 86400000);
-  if (offset < 0) return null;
-  let i = 0;
-  let temp = 0;
-  for (i = 1900; i < 2101 && offset > 0; i++) {
-    temp = lunarYearDays(i);
-    offset -= temp;
-  }
-  if (offset < 0) {
-    offset += temp;
-    i--;
-  }
-  const year = i;
-  const leap = lunarLeapMonth(year);
-  let isLeap = false;
-  for (i = 1; i < 13 && offset > 0; i++) {
-    if (leap > 0 && i === leap + 1 && !isLeap) {
-      --i;
-      isLeap = true;
-      temp = lunarLeapDays(year);
-    } else {
-      temp = lunarMonthDays(year, i);
-    }
-    if (isLeap && i === leap + 1) isLeap = false;
-    offset -= temp;
-  }
-  if (offset === 0 && leap > 0 && i === leap + 1) {
-    if (isLeap) {
-      isLeap = false;
-    } else {
-      isLeap = true;
-      --i;
-    }
-  }
-  if (offset < 0) {
-    offset += temp;
-    --i;
-  }
-  return { year: year, month: i, day: offset + 1, isLeap: isLeap };
-}
-
-// 农历 → 公历 { y, m, d }；参数非法时返回 null
-function lunarToSolar(y, m, d, isLeap) {
-  if (y < 1900 || y > 2100) return null;
-  if (m < 1 || m > 12 || d < 1) return null;
-  const leap = lunarLeapMonth(y);
-  if (isLeap && leap !== m) return null;
-  const dim = isLeap ? lunarLeapDays(y) : lunarMonthDays(y, m);
-  if (!dim || d > dim) return null;
-  let offset = 0;
-  for (let i = 1900; i < y; i++) offset += lunarYearDays(i);
-  let leapAdded = false;
-  for (let i = 1; i < m; i++) {
-    if (!leapAdded && leap > 0 && leap <= i) {
-      offset += lunarLeapDays(y);
-      leapAdded = true;
-    }
-    offset += lunarMonthDays(y, i);
-  }
-  if (isLeap) offset += lunarMonthDays(y, m); // 闰月排在同名月之后
-  offset += d - 1;
-  const dt = new Date(Date.UTC(1900, 0, 31) + offset * 86400000);
-  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
-}
-
-// 农历月份名，如：正月 / 闰六月 / 腊月
-function lunarMonthName(m, isLeap) {
-  return (isLeap ? '闰' : '') + (LUNAR_MONTH_CN[m - 1] || '') + '月';
-}
-
-// 农历日期名，如：初一 / 十五 / 廿九 / 三十
-function lunarDayName(d) {
-  if (d < 1 || d > 30) return '';
-  if (d === 10) return '初十';
-  if (d === 20) return '二十';
-  if (d === 30) return '三十';
-  const tens = Math.floor(d / 10);
-  const pre = tens === 0 ? '初' : (tens === 1 ? '十' : '廿');
-  const digits = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
-  return pre + digits[(d % 10) - 1];
-}
-
-// 干支纪年，如：2026 → 丙午
-function ganzhiYear(y) {
-  return GAN_CN[(y - 4) % 10] + ZHI_CN[(y - 4) % 12];
-}
-
-// 生日是否被自动换算过（旧版本存的是公历日期字符串）
-let bdAutoConverted = false;
-
-// 生日数据统一为农历对象 { m: 月, d: 日, leap: 是否闰月 }
-// 兼容旧数据：'YYYY-MM-DD' 形式的公历生日自动换算成对应农历
-function normalizeBirthday(v) {
-  if (!v) return null;
-  if (typeof v === 'object') {
-    const m = Number(v.m);
-    const d = Number(v.d);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 30) {
-      return { m: m, d: d, leap: !!v.leap };
-    }
-    return null;
-  }
-  if (typeof v === 'string') {
-    const mt = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-    if (mt) {
-      const l = solarToLunar(new Date(Number(mt[1]), Number(mt[2]) - 1, Number(mt[3])));
-      if (l) {
-        bdAutoConverted = true;
-        return { m: l.month, d: l.day, leap: l.isLeap };
-      }
-    }
-  }
-  return null;
-}
-
-// 生日的中文描述，如：农历八月十五 / 农历闰四月廿九
-function birthdayLabel(bd) {
-  if (!bd || !bd.m || !bd.d) return '';
-  return '农历' + lunarMonthName(bd.m, bd.leap) + lunarDayName(bd.d);
-}
-
-// 推算下一次农历生日对应的公历 Date
-// 规则：闰月生日在无闰月的年份按同名平月过；三十遇到小月按当月最后一天过
-function nextLunarBirthday(bd, fromDate) {
-  if (!bd || !bd.m || !bd.d) return null;
-  const today = fromDate ? new Date(fromDate.getTime()) : new Date();
-  today.setHours(0, 0, 0, 0);
-  const lt = solarToLunar(today);
-  if (!lt) return null;
-  for (let y = lt.year; y <= Math.min(lt.year + 3, 2100); y++) {
-    const useLeap = !!bd.leap && lunarLeapMonth(y) === bd.m;
-    const dim = useLeap ? lunarLeapDays(y) : lunarMonthDays(y, bd.m);
-    if (!dim) continue;
-    const day = Math.min(bd.d, dim);
-    const s = lunarToSolar(y, bd.m, day, useLeap);
-    if (!s) continue;
-    const dt = new Date(s.y, s.m - 1, s.d);
-    if (dt.getTime() >= today.getTime()) return dt;
-  }
-  return null;
-}
-</script>
+<!-- ======== 农历算法模块（外部 lunar.js，阻塞加载，保证数据层可用 lunar 函数） ======== -->
+<script src="lunar.js"></script>
 <script>
 'use strict';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
@@ -1933,7 +1725,6 @@ const ghCfg = () => {
 // Token 未配置时统一提示并拦截云端同步操作（设置页「GitHub 同步 Token」卡片里填写）
 const needToken = () => { if (ghCfg().token) return false; toast('请先到「更多 → GitHub 同步 Token」填写 Token 🔑'); return true; };
 const auth = (token) => ({ 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
-const encB64 = (s) => btoa(unescape(encodeURIComponent(s)));
 // 网络请求优先走无思私有 API（wusiFetch），不可用时回退原生 fetch
 const netFetch = (url, opt) => (typeof window.wusiFetch === 'function')
   ? window.wusiFetch(url, opt)
@@ -1947,8 +1738,7 @@ function bytesToB64(bytes) {
   }
   return btoa(bin);
 }
-const decB64 = (b) => decodeURIComponent(escape(atob(b.replace(/\n/g, ''))));
-// base64 → 字节数组（不能走 decB64：那是按 UTF-8 文本解码的，二进制会坏）
+// base64 → 字节数组（按字节解码；不能走 UTF-8 文本解码路径，二进制会坏）
 function b64ToBytes(b64) {
   const bin = atob((b64 || '').replace(/\n/g, ''));
   const out = new Uint8Array(bin.length);
@@ -2509,16 +2299,20 @@ setInterval(() => {
 
 /* ================= 通用 add/del（墓碑模式） ================= */
 // 各数据 key → 需要重渲染的页面（首页含照片墙/期待日子，相关数据变更需联动刷新）
+/* 2026-11 拆分后各页面渲染函数定义在后面的 script 块（renderXxx 在块2，本块是块1）。
+   对象字面量里的 renderWishes 是【标识符引用】，块1 顶层求值时块2 还没执行 → ReferenceError，
+   且会炸掉块1 剩余初始化（tlTag/countPage 等 let 未初始化，引发后续一连串 TDZ 报错）。
+   改为惰性 getter：函数名推迟到运行期（commit 触发渲染时）才解析，与块顺序解耦。 */
 const RENDERERS = {
-  timeline: [renderTimeline],
-  wishes: [renderWishes],
-  capsules: [renderCapsules],
-  voices: [renderVoices],
-  customDays: [renderDayList, renderHome],
-  tags: [renderWishes],
-  periods: [renderPeriods],
-  wall: [renderWall],
-  reactions: [renderTimeline],
+  get timeline() { return [renderTimeline]; },
+  get wishes() { return [renderWishes]; },
+  get capsules() { return [renderCapsules]; },
+  get voices() { return [renderVoices]; },
+  get customDays() { return [renderDayList, renderHome]; },
+  get tags() { return [renderWishes]; },
+  get periods() { return [renderPeriods]; },
+  get wall() { return [renderWall]; },
+  get reactions() { return [renderTimeline]; },
 };
 // 墓碑保留 30 天：必须大于另一台设备最长的离线时间，否则离线设备上线会把已删记录又合并回来
 const TOMB_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -2607,24 +2401,6 @@ function delListItem(key, id) {
   commit(key, 'trash');
 }
 // 确认后删除，并提供 5 秒撤销（墓碑反标记即可恢复）
-function confirmDel(msg, key, id) {
-  askConfirm(msg, () => {
-    delListItem(key, id);
-    showUndo('已删除', () => {
-      const it = (S[key] || []).find(x => x.id === id);
-      if (it) {
-        touch(it); it.deleted = false;
-        // 撤销时把这些记录的所有照片从回收队列里撤出，避免宽限期后把还在用的文件删掉
-        if (Array.isArray(S.trash)) {
-          const keep = new Set(itemPhotos(it));
-          if (keep.size) S.trash = S.trash.filter(t => !keep.has(t.path));
-        }
-        if (key === 'timeline') restoreItemReactions(id);
-        commit(key, 'trash');
-      }
-    });
-  });
-}
 
 /* ================= 首页 ================= */
 /* 值得期待的日子：翻页状态与手势 */
@@ -3264,7 +3040,6 @@ function tlKeyOf(t) { return (t.date || '') + (tlTimeOf(t) || '00:00') + t.id; }
    如果把互动内嵌在记录里，另一台设备编辑记录时会把整条连同互动一起覆盖掉——
    实测两台设备各回应一次时，后同步的那条会被整条覆盖，只有独立列表才能保证两边都不丢。
    结构：{ id, tid, kind:'like'|'reply', author, text?, createdAt, updatedAt, deleted } */
-const REACT_TTL = 30 * 24 * 60 * 60 * 1000;
 // 每条记录每人最多留几条评论（写满后要先删一条再写）
 const REPLY_MAX_PER_USER = 5;
 const REPLY_MAX_LEN = 200;
@@ -3308,10 +3083,6 @@ function likeCount(tid) {
 function canLike(t) { return !!t && t.author !== myName(); }
 // 评论不限作者：自己的记录也能补充说明，对方的记录可以回应
 function canReply(t) { return !!t; }
-function otherReactions(tid) {
-  const me = myName();
-  return itemReactions(tid).filter(r => r.author !== me);
-}
 // 切换♥：同一人同一条只能有一个 like，再点就是取消
 function toggleLike(tid) {
   const t = (S.timeline || []).find(x => x.id === tid && !x.deleted);
@@ -3479,7 +3250,7 @@ function tlItemHtml(t) {
   const long = (t.text || '').length > 120; // 约 6 行以上才给折叠按钮（实际由 calibrateTlClamp 按真实溢出校准）
   const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
   const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
-  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}${t.place ? `<span class="tl-place">📍${esc(t.place)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
 }
 
 function tlFindItemEl(root, id) {
@@ -3649,7 +3420,7 @@ function renderTimeline() {
   $('tlSearchClear').classList.toggle('show', !!kw); // 有内容才显示✕
   const list = [...S.timeline].filter(t => !t.deleted)
     .filter(t => !tlFilter || (t.tag || '') === tlFilter)
-    .filter(t => !kw || (t.text || '').toLowerCase().includes(kw) || (t.author || '').toLowerCase().includes(kw) || (t.tag || '').toLowerCase().includes(kw) || (t.date || '').includes(kw) || tlDateSearchText(t.date).includes(kw))
+    .filter(t => !kw || (t.text || '').toLowerCase().includes(kw) || (t.author || '').toLowerCase().includes(kw) || (t.tag || '').toLowerCase().includes(kw) || (t.place || '').toLowerCase().includes(kw) || (t.date || '').includes(kw) || tlDateSearchText(t.date).includes(kw))
     .sort((a, b) => ((b.date || '') + (tlTimeOf(b) || '00:00') + b.id).localeCompare((a.date || '') + (tlTimeOf(a) || '00:00') + a.id));
   // 搜索命中计数：有搜索词或筛选时显示，避免「到底筛没筛到」的困惑
   const cnt = $('tlCount');
@@ -3917,8 +3688,11 @@ async function addTimeline() {
   }
   const first = pendingPhotos[0] || {};
   tlNewId = id;
-  addListItem('timeline', { id, author: myName(), text: text || `📷 分享了 ${paths.length} 张照片`, tag: draftTag, photo: paths[0] || '', photos: paths, date: draftDate, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 });
-  $('tlText').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); buzz(20); toast('已记录 ❤');
+  const place = ($('tlPlace').value || '').trim().slice(0, 30);
+  const rec = { id, author: myName(), text: text || `📷 分享了 ${paths.length} 张照片`, tag: draftTag, photo: paths[0] || '', photos: paths, date: draftDate, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 };
+  if (place) rec.place = place; // 空地点不写字段，保持旧数据结构干净
+  addListItem('timeline', rec);
+  $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); buzz(20); toast('已记录 ❤');
   // 日期回到今天：否则连续写第二条时会沿用上一条的日期（不报错，但记错时间）
   $('tlDate').value = fmtDay(new Date());
 }
@@ -3939,7 +3713,7 @@ function tlPhotosHtml(t) {
 }
 /* 发布草稿：输入即存，误关或刷新后能恢复 */
 let draftTimer = null;
-function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem('coupleTlDraft'); return; } localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, at: Date.now() })); } catch (e) {} }
+function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem('coupleTlDraft'); return; } localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: Date.now() })); } catch (e) {} }
 function scheduleSaveTlDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300); }
 function loadTlDraft() {
   try {
@@ -3948,6 +3722,7 @@ function loadTlDraft() {
     $('tlText').value = d.text;
     if (d.date) $('tlDate').value = d.date;
     if (d.tag && allTags().includes(d.tag)) { tlTag = d.tag; renderTlTagPicker(); }
+    if (d.place && $('tlPlace')) $('tlPlace').value = d.place;
     return true;
   } catch (e) { return false; }
 }
@@ -4031,140 +3806,15 @@ function previewPostPhoto(id, i) {
   openLightbox(itemPhotos(it).map(p => ({ photo: p })), i);
 }
 // 兼容旧调用：单张 / 照片墙
-function previewPhoto(img, wallId) {
-  if (wallId) return previewWallPhoto(wallId);
-  const p = img && img.getAttribute && img.getAttribute('data-photo');
-  if (p) openLightbox([{ photo: p }], 0);
-}
 function delWallPhoto() {
   if (!curWallId) return;
   const id = curWallId;
   closeLightbox(); // 先关灯箱再弹确认，避免两层遮罩叠着
   quickDel('wall', id);
 }
-/* ================= 灯箱：双击/双指缩放、拖动、左右切换 ================= */
-let lbList = [], lbIndex = -1;
-let lbTapTimer = null;
-let lbScale = 1, lbX = 0, lbY = 0;
-let lbStartDist = 0, lbStartScale = 1, lbStartMid = null, lbTouch = null, lbLastTap = 0;
-const lbImgEl = () => $('lightboxImg');
-function lbApply() {
-  const im = lbImgEl(); if (!im) return;
-  im.style.transform = 'translate(' + lbX + 'px,' + lbY + 'px) scale(' + lbScale + ')';
-  im.style.cursor = lbScale > 1 ? 'grab' : 'zoom-in';
-}
-function lbClampPan() {
-  const im = lbImgEl(); if (!im) return;
-  const w = im.clientWidth || 1, h = im.clientHeight || 1;
-  const mx = Math.max(0, (w * lbScale - w) / 2), my = Math.max(0, (h * lbScale - h) / 2);
-  lbX = Math.max(-mx, Math.min(mx, lbX));
-  lbY = Math.max(-my, Math.min(my, lbY));
-}
-function resetLbZoom() { lbScale = 1; lbX = 0; lbY = 0; lbApply(); }
-function lbZoomAt(clientX, clientY, next) {
-  const im = lbImgEl(); if (!im) return;
-  const r = im.getBoundingClientRect();
-  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const k = next / lbScale;
-  lbX = (lbX - (clientX - cx)) * k + (clientX - cx);
-  lbY = (lbY - (clientY - cy)) * k + (clientY - cy);
-  lbScale = next; lbClampPan(); lbApply();
-}
-function lbChrome() {
-  const it = lbList[lbIndex] || {};
-  curWallId = it.wallId || null;
-  const multi = lbList.length > 1;
-  $('lbPrev').classList.toggle('show', multi);
-  $('lbNext').classList.toggle('show', multi);
-  // 多图显示序号；单图但有说明（待上传照片）时显示说明文字
-  $('lbCount').textContent = multi ? (lbIndex + 1) + ' / ' + lbList.length : (lbStaticCaption || '');
-  $('lbDel').classList.toggle('show', !!curWallId);
-}
-async function lbStep(dir) {
-  if (lbList.length < 2) return;
-  lbIndex = (lbIndex + dir + lbList.length) % lbList.length;
-  const it = lbList[lbIndex];
-  // 编辑面板里「新加的照片」只有 dataURL、没有云端路径，直接用它
-  const url = it._dataUrl || (it.photo ? await getPhotoCached(it.photo) : '');
-  if (!url) return;
-  lbImgEl().src = url;
-  curWallId = it.wallId || null;
-  lbChrome(); resetLbZoom();
-}
-function closeLightbox() {
-  clearTimeout(lbTapTimer); lbLastTap = 0;
-  const lb = $('lightbox'); if (lb) lb.classList.remove('show');
-  const im = $('lightboxImg'); if (im) { im.style.transform = ''; im.style.cursor = 'zoom-in'; }
-  curWallId = null; lbList = []; lbIndex = -1;
-  lbStaticCaption = '';
-  const c = $('lbCount'); if (c) c.textContent = '';
-  ovPop('lightbox');
-}
-(() => {
-  const lb = $('lightbox'); if (!lb) return;
-  lb.addEventListener('touchstart', e => {
-    if (e.target.closest && e.target.closest('button')) return;
-    if (e.touches.length === 2) {
-      const a = e.touches[0], b = e.touches[1];
-      lbStartDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
-      lbStartScale = lbScale;
-      lbStartMid = { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
-      lbTouch = null;
-    } else if (e.touches.length === 1) {
-      const t = e.touches[0];
-      lbTouch = { x0: t.clientX, y0: t.clientY, t0: Date.now(), moved: false, baseX: lbX, baseY: lbY };
-    }
-  }, { passive: false });
-  lb.addEventListener('touchmove', e => {
-    if (e.target.closest && e.target.closest('button')) return;
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      const a = e.touches[0], b = e.touches[1];
-      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
-      const next = Math.max(1, Math.min(4, lbStartScale * dist / lbStartDist));
-      lbZoomAt(lbStartMid.x, lbStartMid.y, next);
-      return;
-    }
-    if (e.touches.length !== 1 || !lbTouch) return;
-    e.preventDefault();
-    const t = e.touches[0];
-    const dx = t.clientX - lbTouch.x0, dy = t.clientY - lbTouch.y0;
-    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) lbTouch.moved = true;
-    if (lbScale > 1.02) { lbX = lbTouch.baseX + dx; lbY = lbTouch.baseY + dy; lbClampPan(); lbApply(); }
-  }, { passive: false });
-  lb.addEventListener('touchend', e => {
-    if (e.target.closest && e.target.closest('button')) return;
-    if (e.touches.length) return;
-    const t = e.changedTouches[0];
-    const now = Date.now();
-    if (lbStartDist && lbScale <= 1.05) { lbStartDist = 0; if (lbScale < 1.02) resetLbZoom(); return; }
-    if (!lbTouch) return;
-    const dx = t.clientX - lbTouch.x0, dy = t.clientY - lbTouch.y0, dt = now - lbTouch.t0;
-    if (lbScale <= 1.02) {
-      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 600) lbStep(dx < 0 ? 1 : -1);
-      else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.2) closeLightbox();
-      else if (!lbTouch.moved) {
-        if (now - lbLastTap < 300) {
-          // 双击：取消上一次单击排的「延迟关闭」，再做缩放
-          clearTimeout(lbTapTimer); lbLastTap = 0; lbTapTimer = null;
-          lbZoomAt(t.clientX, t.clientY, 2.4);
-        } else {
-          lbLastTap = now;
-          clearTimeout(lbTapTimer);
-          lbTapTimer = setTimeout(() => { lbLastTap = 0; lbTapTimer = null; closeLightbox(); }, 280);
-        }
-      }
-    }
-    lbTouch = null;
-  }, { passive: false });
-  lb.addEventListener('dblclick', e => {
-    // 桌面端双击缩放。触发即说明用户想放大，取消掉单击的「延迟关闭」，
-    // 否则 touchend 里那个 280ms 定时器会把刚放大的图关掉（双击失效的根因）
-    clearTimeout(lbTapTimer); lbLastTap = 0; lbTapTimer = null;
-    if (lbScale > 1.02) resetLbZoom(); else lbZoomAt(e.clientX, e.clientY, 2.4);
-  });
-})();
-
+</script>
+<script src="lightbox.js"></script>
+<script>
 /* ================= 上传进度条（照片上传中可取消，跨页面常驻一点） ================= */
 let uploadCancelled = false, uploadActive = false;
 // 上传并发度固定为 1（串行）。
@@ -4229,6 +3879,10 @@ function closeActionSheet(e) {
 function asDel(id) { closeActionSheet(); delTimeline(id); }
 function asShare(id) { closeActionSheet(); shareTl(id); }
 /* 分享一条时间线记录（列表里直接分享，不必进编辑）：只分享这条的文案+日期+作者，不暴露全站 */
+/* 分享一条时间线记录（列表里直接分享，不必进编辑）：
+   有照片 → canvas 合成分享卡片图（照片 + 底部信息条：文案摘要/日期/地点/在一起天数），
+   系统分享带图（navigator.share files）；不支持带图分享时退回灯箱让用户长按保存。
+   无照片 → 纯文本分享（原行为）。只分享用户主动选的这一条，不暴露全站。 */
 function shareTl(id) {
   const it = S.timeline.find(x => x.id === id && !x.deleted);
   if (!it) { toast('这条记录不存在了'); return; }
@@ -4237,7 +3891,100 @@ function shareTl(id) {
   if (!text) { toast('这条记录还没有内容'); return; }
   const author = it.author ? `${it.author} · ` : '';
   buzz(15);
-  shareText(`${author}${text}\n\n— ${it.date || '未注明日期'} · 第 ${annDays()} 天`);
+  const plain = `${author}${text}\n\n— ${it.date || '未注明日期'} · 第 ${annDays()} 天`;
+  if (!photos.length) { shareText(plain); return; }
+  shareCard(it, photos[0], plain, photos.length);
+}
+
+/* ---- 分享卡片合成（canvas，1080 宽输出） ---- */
+const SHARE_CARD_W = 1080;          // 输出宽度：朋友圈/微信大图的标准档
+const SHARE_INFO_H = 260;           // 底部信息条高度
+const SHARE_TEXT_MAX = 24;          // 卡片上文案最多显示字符（超出截断，完整文案在分享 text 里）
+
+// 单行文字绘制：font/color 由参数给；返回使用后的 y（调用方在此基础上排下一行）
+function scDrawLine(ctx, txt, x, y, color, font) {
+  ctx.fillStyle = color; ctx.font = font;
+  ctx.fillText(txt, x, y);
+  return y;
+}
+
+// 照片居中裁剪绘制（cover 模式，画满目标区域，不留白边）
+function scDrawCover(ctx, img, x, y, w, h) {
+  const ir = img.width / img.height, tr = w / h;
+  let sw = img.width, sh = img.height, sx = 0, sy = 0;
+  if (ir > tr) { sw = img.height * tr; sx = (img.width - sw) / 2; }
+  else { sh = img.width / tr; sy = (img.height - sh) / 2; }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+async function shareCard(it, photoPath, plain, photoCount) {
+  toast('正在生成分享卡片…');
+  let img = null;
+  try {
+    const url = await getPhotoCached(photoPath);
+    if (!url) throw new Error('no photo');
+    img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('图片解析失败'));
+      im.src = url;
+    });
+  } catch (e) {
+    shareText(plain); // 取图失败：降级为纯文本分享，不阻塞
+    return;
+  }
+  // 照片区高度按图片比例夹在 [1:1, 4:5]，卡片总高 = 照片区 + 信息条
+  let ph = Math.max(SHARE_CARD_W, Math.round(SHARE_CARD_W * 1.25 * (img.height / img.width)));
+  ph = Math.min(ph, Math.round(SHARE_CARD_W * 1.25));
+  const H = ph + SHARE_INFO_H;
+  const cv = document.createElement('canvas');
+  cv.width = SHARE_CARD_W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff7f9';
+  ctx.fillRect(0, 0, SHARE_CARD_W, H);
+  scDrawCover(ctx, img, 0, 0, SHARE_CARD_W, ph);
+  // 照片区→信息条过渡阴影
+  const grad = ctx.createLinearGradient(0, ph - 60, 0, ph);
+  grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,.18)');
+  ctx.fillStyle = grad; ctx.fillRect(0, ph - 60, SHARE_CARD_W, 60);
+  // 信息条：文案摘要 + 信息行
+  let y = ph;
+  ctx.fillStyle = '#fff7f9'; ctx.fillRect(0, y, SHARE_CARD_W, SHARE_INFO_H);
+  const t = (it.text || '').replace(/\s+/g, ' ').trim();
+  const short = t.length > SHARE_TEXT_MAX ? t.slice(0, SHARE_TEXT_MAX) + '…' : (t || (photoCount > 1 ? `📷 ${photoCount} 张照片` : ''));
+  y = scDrawLine(ctx, short, 64, y + 86, '#4a3b40', '600 46px -apple-system, sans-serif');
+  const bits = [];
+  if (it.date) bits.push(it.date.replace(/-/g, '.'));
+  if (it.place) bits.push('📍' + it.place);
+  bits.push(`第 ${annDays()} 天`);
+  y = scDrawLine(ctx, bits.join(' · '), 64, y + 62, '#a0878f', '36px -apple-system, sans-serif');
+  // 多图角标（右下角，画在照片区上）
+  if (photoCount > 1) {
+    ctx.font = '30px -apple-system, sans-serif';
+    const label = `1/${photoCount}`;
+    const lw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(0,0,0,.45)';
+    const bx = SHARE_CARD_W - lw - 56, by = ph - 76;
+    ctx.fillRect(bx - 18, by, lw + 36, 48);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, bx, by + 36);
+  }
+  const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+  const blob = dataUrlToBlob(dataUrl);
+  if (!blob) { shareText(plain); return; }
+  const file = new File([blob], 'share-card.jpg', { type: 'image/jpeg' });
+  // 系统分享带图；不支持 files 时退回灯箱展示（用户长按/右键保存）
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], text: plain, title: '情侣小站' });
+      buzz(15);
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // 用户取消
+      // 带图分享失败：落到下面灯箱兜底
+    }
+  }
+  openDataUrlPreview(dataUrl, '分享卡片已生成：长按或右键保存图片');
 }
 async function tlCopy(id) {
   const it = S.timeline.find(x => x.id === id && !x.deleted);
@@ -4309,6 +4056,7 @@ function tlEditOpen(id) {
   tlEditOrigPhotos = itemPhotos(it);
   tlEditAdded = []; tlEditRemoved = new Set();
   $('tlEditText').value = it.text || '';
+  $('tlEditPlace').value = it.place || '';
   $('tlEditDate').value = it.date || fmtDay(new Date());
   renderTlEditPreview();
   renderTlEditTagPicker();
@@ -4396,6 +4144,10 @@ function renderSummary() {
   const tagCount = {};
   tlY.forEach(t => { const tg = t.tag || '日常'; tagCount[tg] = (tagCount[tg] || 0) + 1; });
   const topTags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // 去过的地方：按出现次数排序（同一地点多次出现 = 常去），取前 8 个
+  const placeCount = {};
+  tlY.forEach(t => { const pl = (t.place || '').trim(); if (pl) placeCount[pl] = (placeCount[pl] || 0) + 1; });
+  const topPlaces = Object.entries(placeCount).sort((x, y) => y[1] - x[1]).slice(0, 8);
   // 语音总时长
   const vSec = vY.reduce((s, v) => s + (Number(v.duration) || 0), 0);
   const vStr = vSec >= 60 ? `${Math.floor(vSec / 60)} 分 ${Math.round(vSec % 60)} 秒` : `${Math.round(vSec)} 秒`;
@@ -4418,6 +4170,7 @@ function renderSummary() {
     <div class="sum-cell"><div class="sc-num">${wshY.filter(w => w.done).length}<small>/ ${wshY.length}</small></div><div class="sc-lab">心愿完成 / 新增</div></div>
   </div>
   ${topTags.length ? `<div class="sum-card"><h3>今年最常用的标签</h3>${topTags.map(([t, n]) => `<span class="chip on" style="margin:0 6px 4px 0">${esc(t)} ×${n}</span>`).join('')}</div>` : ''}
+  ${topPlaces.length ? `<div class="sum-card"><h3>今年一起去过的地方 · ${topPlaces.length} 个</h3>${topPlaces.map(([pl, n]) => `<span class="chip on" style="margin:0 6px 4px 0">📍${esc(pl)}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div>` : ''}
   ${first || last ? `<div class="sum-card"><h3>这一年的两端</h3>${first ? `<div class="sum-quote">${esc(first.text || (itemPhotos(first).length ? `📷 ${itemPhotos(first).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(first.date)} · ${esc(first.author || '')} 写下</span></div>` : ''}${last && last.id !== first.id ? `<div class="sum-quote">${esc(last.text || (itemPhotos(last).length ? `📷 ${itemPhotos(last).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(last.date)} · ${esc(last.author || '')} 写下</span></div>` : ''}</div>` : ''}
   ${tlY.length || vY.length || wY.length ? '' : `<div class="sum-empty"><span class="se-ico">🌱</span>${Y} 年还没有记录。<br>从今天开始，一起把这一年填满吧。</div>`}`;
 }
@@ -4447,7 +4200,6 @@ function binItems() {
   out.sort((a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0));
   return out;
 }
-const binCount = () => binItems().length;
 function fmtLeft(ms) {
   const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000);
   if (d >= 1) return `剩 ${d} 天`;
@@ -4627,6 +4379,8 @@ async function tlEditSave() {
   else if (photos.length === 1 && addedPaths.length === 1) { it.pw = tlEditAdded[0].w || 0; it.ph = tlEditAdded[0].h || 0; }
   else { it.pw = 0; it.ph = 0; }
   it.text = text; it.tag = tlEditTag;
+  const ep = ($('tlEditPlace').value || '').trim().slice(0, 30);
+  if (ep) it.place = ep; else delete it.place; // 清空 = 移除地点
   const dateChanged = ($('tlEditDate').value || it.date) !== it.date;
   it.date = $('tlEditDate').value || it.date;
   touch(it);
@@ -5342,313 +5096,9 @@ window.addEventListener('unhandledrejection', (e) => {
   }
 });
 
-/* ================= 经期记录 & 预测 ================= */
-let calY = new Date().getFullYear(), calM = new Date().getMonth();
-// 经期列表缓存：数据变更处（commit / importData / hydrateFromMirror）调用 invalidatePeriods() 失效，避免每次渲染重复过滤排序
-let _periodsCache = null;
-function invalidatePeriods() { _periodsCache = null; }
-const validPeriods = () => _periodsCache || (_periodsCache = (S.periods || []).filter(p => p && !p.deleted && p.start).sort((a, b) => a.start < b.start ? 1 : -1));
-// 日期显示：今年只显示「11月2日」，跨年补上年份，列表更易读
-const mdLabel = (ds) => {
-  const d = parseDay(ds); if (isNaN(d.getTime())) return ds || '';
-  const md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
-  return d.getFullYear() === new Date().getFullYear() ? md : d.getFullYear() + '年' + md;
-};
-// 平均周期：取最近几次相邻开始日间隔，剔除 21~45 天之外的异常值；样本不足时用配置默认值
-function avgCycle() {
-  const ps = validPeriods();
-  if (ps.length < 2) return (S.periodCfg && S.periodCfg.cycle) || 28;
-  const gaps = [];
-  for (let i = 0; i < Math.min(ps.length - 1, 5); i++) {
-    const g = diffDays(ps[i].start, ps[i + 1].start);
-    if (g >= 21 && g <= 45) gaps.push(g);
-  }
-  return gaps.length ? Math.round(gaps.reduce((s, x) => s + x, 0) / gaps.length) : (S.periodCfg && S.periodCfg.cycle) || 28;
-}
-// 平均经期长度：有结束日的记录取平均（1~10 天内视为有效），否则用配置默认值
-function avgLen() {
-  const ps = validPeriods().filter(p => p.end);
-  if (!ps.length) return (S.periodCfg && S.periodCfg.len) || 5;
-  const lens = ps.map(p => Math.max(1, diffDays(p.end, p.start) + 1)).filter(x => x <= 10);
-  return lens.length ? Math.round(lens.reduce((s, x) => s + x, 0) / lens.length) : (S.periodCfg && S.periodCfg.len) || 5;
-}
-// 下次经期预测：最近一次开始日 + 平均周期；长期未记录时按周期推进到未来，避免一直显示过去的日期
-function nextPeriod() {
-  const ps = validPeriods();
-  if (!ps.length) return null;
-  const nx = parseDay(ps[0].start);
-  const cyc = avgCycle();
-  nx.setDate(nx.getDate() + cyc);
-  const t = today0();
-  while (nx < t) nx.setDate(nx.getDate() + cyc);
-  return nx;
-}
-// 某天的状态：'on' = 经期记录中，'pred' = 预测经期
-// 进行中（无结束日）的记录最多标到开始日 + ONGOING_MAX 天：
-// 否则 !p.end 会让「所有未来日期」都变成经期中——日历整片标红、预测全失效，
-// 用户会误以为数据错了而反复删建（实测已因此产生 29 条墓碑）
-const ONGOING_MAX = 10;
-// 进行中的记录是否已超期未补结束日（用于在页面上提示，而不是默默染红日历）
-function ongoingOverdue(ds) {
-  const today = ds || fmtDay(new Date());
-  return validPeriods().some(p => !p.end && diffDays(today, p.start) >= ONGOING_MAX);
-}
-function dayState(ds) {
-  for (const p of validPeriods()) {
-    if (ds < p.start) continue;                    // 早于开始日的日期不属于本次
-    if (p.end) { if (ds <= p.end) return 'on'; }   // 有结束日：区间内
-    else if (diffDays(ds, p.start) < ONGOING_MAX) return 'on'; // 进行中：最多 10 天
-  }
-  const nx = nextPeriod();
-  if (nx) {
-    for (let k = 0; k < avgLen(); k++) {
-      const d = addDays(nx, k);
-      if (fmtDay(d) === ds) return 'pred';
-    }
-  }
-  return '';
-}
-/* ---- 日历点选 / 拖选记录经期（替代原表单） ---- */
-let calDrag = null;   // 按住拖选中的范围 { start, end }
-let calPending = '';  // 两步点选：已选的开始日，等待第二次点击
-let calPendingAt = 0; // 第一次点击的时间戳：超过 2 分钟未点第二下就作废，避免隔一阵再点时连成一个大区间
-let calPick = null;   // 待确认的区间 { start, end }（拖选/两步点选都走这里，不点保存不会写入）
-// 高亮当前点选/拖选范围（日历重渲染 / 跨月导航后保持）
-function paintCalPick() {
-  const src = calPick || calDrag || (calPending ? { start: calPending, end: '' } : null);
-  document.querySelectorAll('#calGrid .cal-cell[data-d]').forEach(c => {
-    let on = false;
-    if (src && src.start) {
-      const lo = src.start < (src.end || src.start) ? src.start : (src.end || src.start);
-      const hi = src.start < (src.end || src.start) ? (src.end || src.start) : src.start;
-      on = c.dataset.d >= lo && c.dataset.d <= hi;
-    }
-    c.classList.toggle('pick', on);
-  });
-}
-// 查重：新区间与已有有效记录是否重叠/重复。经期不可能同时有两段，重叠几乎必然是手滑
-// 返回 null = 无冲突；否则返回 { type, rec }：'same' 完全相同 / 'overlap' 有交叠 / 'cover' 被包含
-function checkPeriodConflict(start, end) {
-  const s = start, e = end || start;
-  for (const p of validPeriods()) {
-    const ps = p.start, pe = p.end || p.start;
-    if (s === ps && e === pe) return { type: 'same', rec: p };
-    if (s <= pe && e >= ps) return { type: 'overlap', rec: p };
-  }
-  return null;
-}
-// 提交一段经期：开始 = 结束（同一天两次）视为「进行中」，end 留空
-function commitCalPeriod(start, end) {
-  const e2 = start === end ? '' : end;
-  // 写入前最后一道闸：重叠/重复一律拦下，交用户自己判断（重叠可能是补填结束日）
-  const cf = checkPeriodConflict(start, e2);
-  if (cf) {
-    const range = cf.rec.start + (cf.rec.end ? ' ~ ' + cf.rec.end : ' 起');
-    const msg = cf.type === 'same'
-      ? `已经有一段完全相同的记录（${range}），无需重复添加`
-      : `这段时间与已有记录（${range}）重叠了`;
-    toast('❌ ' + msg);
-    buzz && buzz(40);
-    return;
-  }
-  const id = uid();
-  addListItem('periods', { id, start, end: e2 });
-  toast(start === end ? `已记录 🌹 ${start} 起，进行中` : `已记录 🌹 ${start} ~ ${end}`);
-  // 记错了不必先删：给一次撤销机会
-  showUndo('已记录经期', () => {
-    const it = (S.periods || []).find(x => x.id === id);
-    if (it) { touch(it); it.deleted = true; commit('periods'); }
-  });
-}
-// 两步点选：第一次点 = 开始日；第二次点 = 结束日（同一天 = 进行中）
-// 改成与拖选一致：第二下只出确认条，点「保存」才写入，避免手滑多出一条
-function handleCalTap(d) {
-  // 上次第一下点得太久没跟第二下（>2 分钟），直接作废，避免隔一阵回来点成跨天大区间
-  if (calPending && Date.now() - calPendingAt > 120000) {
-    calPending = '';
-    toast('已选开始日过期，请重新点选第一下');
-    paintCalPick();
-  }
-  if (!calPending) {
-    calPick = null; hideCalConfirm();
-    calPending = d; calPendingAt = Date.now();
-    paintCalPick();
-    toast('已选开始日，再点结束日（同一天 = 进行中）');
-  } else if (calPending === d) {
-    // 同一天点两下 = 一整天，仍走确认条，不再直接落库
-    calPick = { start: d, end: d };
-    calPending = ''; calPendingAt = 0;
-    showCalConfirm();
-  } else {
-    const s = calPending < d ? calPending : d;
-    const e = calPending < d ? d : calPending;
-    calPick = { start: s, end: e };
-    calPending = ''; calPendingAt = 0;
-    showCalConfirm();
-  }
-  paintCalPick();
-}
-// 拖选确认条：拖动/两步点选都只产生预览区间，必须点「保存」才写入，避免手滑多出一条记录
-function showCalConfirm() {
-  const bar = $('calConfirm'); if (!bar || !calPick) return;
-  const oneDay = calPick.start === calPick.end;
-  const n = oneDay ? 1 : diffDays(calPick.end, calPick.start) + 1;
-  const txt = oneDay
-    ? `${mdLabel(calPick.start)} · 进行中（只有开始日）`
-    : `${mdLabel(calPick.start)} ~ ${mdLabel(calPick.end)} · 共 ${n} 天`;
-  // 提前提示冲突：能保存但会拦住，把原因写在确认条上，比点保存完才报错可读
-  const cf = checkPeriodConflict(calPick.start, oneDay ? '' : calPick.end);
-  $('calConfirmTxt').textContent = cf ? '⚠️ 与已有记录重叠，无法保存' : txt;
-  bar.classList.toggle('conflict', !!cf);
-  // 冲突时把保存按钮置灰，避免用户反复点
-  const saveBtn = bar.querySelector('.btn.small');
-  if (saveBtn) { saveBtn.disabled = !!cf; saveBtn.textContent = cf ? '重叠' : '保存'; }
-  bar.classList.add('show');
-}
-function hideCalConfirm() { const bar = $('calConfirm'); if (bar) bar.classList.remove('show'); }
-function calConfirmSave() {
-  if (!calPick) return;
-  const s = calPick.start, e = calPick.end;
-  // 双重保险：确认条虽然置灰了保存按钮，但键盘回车/外部调用仍可能进来
-  const cf = checkPeriodConflict(s, e === s ? '' : e);
-  if (cf) { toast('❌ 与已有记录重叠，已取消'); return; }
-  calPick = null; calPending = ''; calPendingAt = 0; hideCalConfirm(); paintCalPick();
-  commitCalPeriod(s, e);
-}
-function calCancelPick() {
-  calPick = null; calPending = ''; calPendingAt = 0; hideCalConfirm(); paintCalPick();
-  toast('已取消');
-}
-(() => {
-  const grid = $('calGrid');
-  if (!grid) return;
-  let suppressClick = false; // 拖选提交后吞掉紧随的 click，避免误入两步点选
-  let startX = 0, startY = 0, axis = null; // axis: 'x' 横向拖选 / 'y' 竖向（交还页面滚动）
-  const TRIGGER = 10; // 位移超过 10px 才判方向，普通点击不受影响
-  const cellDate = (el) => { const c = el && el.closest ? el.closest('.cal-cell[data-d]') : null; return c ? c.dataset.d : ''; };
-  const atPoint = (x, y) => cellDate(document.elementFromPoint(x, y));
-  grid.addEventListener('pointerdown', e => {
-    const d = cellDate(e.target);
-    if (!d) return;
-    calPick = null; hideCalConfirm(); // 开始新选择时清掉上次的待确认区间
-    calDrag = { start: d, end: '' };
-    startX = e.clientX; startY = e.clientY; axis = null;
-    paintCalPick();
-  });
-  grid.addEventListener('pointermove', e => {
-    if (!calDrag) return;
-    const dx = e.clientX - startX, dy = e.clientY - startY;
-    if (axis === null) {
-      // 竖向意图优先判定：宁可不选，也不要拦住页面滚动
-      if (Math.abs(dy) > TRIGGER && Math.abs(dy) >= Math.abs(dx)) { calDrag = null; paintCalPick(); return; }
-      if (Math.abs(dx) > TRIGGER) axis = 'x';
-    }
-    if (axis !== 'x') return;
-    const d = atPoint(e.clientX, e.clientY);
-    if (d && d !== calDrag.end) { calDrag.end = d; paintCalPick(); }
-  });
-  // 挂 window：手指/鼠标移出日历再抬起也能正常收尾
-  const finish = () => {
-    if (!calDrag) return;
-    const d = calDrag; calDrag = null;
-    if (axis === 'x' && d.end && d.end !== d.start) {
-      suppressClick = true;
-      const lo = d.start < d.end ? d.start : d.end;
-      const hi = d.start < d.end ? d.end : d.start;
-      calPick = { start: lo, end: hi };
-      showCalConfirm(); // 只预览，等用户点保存
-    } else {
-      handleCalTap(d.start); // 未拖动 = 普通点击，走两步式选择
-    }
-    axis = null;
-    paintCalPick();
-  };
-  window.addEventListener('pointerup', finish);
-  window.addEventListener('pointercancel', () => { calDrag = null; axis = null; paintCalPick(); });
-  grid.addEventListener('click', e => {
-    if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
-  }, true);
-})();
-const delPeriod = (id) => quickDel('periods', id);
-function calShift(n) { calM += n; if (calM < 0) { calM = 11; calY--; } else if (calM > 11) { calM = 0; calY++; } calPending = ''; calPendingAt = 0; calPick = null; hideCalConfirm(); renderCalendar(); }
-function renderCalendar() {
-  $('calYm').textContent = `${calY}年${calM + 1}月`;
-  const startWd = (new Date(calY, calM, 1).getDay() + 6) % 7; // 周一开头，与日期选择面板统一
-  const days = new Date(calY, calM + 1, 0).getDate();
-  const today = fmtDay(new Date());
-  let html = ['一','二','三','四','五','六','日'].map(w => `<div class="wd">${w}</div>`).join('');
-  for (let i = 0; i < startWd; i++) html += '<div class="cal-cell dim"></div>';
-  for (let d = 1; d <= days; d++) {
-    const ds = `${calY}-${pad(calM + 1)}-${pad(d)}`;
-    const st = dayState(ds);
-    html += `<div class="cal-cell${st ? ' ' + st : ''}${ds === today ? ' today' : ''}" data-d="${ds}">${d}</div>`;
-  }
-  $('calGrid').innerHTML = html;
-  paintCalPick(); // 重渲染后恢复点选/拖选高亮
-}
-function renderPeriods() {
-  renderCalendar();
-  const ps = validPeriods();
-  const today = fmtDay(new Date());
-  const st = dayState(today);
-  let head = '还没有经期记录', sub = '记录一次经期的开始/结束日期，就会自动计算周期并预测下次经期';
-  const todayDs0 = fmtDay(new Date());
-  // 超期未补结束日：明确提示去补填，而不是把日历整片染红让人以为数据错了
-  const overdue = (S.periods || []).find(x => x && !x.deleted && x.start && !x.end && diffDays(todayDs0, x.start) >= ONGOING_MAX);
-  if (st === 'on') {
-    const p = ps.find(x => today >= x.start && (!x.end || today <= x.end));
-    const dayN = diffDays(today, p.start) + 1;
-    head = `🌹 经期第 ${dayN} 天`;
-    sub = p.end ? `本次记录到 ${p.end} 结束 · 多喝热水，好好休息` : '结束后记得补填结束日期，预测会更准 💕';
-  } else if (overdue) {
-    const dayN = diffDays(todayDs0, overdue.start) + 1;
-    head = '⚠️ 有一次经期还没填结束日';
-    sub = `${mdLabel(overdue.start)} 起已 ${dayN} 天 · 点下方「今天结束」补上，预测才会准`;
-  } else if (ps.length) {
-    const nx = nextPeriod();
-    const days = daysTo(nx);
-    head = days > 0 ? `距下次经期约 ${days} 天` : '下次经期预计就在这几天';
-    sub = `预计 ${fmtDay(nx)} 前后开始 · 平均周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天`;
-  }
-  $('perPred').innerHTML = `<div class="big">${esc(head)}</div><div class="sub">${esc(sub)}</div>`;
-  // 列表：日期区间 + 本次天数 + 与上次间隔 + 记录时间；进行中可一键补填结束日
-  const todayDs = fmtDay(new Date());
-  $('perList').innerHTML = ps.length ? ps.map((p, i) => {
-    const ongoing = !p.end;
-    const rawLen = diffDays(ongoing ? todayDs : p.end, p.start) + 1;
-    // 进行中的天数封顶：否则忘了填结束日会显示「已 300 天」这种吓人的数字
-    const len = ongoing ? Math.min(rawLen, ONGOING_MAX) : rawLen;
-    const isOverdue = ongoing && rawLen > ONGOING_MAX;
-    const prev = ps[i + 1];
-    const gap = prev ? diffDays(p.start, prev.start) : 0;
-    const bits = [ongoing ? (isOverdue ? `未填结束日 · 已 ${rawLen} 天` : `进行中 · 已 ${len} 天`) : `共 ${len} 天`];
-    if (gap > 0) bits.push(`距上次 ${gap} 天`);
-    if (p.createdAt) bits.push(`记录于 ${mdLabel(fmtDay(new Date(p.createdAt)))}`);
-    return `<div class="period-item${ongoing ? ' ongoing' : ''}">
-      <div class="info">
-        <div class="range">${esc(mdLabel(p.start))}${p.end ? ' ~ ' + esc(mdLabel(p.end)) : ' 起'}<span class="per-badge">${ongoing ? (isOverdue ? '待补结束日' : '进行中') : len + ' 天'}</span></div>
-        <div class="sub">${esc(bits.join(' · '))}</div>
-      </div>
-      ${ongoing ? `<button class="per-act" onclick="endPeriodToday('${p.id}')">今天结束</button>` : ''}
-      <button class="per-del" onclick="delPeriod('${p.id}')" aria-label="删除">✕</button>
-    </div>`;
-  }).join('') : '<div class="empty"><i class="ico">🌹</i>还没有经期记录<br>在上方日历点选日期即可记录</div>';
-  const cnt = $('perCount'); if (cnt) cnt.textContent = ps.length ? ps.length + ' 条' : '';
-  const hint = $('calHint');
-  if (hint) hint.textContent = ps.length
-    ? '点两下选起止日，或左右拖动选一段（拖动后会先请你确认）'
-    : '点选开始日，再点结束日即可记录；也可以左右拖动选一段';
-}
-// 进行中的记录一键补填结束日（忘了填结束日时最常用）
-function endPeriodToday(id) {
-  const p = (S.periods || []).find(x => x.id === id && !x.deleted);
-  if (!p) return;
-  const todayDs = fmtDay(new Date());
-  if (todayDs < p.start) { toast('开始日在未来，无法结束'); return; }
-  p.end = todayDs; touch(p); commit('periods');
-  toast('已补填结束日 🌹');
-}
-
+</script>
+<script src="period.js"></script>
+<script>
 /* ================= 设置 ================= */
 /* ---- 「我们是谁」：设置页可修正名字 / 纪念日 / 农历生日 / 本机身份 ---- */
 /* ---- GitHub Token 卡片：用户自行输入，仅存本机 localStorage，不再硬编码进代码 ---- */

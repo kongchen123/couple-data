@@ -1,16 +1,18 @@
 # -*- coding: utf-8 -*-
-"""通知摘要回归测试
+"""[已失效 STALE] 通知摘要回归测试 —— 2026-11 清库时 remind.yml 已删除，
+本测试第 3 部分（yml shell 解析）不再适用，第 2 部分的函数提取也与当前 index.html 脱节。
+保留作为历史参考；修复或删除前请先确认摘要逻辑现状。
 
 覆盖两件事：
   1. index.html 内联 JS 语法
   2. buildNotifyDigest / notifySnapshot / commitNotifySnap 的行为
   3. remind.yml 里 add='…' 的 shell 解析
 
-跑法：python tools/test-notify.py
+跑法：python tests/test-notify.py
 """
 import io, re, os, sys, json, subprocess
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tests/ 上两级 = 仓库根
 HTML = os.path.join(ROOT, 'index.html')
 YML = os.path.join(ROOT, 'remind.yml')
 BASH_CANDIDATES = [r'D:\工具\Git\bin\bash.exe', r'D:\工具\Git\usr\bin\bash.exe',

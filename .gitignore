@@ -1,1 +1,16 @@
-data/ 
+# 云端数据文件（同步产生）
+data/
+
+# 密钥与订阅：本地测试脚本需要，但绝不能进公开仓库
+vapid-keys.json
+push-subs.json
+push-subs*.json
+
+# 测试临时产物
+test-subs-tmp.json
+nope-404.json
+__syntax_tmp.js
+_syn*.js
+
+# 误提交兜底
+undefined

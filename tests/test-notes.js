@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ROOT = path.dirname(__dirname);
+const ROOT = path.dirname(__dirname); // 本文件在 tests/ 下，上一级就是仓库根
 const NOTES_JS = path.join(ROOT, 'notes.js');
 const PACK_JS = path.join(ROOT, 'exam-notes.js');
 
