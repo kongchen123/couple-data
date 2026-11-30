@@ -3915,24 +3915,51 @@ function renderPlaceChips(targetInput) {
   const ipt = $(targetInput);
   if (!box || !ipt) return;
   const hist = loadPlaceHist();
-  const geoBtn = `<button type="button" class="place-chip place-chip-geo" onclick="chipGeolocate('${targetInput}')">📡 使用当前位置</button>`;
+  const geoBtn = `<button type="button" class="place-chip place-chip-geo" onclick="chipIpLocate('${targetInput}')">📡 使用当前位置</button>`;
   if (!hist.length) {
     box.innerHTML = geoBtn;
   } else {
-    box.innerHTML = geoBtn + hist.map(p => `<button type="button" class="place-chip" onclick="pickPlaceChip('${targetInput}', this.textContent)">📍 ${esc(p)}</button>`).join('');
+    box.innerHTML = geoBtn + hist.map(p => `<button type="button" class="place-chip" data-place="${esc(p)}" onclick="pickPlaceChip('${targetInput}', this)">📍 ${esc(p)}</button>`).join('');
   }
   box.style.display = 'flex';
 }
-function pickPlaceChip(targetInput, place) {
+// chip 带了 data-place（防「📍 」前缀混入），点击直接取属性值
+function pickPlaceChip(targetInput, btn) {
+  const place = (typeof btn === 'string' ? btn : (btn && btn.getAttribute ? btn.getAttribute('data-place') : btn) || '').trim();
   const ipt = $(targetInput);
-  if (ipt) { ipt.value = place; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (ipt && place) { ipt.value = place; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
   if (box) box.style.display = 'none';
 }
-// chips 里的「使用当前位置」：发起定位，成功后填入并收起 chips
-function chipGeolocate(targetInput) {
+// chips 里的「使用当前位置」：IP 定位优先（免权限、任何浏览器可用、秒回城市级），
+// 拿不到再降级 GPS。成功后收起 chips。
+function chipIpLocate(targetInput) {
   const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
-  geolocatePlace(targetInput, () => { if (box) box.style.display = 'none'; });
+  const finish = () => { if (box) box.style.display = 'none'; };
+  ipLocatePlace(targetInput).then((label) => {
+    if (label) { buzz(15); toast('已填入当前位置 📍 ' + label); }
+    finish();
+  });
+}
+// IP 定位（ipwho.is，免 key 免权限，CORS 全开）：城市级精度，正配「在哪儿」的粒度
+// 返回填入的地名；失败返回 null（调用方决定是否降级 GPS）
+async function ipLocatePlace(targetInput) {
+  try {
+    const r = await netFetch('https://ipwho.is/?lang=zh-CN', { headers: { 'Accept': 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if (!d || d.success === false || !d.city) throw new Error('IP 定位无结果');
+    const label = [d.region, d.city].filter(Boolean).join(' · ').slice(0, 50);
+    const ipt = $(targetInput);
+    if (ipt && label) { ipt.value = label; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
+    return label;
+  } catch (e) {
+    console.warn('IP 定位失败：', e);
+    // 降级 GPS：权限/内核齐全的环境里拿更准的位置；小米浏览器等静默失败的环境会走超时提示
+    toast('IP 定位没成功，试试 GPS…');
+    geolocatePlace(targetInput);
+    return null;
+  }
 }
 // 📍 按钮入口：立即弹出 chips（历史地点 + 定位选项），不自动发起定位。
 // 定位是否可用由用户在 chips 里显式选择，失败也有明确提示路径。
