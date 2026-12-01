@@ -160,9 +160,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 .page { display: none; }
 /* 页面骨架：整页不滚，顶部固定 + 下方局部滚动 */
 .page.active { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
-/* 左右滑动切页的入场动画 */
-@keyframes pageInL { from { transform: translateX(16px); opacity: .7; } }
-@keyframes pageInR { from { transform: translateX(-16px); opacity: .7; } }
+/* 左右滑动切页的入场动画：--enter-x 由滑动切页注入（松手衔接）——
+   手指拖走了多远，新页就从多远滑入，不再从固定 16px 起跳造成「跳变」。
+   tabbar 点击等无拖拽场景不设变量，回落到默认 16px。 */
+@keyframes pageInL { from { transform: translateX(var(--enter-x, 16px)); opacity: .7; } }
+@keyframes pageInR { from { transform: translateX(var(--enter-x, -16px)); opacity: .7; } }
 @keyframes pageOut { to { opacity: .55; } }
 .page.anim-leave { animation: pageOut .15s ease-out; } /* 旧页快速淡出缓冲，配合新页滑入减少「跳」感 */
 .page.active.anim-l { animation: pageInL .26s cubic-bezier(.22,.9,.32,1); }
@@ -6608,6 +6610,13 @@ function go(p, btn, dir, opts) {
   }
   target.classList.add('active');
   if (dir) target.classList.add(dir === 'l' ? 'anim-l' : 'anim-r');
+  // 松手衔接：滑动切页时把手指的最终位移传给入场动画起点（--enter-x）。
+  // 手指拖走 100px → 新页从 100px 处滑入，速度继承，不再从固定 16px 跳变。
+  // tabbar 点击/返回键等场景不设变量（回落默认 16px）。
+  if (dir && typeof opts.enterFrom === 'number' && isFinite(opts.enterFrom)) {
+    target.style.setProperty('--enter-x', Math.round(opts.enterFrom) + 'px');
+    target.addEventListener('animationend', () => target.style.removeProperty('--enter-x'), { once: true });
+  }
   if (!btn) btn = document.querySelector('nav.tabbar button[data-p="' + (PAGE_TAB[p] || p) + '"]');
   document.querySelectorAll('nav.tabbar button').forEach(b => b.classList.remove('on'));
   if (btn) btn.classList.add('on');
@@ -6743,7 +6752,11 @@ onSwipe(document.querySelector('main'), {
     return;
   }
   const next = idx + (dx < 0 ? 1 : -1);
-  if (next >= 0 && next < TAB_ORDER.length) go(TAB_ORDER[next], null, dx < 0 ? 'l' : 'r');
+  if (next >= 0 && next < TAB_ORDER.length) {
+    // 松手衔接：把手指的最终位移交给新页的入场起点（正负号随方向翻转——
+    // 左滑(dx<0)新页应从右侧 +dx 处滑入，右滑(dx>0)则从左侧 -dx 处滑入）
+    go(TAB_ORDER[next], null, dx < 0 ? 'l' : 'r', { enterFrom: dx < 0 ? Math.min(60, Math.abs(dx)) : -Math.min(60, Math.abs(dx)) });
+  }
 });
 
 function renderAll() {
