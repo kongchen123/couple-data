@@ -451,7 +451,7 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .rec-btn.recording { background: #e05070; animation: pulse 1s infinite; }
 @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 .rec-tip { font-size: 12px; color: var(--text-sub); margin-top: 8px; }
-.voice-item { display: flex; align-items: center; gap: 10px; background: var(--bg-soft); border-radius: var(--radius-item); padding: 12px 14px; margin-bottom: 10px; box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .2s, background .2s; }
+.voice-item { display: flex; align-items: center; gap: 10px; background: var(--bg-soft); border-radius: var(--radius-item); padding: 12px 14px; margin-bottom: 10px; box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .2s, background .2s; flex-wrap: wrap; }
 /* 收藏/删除与名字同维度（主行右端 margin-left:auto 推右）；进度条第二行独占满宽到容器右缘 */
 .voice-acts { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
 /* 精选语音：淡金描边一眼可辨 */
@@ -516,15 +516,12 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .voice-item .who { display: flex; align-items: baseline; gap: 6px; }
 .voice-item .who .dur { font-size: 11px; font-weight: 500; color: var(--text-sub); }
 /* 进度条：加大触摸区，拖动更顺手；独占一行——左与播放按钮对齐（缩进 54px），
-   右与收藏/删除按钮右缘对齐（留 14px）。宽度用 calc 预留两侧 margin，
+   右与收藏/删除按钮右缘对齐（留 14px）。宽度用 calc 预扣两侧 margin，
    避免 flex 0 0 100% + margin 溢出容器产生横向滚动条 */
-.voice-prog { flex: 0 0 calc(100% - 68px); order: 9; margin-left: 54px; margin-right: 14px; display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; }
-/* 覆盖前一条的基础规则（同一元素两条规则，后者生效）——结构保持一致 */
-.voice-prog { flex: 0 0 calc(100% - 68px); order: 9; margin-left: 54px; margin-right: 14px; margin-top: 8px; cursor: pointer; touch-action: none; padding: 6px 0; }
+.voice-prog { flex: 0 0 calc(100% - 68px); order: 9; margin-left: 54px; margin-right: 14px; display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; touch-action: none; padding: 6px 0; }
 .voice-prog .track { height: 4px; border-radius: 2px; background: var(--bg-bar); overflow: hidden; }
 .voice-prog .track i { display: block; height: 100%; background: linear-gradient(90deg, #ff8fa8, #e9407a); border-radius: 2px; }
 .voice-prog .voice-time { display: block; margin-top: 4px; font-size: 11px; color: var(--text-sub); text-align: right; }
-.voice-item { flex-wrap: wrap; }
 /* 用 scaleY 代替 height：动画留在合成层，不再逐帧触发布局计算（5/18≈.28） */
 @keyframes wave { 0%,100% { transform: scaleY(.28); } 50% { transform: scaleY(1); } }
 /* 切到其他页面时暂停循环动画：不可见的元素不该继续占用渲染帧 */
@@ -1050,8 +1047,6 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .tl-reply-send:disabled, .tl-reply-input:disabled { opacity: .5; cursor: not-allowed; }
 .tl-reply-cancel { flex: none; border: none; background: none; color: var(--text-sub); font-size: 12.5px; padding: 8px 6px; border-radius: 10px; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
 .tl-reply-cancel:active { background: rgba(0,0,0,.06); }
-.voice-item { flex-wrap: wrap; }
-.voice-prog { flex: 0 0 calc(100% - 68px); order: 9; margin-left: 54px; margin-right: 14px; display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; }
 .voice-prog .track { position: relative; flex: 1; height: 6px; border-radius: 999px; background: var(--bg-bar); overflow: hidden; }
 .voice-prog .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #e9407a; border-radius: 999px; }
 .voice-time { font-size: 11px; color: var(--text-sub); font-variant-numeric: tabular-nums; flex-shrink: 0; }
