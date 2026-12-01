@@ -309,7 +309,7 @@ function renderPeriods() {
         <div class="sub">${esc(bits.join(' · '))}</div>
       </div>
       ${ongoing ? `<button class="per-act" onclick="endPeriodToday('${p.id}')">今天结束</button>` : ''}
-      <button class="per-del" onclick="delPeriod('${p.id}')" aria-label="删除">✕</button>
+      <button class="x-del per-del" onclick="delPeriod('${p.id}')" aria-label="删除">✕</button>
     </div>`;
   }).join('') : '<div class="empty"><i class="ico">🌹</i>还没有经期记录<br>在上方日历点选日期即可记录</div>';
   const cnt = $('perCount'); if (cnt) cnt.textContent = ps.length ? ps.length + ' 条' : '';
