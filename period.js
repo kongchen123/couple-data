@@ -117,7 +117,7 @@ function commitCalPeriod(start, end) {
   }
   const id = uid();
   addListItem('periods', { id, start, end: e2 });
-  toast(start === end ? `已记录 🌹 ${start} 起，进行中` : `已记录 🌹 ${start} ~ ${end}`);
+  toast(start === e2 ? `已记下 🌹 ${mdLabel(start)} 开始` : `已记下 🌹 ${mdLabel(start)} ~ ${mdLabel(end)}`);
   // 记错了不必先删：给一次撤销机会
   showUndo('已记录经期', () => {
     const it = (S.periods || []).find(x => x.id === id);
@@ -127,6 +127,8 @@ function commitCalPeriod(start, end) {
 // 两步点选：第一次点 = 开始日；第二次点 = 结束日（同一天 = 进行中）
 // 改成与拖选一致：第二下只出确认条，点「保存」才写入，避免手滑多出一条
 function handleCalTap(d) {
+  // 未来日期不记录：否则很容易把「预测到的日子」点成一条真实记录，之后预测全乱
+  if (d > fmtDay(new Date())) { toast('未来的日子先不记，到了那天再点'); return; }
   // 上次第一下点得太久没跟第二下（>2 分钟），直接作废，避免隔一阵回来点成跨天大区间
   if (calPending && Date.now() - calPendingAt > 120000) {
     calPending = '';
@@ -215,6 +217,10 @@ function calCancelPick() {
   const finish = () => {
     if (!calDrag) return;
     const d = calDrag; calDrag = null;
+    // 未来日期不参与记录（拖过头时夹到今天）
+    const td = fmtDay(new Date());
+    if (d.start > td) d.start = td;
+    if (d.end && d.end > td) d.end = td;
     if (axis === 'x' && d.end && d.end !== d.start) {
       suppressClick = true;
       const lo = d.start < d.end ? d.start : d.end;
@@ -223,8 +229,7 @@ function calCancelPick() {
       showCalConfirm(); // 只预览，等用户点保存
     } else {
       handleCalTap(d.start); // 未拖动 = 普通点击，走两步式选择
-    }
-    axis = null;
+    }    axis = null;
     paintCalPick();
   };
   window.addEventListener('pointerup', finish);
@@ -255,7 +260,7 @@ function renderPeriods() {
   const ps = validPeriods();
   const today = fmtDay(new Date());
   const st = dayState(today);
-  let head = '还没有经期记录', sub = '记录一次经期的开始/结束日期，就会自动计算周期并预测下次经期';
+  let head = '还没有经期记录', sub = '记下第一天和最后一天，之后就不用管了';
   const todayDs0 = fmtDay(new Date());
   // 预测置信度：样本 ≥3 次（有效间隔≥2 个）才称「约」，否则「初估」并鼓励多记录
   const cycSamples = (() => {
@@ -279,9 +284,9 @@ function renderPeriods() {
       + `<div class="sub">${esc(p.end ? `本次记录到 ${p.end} 结束 · 多喝热水，好好休息` : '结束后记得补填结束日期，预测会更准 💕')}</div>`;
   } else if (overdue) {
     const dayN = diffDays(todayDs0, overdue.start) + 1;
-    $('perPred').innerHTML = `<div class="big">⚠️ 有一次经期还没填结束日</div>`
+    $('perPred').innerHTML = `<div class="big">上次经期好像忘了点结束？</div>`
       + `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${overdue.id}')">📍 今天结束</button></div>`
-      + `<div class="sub">${esc(mdLabel(overdue.start) + ' 起已 ' + dayN + ' 天 · 点下方按钮补上，预测才会准')}</div>`;
+      + `<div class="sub">${esc(mdLabel(overdue.start) + ' 开始，已经 ' + dayN + ' 天了')}</div>`;
   } else if (ps.length) {
     const nx = nextPeriod();
     const days = daysTo(nx);
@@ -290,14 +295,16 @@ function renderPeriods() {
       // 视觉升级：倒计时数字为主视觉，日期与周期指标降为辅助行
       $('perPred').innerHTML = `
         <div class="pred-hero"><span class="ph-num">${days}</span><small>天后</small></div>
-        <div class="sub">预计 ${fmtDay(nx)} 前后开始（${confid}） · 周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天${confTail}</div>`;
+        <div class="sub">预计 ${mdLabel(fmtDay(nx))} 前后开始 · 周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天${confTail}</div>`;
     } else {
-      $('perPred').innerHTML = `<div class="big">下次经期预计就在这几天</div><div class="sub">预计 ${fmtDay(nx)} 前后开始 · 平均周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天${confTail}</div>`;
+      $('perPred').innerHTML = `<div class="big">下次经期预计就在这几天</div><div class="sub">预计 ${mdLabel(fmtDay(nx))} 前后开始 · 平均周期 ${avgCycle()} 天 · 经期约 ${avgLen()} 天${confTail}</div>`;
     }
   } else {
     $('perPred').innerHTML = `<div class="big">${esc(head)}</div><div class="sub">${esc(sub)}</div>`;
   }
   // 列表：日期区间 + 本次天数 + 与上次间隔 + 记录时间；进行中可一键补填结束日
+  const quick = $('perQuick');
+  if (quick) quick.style.display = (st === 'on' || overdue) ? 'none' : '';
   const todayDs = fmtDay(new Date());
   $('perList').innerHTML = ps.length ? ps.map((p, i) => {
     const ongoing = !p.end;
@@ -319,11 +326,11 @@ function renderPeriods() {
       <button class="x-del per-del" onclick="delPeriod('${p.id}')" aria-label="删除">✕</button>
     </div>`;
   }).join('') : '<div class="empty"><i class="ico">🌹</i>还没有经期记录<br>在上方日历点选日期即可记录</div>';
-  const cnt = $('perCount'); if (cnt) cnt.textContent = ps.length ? ps.length + ' 条' : '';
+  const cnt = $('perCount'); if (cnt) cnt.textContent = ps.length ? ps.length + ' 次' : '';
   const hint = $('calHint');
   if (hint) hint.textContent = ps.length
-    ? '点两下选起止日，或左右拖动选一段（拖动后会先请你确认）'
-    : '点选开始日，再点结束日即可记录；也可以左右拖动选一段';
+    ? '点开始那天，再点结束那天；也可以左右拖一段'
+    : '点开始那天，再点结束那天';
 }
 // 进行中的记录一键补填结束日（忘了填结束日时最常用）
 function endPeriodToday(id) {
@@ -333,4 +340,20 @@ function endPeriodToday(id) {
   if (todayDs < p.start) { toast('开始日在未来，无法结束'); return; }
   p.end = todayDs; touch(p); commit('periods');
   toast('已补填结束日 🌹');
+}
+// 快捷录入「今天开始」：经期第一天不用再进日历点两下
+function startPeriodToday() {
+  const todayDs = fmtDay(new Date());
+  // 上一段还没填结束日时，今天点「开始」多半是重复录入
+  const ongoing = (S.periods || []).find(x => x && !x.deleted && x.start && !x.end && diffDays(todayDs, x.start) < ONGOING_MAX);
+  if (ongoing) { toast('上一次还没点结束，先去补上'); return; }
+  const cf = checkPeriodConflict(todayDs, '');
+  if (cf) { toast('今天已经在记录里了'); buzz && buzz(40); return; }
+  const id = uid();
+  addListItem('periods', { id, start: todayDs, end: '' });
+  toast(`已记下 🌹 ${mdLabel(todayDs)} 开始`);
+  showUndo('已记录经期', () => {
+    const it = (S.periods || []).find(x => x.id === id);
+    if (it) { touch(it); it.deleted = true; commit('periods'); }
+  });
 }

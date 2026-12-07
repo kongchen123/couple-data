@@ -103,7 +103,7 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 | 路由 | `go`(L6592)、`pushHist`(L6513)、`enablePullRefresh`(L6660)、`onSwipe`(L2699)、`FAB_CFG`(L6530) |
 | 软考 | `EXAM_SCRIPTS`(L6551)、`ensureExamLoaded`(L6566) |
 
-外部 js：period.js（`nextPeriod/dayState/renderPeriods/calConfirmSave/endPeriodToday`）、
+外部 js：period.js（`nextPeriod/dayState/renderPeriods/calConfirmSave/endPeriodToday/startPeriodToday`）、
 lightbox.js（`lb*`）、notes.js（`nt*`）、exam.js（`exam*`）。
 
 ---

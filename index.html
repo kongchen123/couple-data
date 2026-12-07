@@ -546,7 +546,7 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .cal-cell.dim { color: var(--text-dim); }
 .cal-cell.on { background: #ff8fa8; color: #fff; font-weight: 700; }
 /* 预测格水波纹填充：进经期页时从中心扩散一次（clip-path circle 动画），贴合「周期」意象 */
-.cal-cell.pred { background: #ffe3ea; color: #e9407a; animation: predRipple .6s ease-out backwards; }
+.cal-cell.pred { background: #ffd0dd; color: #e9407a; animation: predRipple .6s ease-out backwards; }
 @keyframes predRipple {
   from { clip-path: circle(0% at 50% 50%); opacity: .3; }
   to { clip-path: circle(75% at 50% 50%); opacity: 1; }
@@ -587,6 +587,10 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 /* 预测卡内的快捷动作行：把「提示」变成「动作」（今天结束），不用去列表里找 */
 .pred-card .per-act-row { margin-top: 8px; }
 .pred-card .per-act-row .btn { background: #fff; color: #e9407a; border: none; box-shadow: 0 2px 8px rgba(233,64,122,.18); }
+/* 首页/经期页的「今天开始」快捷入口：最常见的一次操作，不该埋进日历点两下 */
+.per-quick { display: flex; justify-content: center; margin: -6px 0 12px; }
+.per-quick .btn { background: #fff; color: #e9407a; border: none; box-shadow: 0 2px 10px rgba(233,64,122,.2); }
+.per-quick .btn:active { transform: scale(.96); }
 .pred-card .sub { font-size: 12px; color: var(--text-sub); margin-top: 4px; line-height: 1.6; }
 .sync-state { font-size: 12px; color: var(--text-sub); margin-top: 8px; }
 /* ---- 本地缓存卡片 ---- */
@@ -1253,6 +1257,9 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
   <!-- ============ 经期记录 ============ -->
   <section class="page" id="page-period">
     <div class="pred-card" id="perPred"></div>
+    <div class="per-quick" id="perQuick" style="display:none">
+      <button class="btn small" onclick="startPeriodToday()">🌹 今天开始</button>
+    </div>
     <div class="card">
       <div class="cal-head">
         <button onclick="calShift(-1)">‹ 上月</button>
@@ -1261,8 +1268,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       </div>
       <div class="cal-grid" id="calGrid"></div>
       <div class="cal-legend">
-        <span><i style="background:#ff8fa8"></i>经期中</span>
-        <span><i style="background:#ffe3ea"></i>预测</span>
+        <span><i style="background:#ff8fa8"></i>已记录</span>
+        <span><i style="background:#ffd0dd"></i>预测</span>
         <span><i style="box-shadow:inset 0 0 0 2px #e9407a"></i>今天</span>
       </div>
       <div class="cal-confirm" id="calConfirm">
@@ -3131,14 +3138,13 @@ function renderHomePeriod() {
     if (st === 'on') {
       const p = ps.find(x => td >= x.start && (!x.end || td <= x.end));
       care = `TA 的经期进行中（第 ${diffDays(td, p.start) + 1} 天）`;
-      tip = '多担待 ❤ 递杯热水、别惹 TA 生气';
+      tip = '今晚的碗我洗，热水袋先充上';
     } else if (d !== null && d <= 3) {
       care = d > 0 ? `TA 的经期快到了 · ${d} 天后` : 'TA 的经期预计就在这几天';
-      tip = '这几天多体贴一点，情绪波动不是 TA 的错 ✿';
+      tip = '这几天可能不太舒服，别硬撑，说一声我就来';
     } else {
-      // 平时：轻提醒即可，不占视觉重量
-      care = d > 0 ? `TA 的经期约 ${d} 天后` : '';
-      tip = d > 0 ? '可以提前留意 TA 最近的状态' : '';
+      // 平时不出现在首页：天天挂一行经期倒计时，既打扰又暴露隐私
+      card.style.display = 'none'; return;
     }
     if (!care) { card.style.display = 'none'; return; }
     body.innerHTML = `<div class="per-home-main care">${esc(care)}</div><div class="per-home-sub">${esc(tip)}</div>`;
@@ -3150,7 +3156,7 @@ function renderHomePeriod() {
     // 今日在经期中：显示第几天，未填结束日时提醒补填
     const p = ps.find(x => td >= x.start && (!x.end || td <= x.end));
     main = `经期第 ${diffDays(td, p.start) + 1} 天`;
-    sub = p.end ? `本次记录到 ${mdLabel(p.end)}` : '结束后记得补填结束日期，预测会更准';
+    sub = p.end ? `本次记录到 ${mdLabel(p.end)}` : '本次还没填结束日';
     cls = 'on';
   } else {
     const nx = nextPeriod();
