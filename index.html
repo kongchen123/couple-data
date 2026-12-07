@@ -891,8 +891,11 @@ nav.tabbar { position: relative; }
 .empty .ico { display: inline-block; animation: emptyBreath 3.2s ease-in-out infinite; }
 @keyframes emptyBreath { 50% { transform: translateY(-4px); } }
 /* ---- 无障碍：动效降级 + 键盘焦点可见 ---- */
+/* 系统「减弱动态效果」只在用户没在应用内明确选过档位时生效（body 还没写上 data-motion）。
+   一旦用户在设置里选了「丰富」，就是明确要动画——系统偏好不再覆盖它。
+   若 Android 开了「移除动画」，进应用默认是「关闭」，可在设置里手动改「丰富」。 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  body:not([data-motion]) *, body:not([data-motion]) *::before, body:not([data-motion]) *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 input:focus-visible, textarea:focus-visible { border-color: #ff7e9d; }
 .btn:focus-visible, .chip:focus-visible, .quote-refresh:focus-visible, nav.tabbar button:focus-visible, .cal-head button:focus-visible, .fab:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
@@ -1451,7 +1454,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         <button class="chip" data-m="less" onclick="setMotion('less')">克制</button>
         <button class="chip" data-m="off" onclick="setMotion('off')">关闭</button>
       </div>
-      <p class="tips">「克制」只关掉光斑这类氛围动画；「关闭」等同于系统「减弱动态效果」，页面切换与弹层也不再动画。跟随系统设置始终优先。</p>
+      <p class="tips" id="motionSysTip" style="display:none"></p>
+      <p class="tips">「克制」只关掉光斑这类氛围动画；「关闭」等同于系统「减弱动态效果」，页面切换与弹层也不再动画。没选过时默认跟随系统偏好；选过之后以你的选择为准。</p>
     </div>
   </section>
 </main>
@@ -2846,34 +2850,52 @@ window.addEventListener('resize', syncCountHeight);
 const DAYS_ROLL_KEY = 'coupleDaysRollAt';
 /* ================= 动效档位 & 进场编排 =================
    rich（默认）/ less（只关氛围）/ off（等价系统「减弱动态效果」）。
-   跟随系统 prefers-reduced-motion 始终优先；CSS 里另有 data-motion 兜底规则。 */
+   系统 prefers-reduced-motion 只决定「用户没选过时的默认值」，不再覆盖用户的选择：
+   - 没存过档位 + 系统要求减弱 → 默认 off（尊重系统）
+   - 用户在设置里点过档位 → 以用户为准（Android 开了「移除动画」也能看动画） */
 const MOTION_KEY = 'coupleMotion';
 let motionLevel = 'rich';
-function animOK() {
-  if (motionLevel === 'off') return false;
-  try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (e) {}
-  return true;
+function sysReduced() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
-function applyMotion(v) {
+function animOK() { return motionLevel !== 'off'; }
+function motionSaved() {
+  try { return !!localStorage.getItem(MOTION_KEY); } catch (e) { return true; }
+}
+function applyMotion(v, persist) {
   motionLevel = (v === 'less' || v === 'off') ? v : 'rich';
   try { document.body.setAttribute('data-motion', motionLevel); } catch (e) {}
-  try { localStorage.setItem(MOTION_KEY, motionLevel); } catch (e) {}
+  if (persist !== false) { try { localStorage.setItem(MOTION_KEY, motionLevel); } catch (e) {} }
 }
 function setMotion(v) {
-  applyMotion(v);
+  applyMotion(v, true);
   renderMotionRow();
   startHeroFx(); // 档位切换即时生效：rich 重开、less/off 立刻停
-  toast(v === 'off' ? '动效已关闭' : v === 'less' ? '动效已调为「克制」' : '动效已全开 ✨');
+  toast(v === 'off' ? '动效已关闭' : v === 'less' ? '动效已调为「克制」' : (sysReduced() ? '已按你的选择强制播放 ✨' : '动效已全开 ✨'));
 }
 function renderMotionRow() {
   const row = $('motionRow');
   if (!row) return;
   [...row.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.m === motionLevel));
+  const tip = $('motionSysTip');
+  if (!tip) return;
+  if (sysReduced() && !motionSaved()) {
+    tip.style.display = '';
+    tip.textContent = '系统开启了「减弱动态效果」，所以这里默认是「关闭」。想动起来就点上面的「丰富」。';
+  } else if (sysReduced() && motionLevel === 'rich') {
+    tip.style.display = '';
+    tip.textContent = '系统开启了「减弱动态效果」，当前按你的选择强制播放。';
+  } else {
+    tip.style.display = 'none';
+  }
 }
 function initMotion() {
-  let v = 'rich';
-  try { v = localStorage.getItem(MOTION_KEY) || 'rich'; } catch (e) {}
-  applyMotion(v);
+  let v = null;
+  try { v = localStorage.getItem(MOTION_KEY); } catch (e) {}
+  const auto = !v;
+  if (auto) v = sysReduced() ? 'off' : 'rich';
+  applyMotion(v, !auto); // 自动判定不落盘，避免把「跟随系统」写死成用户选择
+  renderMotionRow();
   startHeroFx();
 }
 /* 首页 hero 花瓣层：canvas 绘制，只走 transform/alpha，~30fps，页面不可见或非 rich 档自动停。 */
