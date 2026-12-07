@@ -130,11 +130,14 @@
 html, body { height: 100%; }
 body { height: 100vh; height: 100dvh; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg-page); color: var(--text-main); display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; }
 header { flex: none; padding: calc(22px + env(safe-area-inset-top)) 20px 10px; display: flex; align-items: center; gap: 10px; max-width: 560px; width: 100%; margin: 0 auto; }
-header .logo { font-size: 26px; }
 header h1 { font-size: 19px; font-weight: 700; letter-spacing: 1px; color: var(--text-main); }
-header .sub { font-size: 12px; color: var(--text-sub); margin-top: 2px; }
+/* ---- 标题栏只在二级页出现：一级页（home/timeline/wishes/voice/more）靠底部 tab 高亮定位，
+   整行品牌区省掉，把首屏空间让给内容；顶部的安全区高度补给 main ---- */
+body:not([data-level="sub"]) header { display: none; }
+body:not([data-level="sub"]) main { padding-top: calc(34px + env(safe-area-inset-top)); }
 /* ---- 全局同步状态点：绿=已同步 / 黄=待上传 / 红=异常 / 灰=未配 Token 或离线 ---- */
-.sync-dot { margin-left: auto; width: 44px; height: 44px; border: none; padding: 0; background: transparent; position: relative; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sync-dot { position: fixed; top: calc(0px + env(safe-area-inset-top)); right: max(6px, calc(50% - 274px)); z-index: 55; width: 44px; height: 44px; border: none; padding: 0; background: transparent; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+body[data-level="sub"] .sync-dot { top: calc(13px + env(safe-area-inset-top)); }
 .sync-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #c4b3b9; transition: background .2s; }
 .sync-dot.ok::after { background: #35c46a; }
 .sync-dot.pending::after { background: #f0a63c; animation: dotPulse 1.4s ease-in-out infinite; }
@@ -206,8 +209,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
   header { padding: calc(12px + env(safe-area-inset-top)) 20px 5px; }
   header .logo { font-size: 21px; }
   header h1 { font-size: 16px; }
-  header .sub { font-size: 11px; }
-  .hero { padding: 11px 14px 9px; margin-bottom: 7px; border-radius: 16px; }
+    .hero { padding: 11px 14px 9px; margin-bottom: 7px; border-radius: 16px; }
   .hero .names { font-size: 14.5px; }
   .hero .days { font-size: 34px; margin: 2px 0 2px; }
   .hero .since { font-size: 11px; }
@@ -806,6 +808,25 @@ nav.tabbar button { position: relative; }
   transition: opacity .2s, transform .2s;
 }
 .tab-dot.show { opacity: 1; transform: scale(1); }
+/* ---- tab 滑动指示条：跟着当前 tab 滑过去（只动 transform/width，不触发重排） ---- */
+nav.tabbar { position: relative; }
+.tab-ind {
+  position: absolute; left: 0; bottom: calc(5px + env(safe-area-inset-bottom));
+  width: 22px; height: 3px; border-radius: 2px; background: var(--primary);
+  pointer-events: none; opacity: 0; will-change: transform;
+  transition: transform .34s cubic-bezier(.34,1.56,.64,1), width .3s ease, opacity .2s;
+}
+.tab-ind.on { opacity: .9; }
+/* ---- 连击点赞的彩色小心片（DOM + WAAPI，寿命 700ms 内） ---- */
+.burst-bit {
+  position: fixed; z-index: 140; pointer-events: none;
+  font-size: 13px; line-height: 1; will-change: transform, opacity;
+}
+/* ---- 首页 hero 花瓣层：canvas 画，仅 rich 档位，页面不可见时自动停 ---- */
+/* 花瓣层：固定铺满视口，压在内容之上（z-index 5）、弹层之下；less/off 档直接隐藏 */
+    #petalFx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+    body[data-motion="less"] #petalFx, body[data-motion="off"] #petalFx { display: none; }
+.hero .names, .hero .days, .hero .since, .hero .lunar-today { position: relative; z-index: 1; }
 /* 页内「新」条目标记：进页后指出该看哪几条（重渲染后自然消失） */
 .tl-item.their-new > .meta::after,
 .voice-item.their-new .who::after {
@@ -1060,8 +1081,11 @@ body[data-motion="off"] *, body[data-motion="off"] *::before, body[data-motion="
   transition-duration: .01ms !important;
 }
 /* 首屏与列表入场：按序淡入上浮（delay 由 JS 逐条写，最多 8 条） */
-@keyframes riseIn { from { opacity: 0; transform: translateY(12px); } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(18px); } }
 .rise-in { animation: riseIn .45s cubic-bezier(.22,.9,.32,1) backwards; }
+/* hero 单独起范儿：整块轻微放大到位，比逐卡上浮更有「出场」感 */
+@keyframes heroIn { from { opacity: 0; transform: scale(.952) translateY(12px); } }
+.hero.hero-in { animation: heroIn .5s cubic-bezier(.22,.9,.32,1) backwards; }
 /* 骨架屏：图片未就绪时用自身背景铺微光渐变（不额外加层，避免与图片抢叠层） */
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .tl-item .photo-wrap img.photo:not(.loaded),
@@ -1093,15 +1117,13 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 </style>
 </head>
 <body>
+<canvas id="petalFx" class="ambient" aria-hidden="true"></canvas>
 <header>
   <button class="back-btn" id="backBtn" onclick="goBack()" aria-label="返回" title="返回">‹</button>
-  <div class="logo">💌</div>
-  <div>
-    <h1 id="pageTitle">情侣小站</h1>
-    <div class="sub" id="hSub">我 和 TA 的专属空间</div>
-  </div>
-  <button class="sync-dot off" id="syncDot" aria-label="同步状态：点按立即同步，长按打开设置" title="同步状态"></button>
+  <h1 id="pageTitle">情侣小站</h1>
 </header>
+<!-- 同步状态点独立于标题栏：一级页没有标题栏，但它必须一直可见（点按=立即同步，长按=设置） -->
+<button class="sync-dot off" id="syncDot" aria-label="同步状态：点按立即同步，长按打开设置" title="同步状态"></button>
 <div class="sync-bar" id="syncBar"><div class="inner"><span id="syncBarTxt"></span><button type="button" onclick="syncNow()" id="syncBarAct">立即同步</button></div></div>
 
 <main>
@@ -1435,6 +1457,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
   <button data-p="wishes" onclick="go('wishes', this)"><span class="ico">💫</span><span class="label">心愿</span></button>
   <button data-p="voice" onclick="go('voice', this)"><span class="ico">🎙</span><span class="label">语音</span><i class="tab-dot" id="tabDotVoice"></i></button>
   <button data-p="more" onclick="go('more', this)"><span class="ico">🧩</span><span class="label">更多</span></button>
+  <i class="tab-ind" id="tabInd" aria-hidden="true"></i>
 </nav>
 <!-- FAB：浮动主操作按钮（时间线/心愿/胶囊页显示），弹层或键盘出现时自动隐藏 -->
 <div id="wallSelBar"><span id="wallSelTxt">已选 0 张</span><button class="wsel-del" id="wallSelDel" onclick="deleteWallSelected()" disabled>删除</button><button class="wsel-cancel" onclick="exitWallSelect()">取消</button></div>
@@ -2421,6 +2444,7 @@ function importData(d) {
     const curLists = {};
     THEIR_KINDS.forEach(([k]) => { curLists[k] = S[k] || []; });
     trackTheirNew(prevLists, curLists);
+    prefetchTheirPhotos(prevLists, curLists); // 对方刚发的照片趁空闲预取缩略图
   }
   return changed;
 }
@@ -2600,6 +2624,7 @@ async function gcOrphans(opts) {
     for (const t of due) {
       try {
         await ghDelete(t.path); // 文件已不存在也视为清理完成
+        if (t.thumb) { try { await ghDelete(t.thumb); } catch (e) { /* 缩略图可能本就不存在 */ } }
         t.deleted = true; t.updatedAt = Date.now(); // 留墓碑，避免另一台设备把这条又合并回来
         done++;
       } catch (e) { console.warn('孤儿照片回收失败：', t.path, e); }
@@ -2697,14 +2722,21 @@ function releaseItemPhotos(it, hold) {
   const all = itemPhotos(it);
   all.forEach(p => {
     if (!p) return;
+    // 缩略图缓存一起清掉（云端 _s.jpg 由 gcOrphans 按 rec.thumb 回收）
+    const tk = p + THUMB_SUFFIX;
+    const tu = photoCache.get(tk);
+    if (tu) { try { URL.revokeObjectURL(tu); } catch (e) { /* 忽略 */ } photoCache.delete(tk); }
+    photoStore.del(tk);
     const u = photoCache.get(p);
     if (u) { try { URL.revokeObjectURL(u); } catch (e) { /* 忽略 */ } photoCache.delete(p); }
     photoStore.del(p);
     // 云端文件不立即删（误删/撤销期间还要能看），登记进回收队列，宽限期后由 gcOrphans 清理
     if (!Array.isArray(S.trash)) S.trash = [];
     const ex = S.trash.find(t => t.path === p);
+    const thumb = remoteThumbPath(p);
     if (!ex) {
       const rec = { id: uid(), path: p, at: Date.now(), updatedAt: Date.now() };
+      if (thumb && thumb !== p) rec.thumb = thumb; // 缩略图跟着主文件一起回收
       if (hold) rec.hold = it.id; // 等这条记录的墓碑被清掉后才允许回收
       S.trash.push(rec);
     } else if (hold) {
@@ -2825,6 +2857,7 @@ function applyMotion(v) {
 function setMotion(v) {
   applyMotion(v);
   renderMotionRow();
+  startHeroFx(); // 档位切换即时生效：rich 重开、less/off 立刻停
   toast(v === 'off' ? '动效已关闭' : v === 'less' ? '动效已调为「克制」' : '动效已全开 ✨');
 }
 function renderMotionRow() {
@@ -2836,11 +2869,94 @@ function initMotion() {
   let v = 'rich';
   try { v = localStorage.getItem(MOTION_KEY) || 'rich'; } catch (e) {}
   applyMotion(v);
+  startHeroFx();
 }
-/* 列表入场编排：最多 8 条，逐条写 animation-delay；动画结束即清，避免下次重播 */
-function staggerIn(nodes, step) {
+/* 首页 hero 花瓣层：canvas 绘制，只走 transform/alpha，~30fps，页面不可见或非 rich 档自动停。 */
+let heroFxRaf = 0, heroFxParts = [], heroFxSize = { w: 0, h: 0, dpr: 0 }, heroFxLast = 0, heroFxPainted = false;
+function heroFxSeed(w, h) {
+  heroFxParts = new Array(24).fill(0).map(() => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: 3 + Math.random() * 4.6,
+    rot: Math.random() * Math.PI * 2,
+    vx: (Math.random() - 0.5) * 0.26,
+    vy: 0.18 + Math.random() * 0.42,
+    sway: 0.5 + Math.random() * 1.3,
+    phase: Math.random() * Math.PI * 2,
+    a: 0.1 + Math.random() * 0.14,
+    warm: Math.random() < 0.5          // 一半粉、一半白：压在白色卡片上也看得见
+  }));
+}
+function heroFxDraw(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  for (const p of heroFxParts) {
+    ctx.fillStyle = p.warm ? '#f26d9c' : '#ffffff';
+    p.phase += 0.012;
+    p.y += p.vy;
+    p.x += p.vx + Math.sin(p.phase) * p.sway * 0.2;
+    p.rot += 0.004;
+    if (p.y - 14 > h) { p.y = -14; p.x = Math.random() * w; }
+    if (p.x < -18) p.x = w + 18; else if (p.x > w + 18) p.x = -18;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.globalAlpha = p.a;
+    ctx.beginPath();
+    ctx.moveTo(0, p.r * 0.36);
+    ctx.bezierCurveTo(p.r * 0.95, -p.r * 0.3, p.r * 0.55, -p.r * 1.05, 0, -p.r * 0.5);
+    ctx.bezierCurveTo(-p.r * 0.55, -p.r * 1.05, -p.r * 0.95, -p.r * 0.3, 0, p.r * 0.36);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function heroFxTick(ts) {
+  heroFxRaf = requestAnimationFrame(heroFxTick);
+  const cv = $('petalFx');
+  const page = $('page-home');
+  if (!cv || !page) return;
+  if (!page.classList.contains('active')) {          // 离开首页：擦掉最后一帧，免得花瓣定格在别的页面上
+    if (heroFxPainted) { const c0 = cv.getContext('2d'); if (c0) c0.clearRect(0, 0, heroFxSize.w, heroFxSize.h); heroFxPainted = false; }
+    return;
+  }
+  if (document.hidden) return;                       // 后台只暂停，回来接着飘
+  if (ts - heroFxLast < 32) return; // 约 30fps，省电
+  heroFxLast = ts;
+  const rect = cv.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(rect.width), h = Math.round(rect.height);
+  if (heroFxSize.w !== w || heroFxSize.h !== h || heroFxSize.dpr !== dpr) {
+    heroFxSize = { w, h, dpr };
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const c = cv.getContext('2d');
+    if (!c) return;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    heroFxSeed(w, h);
+  }
+  const ctx = cv.getContext('2d');
+  if (ctx) { heroFxDraw(ctx, w, h); heroFxPainted = true; }
+}
+function stopHeroFx() {
+  if (heroFxRaf) cancelAnimationFrame(heroFxRaf);
+  heroFxRaf = 0;
+  const cv = $('petalFx');
+  if (cv) { const c = cv.getContext('2d'); if (c) c.clearRect(0, 0, cv.width, cv.height); }
+  heroFxPainted = false;
+}
+function startHeroFx() {
+  stopHeroFx();
+  if (!animOK() || motionLevel === 'less') return; // off / 克制档 / 系统减弱动态效果 → 不启动
+  heroFxRaf = requestAnimationFrame(heroFxTick);
+}
+
+/* 列表入场编排：逐条写 animation-delay；动画结束即清，并用 dataset.rose 记「已播过」 */
+function staggerIn(nodes, step, max, replay) {
   if (!animOK()) return;
-  nodes.slice(0, 8).forEach((el, i) => {
+  nodes.slice(0, max || 8).forEach((el, i) => {
+    el.dataset.rose = '1';
+    if (replay) { el.classList.remove('rise-in'); void el.offsetWidth; }
     el.style.animationDelay = (i * step) + 'ms';
     el.classList.add('rise-in');
     const clear = () => { el.classList.remove('rise-in'); el.style.animationDelay = ''; };
@@ -2849,19 +2965,49 @@ function staggerIn(nodes, step) {
     setTimeout(clear, 900 + i * step);
   });
 }
-// 进页编排：首页只播一次（首屏），时间线与「更多」每次进页都播
+/* 首屏之下的卡片：滚进视口时轻微上浮一次。弱网/低端机上省掉「进场即全部动画」的负担 */
+let riseObserver = null;
+function observeRiseIn() {
+  if (!('IntersectionObserver' in window) || !animOK()) return;
+  const nodes = [...document.querySelectorAll('#page-home .card')].filter(el => el.dataset.pendingRise);
+  if (!nodes.length) return;
+  if (!riseObserver) {
+    riseObserver = new IntersectionObserver(list => {
+      list.forEach(e => {
+        if (!e.isIntersecting) return;
+        const n = e.target;
+        riseObserver.unobserve(n);
+        delete n.dataset.pendingRise;
+        if (n.dataset.rose) return;
+        staggerIn([n], 0, 1);
+      });
+    }, { rootMargin: '0px 0px -8% 0px' });
+  }
+  nodes.forEach(n => riseObserver.observe(n));
+}
+/* 进页编排：整页动交给转场（.anim-l/.anim-r），这里只做「内容动」。
+   首页只播一次：hero 单独起范儿，卡片只编排首屏可见的前 4 张，其余交给 observeRiseIn。 */
 function animatePageEnter(p) {
   const box = $('page-' + p);
-  if (!box || !animOK()) return;
-  if (p === 'home') {
-    if (box.dataset.staggerDone) return;
-    box.dataset.staggerDone = '1';
-    staggerIn([...box.querySelectorAll('.hero, .card')].filter(el => el.offsetParent !== null), 45);
-  } else if (p === 'timeline') {
-    staggerIn([...box.querySelectorAll('.tl-item')], 35);
-  } else if (p === 'more') {
-    staggerIn([...box.querySelectorAll('.more-item')], 30);
+  if (!box || !animOK() || p !== 'home') return;
+  // hero 每次进首页都起范儿（很轻，叠在整页转场上不打架）
+  const hero = box.querySelector('.hero');
+  if (hero) {
+    hero.classList.remove('hero-in');
+    void hero.offsetWidth;                 // 强制重排，保证重复进入也能重播
+    hero.classList.add('hero-in');
+    const offHero = () => hero.classList.remove('hero-in');
+    hero.addEventListener('animationend', offHero, { once: true });
+    setTimeout(offHero, 900);
   }
+  // 卡片同样每次都重排一次：只在冷启动播，切回首页就看不见任何动静
+  box.dataset.staggerDone = '1';
+  const cards = [...box.querySelectorAll('.card')].filter(el => el.offsetParent !== null);
+  const fold = innerHeight;
+  const firstScreen = cards.filter(c => c.getBoundingClientRect().top < fold);
+  cards.forEach(c => { if (firstScreen.indexOf(c) < 0) c.dataset.pendingRise = '1'; });
+  setTimeout(() => staggerIn(firstScreen, 55, 6, true), 150);  // 让整页转场先落定再起
+  setTimeout(observeRiseIn, 700);
 }
 
 /* 天数翻牌：每位数字一列滚动（替代原先看不见的数字递增）。
@@ -2963,7 +3109,6 @@ function renderHomePeriod() {
 function renderHome() {
   const ann = S.anniversary;
   $('hTitle').textContent = `${S.name1 || '我'} ♥ ${S.name2 || 'TA'}`;
-  $('hSub').textContent = `${S.name1 || '我'} 和 ${S.name2 || 'TA'} 的专属空间`;
   setDaysCounter($('hDays'), ann ? Math.max(0, diffDays(fmtDay(new Date()), ann)) : '—');
   $('hSince').textContent = ann ? `自 ${ann.replace(/-/g, ' . ')} 起，一直在一起` : '去「设置」里填上在一起的日子吧';  // 今日农历（含干支纪年）
   const lt = solarToLunar(new Date());
@@ -3079,6 +3224,11 @@ function onWallChange(e) {
         const path = `photos/${id}.jpg`;
         await ghPutBinary(path, out.dataUrl);
         cachePhotoFromUpload(path, out.dataUrl); // 上传成功回填缓存，立即可见
+        // 顺手存一张缩略图：列表只拉它（约 35KB），原图留给灯箱
+        try {
+          const th = await thumbDataUrl(out.dataUrl, 720, 0.72);
+          if (th) { const tp = remoteThumbPath(path); await ghPutBinary(tp, th); cachePhotoFromUpload(tp, th, true); }
+        } catch (e) { console.warn('缩略图上传失败，跳过：', e); }
         addListItem('wall', { id, photo: path, createdAt: Date.now() });
       }, '上传中');
       ok = r.done - r.fail; fail = r.fail;
@@ -3132,12 +3282,8 @@ function renderWall() {
   grid.innerHTML = list.map(w =>
     `<div class="wall-item${wallSelected.has(w.id) ? ' sel' : ''}" data-id="${esc(w.id)}" onclick="wallTap(event,'${w.id}')"><img data-photo="${esc(w.photo)}" alt="照片墙照片" loading="lazy" decoding="async"><time>${esc(fmtTs(w.createdAt))}</time><span class="sel-mark">✓</span></div>`
   ).join('');
-  // 惰性加载：与时间线照片同一套缓存策略（内存 → IndexedDB → GitHub）
-  document.querySelectorAll('#wallGrid img[data-photo]').forEach(async img => {
-    const url = await getPhotoCached(img.getAttribute('data-photo'));
-    if (url) { img.onload = () => img.classList.add('loaded'); img.src = url; if (img.complete) img.classList.add('loaded'); }
-    else img.classList.add('loaded'); // 取不到就不再闪骨架屏
-  });
+  // 惰性加载：只取快进视口的缩略图（内存 → IndexedDB → 云端 _s.jpg → 老图回退原图）
+  observePhotos(grid);
 }
 
 /* ================= 今日情话（在线接口 + 本地兜底） ================= */
@@ -3278,8 +3424,14 @@ function createBlobStore(dbName, label) {
       });
     },
     async put(path, blob) {
-      const db = await openDb(); if (!db) return;
-      try { db.transaction(STORE, 'readwrite').objectStore(STORE).put({ blob, savedAt: Date.now() }, path); } catch (e) { /* 忽略配额错误 */ }
+      const db = await openDb(); if (!db) return false;
+      return new Promise(res => {
+        try {
+          const r = db.transaction(STORE, 'readwrite').objectStore(STORE).put({ blob, savedAt: Date.now() }, path);
+          r.onsuccess = () => res(true);
+          r.onerror = () => { console.warn(label + '缓存写入失败：', r.error && (r.error.name || r.error.message)); res(false); };
+        } catch (e) { console.warn(label + '缓存写入失败：', e && e.message); res(false); }
+      });
     },
     async del(path) {
       const db = await openDb(); if (!db) return;
@@ -3307,11 +3459,20 @@ function createBlobStore(dbName, label) {
       return new Promise(res => {
         try {
           const store = db.transaction(STORE, 'readonly').objectStore(STORE);
-          const all = store.getAll();
-          all.onsuccess = () => {
-            res((all.result || []).map((v, i) => ({ key: store.key(i), savedAt: v.savedAt || 0, size: (v.blob && v.blob.size) || 0 })));
+          const kReq = store.getAllKeys();
+          const vReq = store.getAll();
+          let keys = null, vals = null;
+          const done = () => {
+            if (!keys || !vals) return;
+            res(keys.map((k, i) => {
+              const v = vals[i] || {};
+              return { key: k, savedAt: v.savedAt || 0, size: (v.blob && v.blob.size) || 0 };
+            }));
           };
-          all.onerror = () => res(null);
+          kReq.onsuccess = () => { keys = kReq.result || []; done(); };
+          vReq.onsuccess = () => { vals = vReq.result || []; done(); };
+          kReq.onerror = () => res(null);
+          vReq.onerror = () => res(null);
         } catch (e) { res(null); }
       });
     },
@@ -3323,23 +3484,35 @@ function createBlobStore(dbName, label) {
   };
 }
 /* ---------- 照片持久缓存：独立 IndexedDB 存 Blob，刷新页面不再重新下载 ---------- */
-const PHOTO_CACHE_MAX = 60, PHOTO_CACHE_BYTES = 20 * 1024 * 1024; // 双上限：最多 60 张 / 20MB，超出按 savedAt 淘汰最旧
+// 缓存分层：缩略图（列表用，约 30-45KB）与原图（灯箱用）分开计量，各自按 savedAt 淘汰最旧
+const PHOTO_CACHE_MAX = 30, PHOTO_CACHE_BYTES = 60 * 1024 * 1024;
+const THUMB_CACHE_MAX = 300, THUMB_CACHE_BYTES = 30 * 1024 * 1024;
+const PHOTO_MEM_MAX = 240;              // 内存里最多保留多少个可显示地址
+const THUMB_SUFFIX = '#s';              // IndexedDB 里用后缀区分缩略图，和老缓存键不冲突
 const photoStore = createBlobStore('couplePhotoCache', '照片');
-// 超限时按 savedAt 淘汰最旧的记录（数量或体积任一超限都触发）
+const isThumbKey = (k) => typeof k === 'string' && k.endsWith(THUMB_SUFFIX);
+// photos/xxx.jpg → photos/xxx_s.jpg（缩略图在云端的路径）
+const remoteThumbPath = (p) => (!p || p.startsWith('data:') ? p : p.replace(/\.jpg$/i, '_s.jpg'));
+// 超限时按 savedAt 淘汰最旧的记录（数量或体积任一超限都触发）；缩略图与原图各自限额
 async function trimPhotoCache() {
   const items = await photoStore.entries(); if (!items) return;
-  const total = items.reduce((s, x) => s + x.size, 0);
-  if (items.length <= PHOTO_CACHE_MAX && total <= PHOTO_CACHE_BYTES) return;
-  items.sort((a, b) => a.savedAt - b.savedAt); // 最旧在前
-  let n = items.length, bytes = total;
-  const victims = [];
-  while ((n > PHOTO_CACHE_MAX || bytes > PHOTO_CACHE_BYTES) && victims.length < items.length) {
-    const v = items[victims.length];
-    victims.push(v.key); n--; bytes -= v.size;
-  }
-  photoStore.deleteKeys(victims);
+  const groups = { full: [], thumb: [] };
+  items.forEach(x => (isThumbKey(x.key) ? groups.thumb : groups.full).push(x));
+  const evict = (arr, maxN, maxB) => {
+    let n = arr.length, bytes = arr.reduce((s, x) => s + x.size, 0);
+    if (n <= maxN && bytes <= maxB) return;
+    arr.sort((a, b) => a.savedAt - b.savedAt);
+    const victims = [];
+    for (const v of arr) {
+      if (n <= maxN && bytes <= maxB) break;
+      victims.push(v.key); n--; bytes -= v.size;
+    }
+    if (victims.length) photoStore.deleteKeys(victims);
+  };
+  evict(groups.full, PHOTO_CACHE_MAX, PHOTO_CACHE_BYTES);
+  evict(groups.thumb, THUMB_CACHE_MAX, THUMB_CACHE_BYTES);
 }
-// 照片内存缓存：路径 → Blob URL（Blob 存 IndexedDB，URL 只存内存，beforeunload 统一释放）
+// 照片内存缓存：缓存键 → Blob URL（Blob 存 IndexedDB，URL 只存内存，beforeunload 统一释放）
 const photoCache = new Map();
 // dataURL -> { bytes, headMime }：base64 解码共用逻辑，照片/语音各自决定最终 MIME
 function dataUrlToBytes(dataUrl) {
@@ -3357,44 +3530,274 @@ function dataUrlToBlob(dataUrl) {
   if (!r) return null;
   return new Blob([r.bytes], { type: 'image/jpeg' });
 }
-// 取照片可显示地址：data: 直用 → 内存 → IndexedDB → 网络（下载后回填两级缓存）
-async function getPhotoCached(p) {
-  if (!p) return null;
-  if (p.startsWith('data:')) return p;
-  if (photoCache.has(p)) { // 命中则移到队尾，实现 LRU
-    const hit = photoCache.get(p);
-    photoCache.delete(p); photoCache.set(p, hit);
-    return hit;
-  }
-  let blob = await photoStore.get(p);
-  if (!blob) {
-    const dataUrl = await ghGetBinary(p, 'image/jpeg').catch(() => null);
-    if (!dataUrl) return null; // 失败下次还能重试
-    blob = dataUrlToBlob(dataUrl);
-    if (blob) { photoStore.put(p, blob); trimPhotoCache(); } // 不阻塞显示，后台写入
-  }
-  if (!blob) return null;
+function touchPhotoUrl(key) { // 命中则移到队尾，实现 LRU
+  const hit = photoCache.get(key);
+  if (!hit) return null;
+  photoCache.delete(key); photoCache.set(key, hit);
+  return hit;
+}
+// 正在被 <img> 使用的地址不能回收，否则屏幕上的图会瞬间变白
+function photoUrlInUse(url) {
+  for (const img of document.images) if (img.src === url) return true;
+  return false;
+}
+function rememberPhotoUrl(key, blob) {
   const url = blobToUrl(blob);
   if (!url) return null;
-  photoCache.set(p, url);
-  while (photoCache.size > PHOTO_CACHE_MAX) { // 内存层同样限量，淘汰时释放 Blob URL
-    const oldest = photoCache.keys().next().value;
-    try { URL.revokeObjectURL(photoCache.get(oldest)); } catch (e) { /* 忽略 */ }
-    photoCache.delete(oldest);
+  if (photoCache.has(key)) { try { URL.revokeObjectURL(photoCache.get(key)); } catch (e) { /* 忽略 */ } }
+  photoCache.set(key, url);
+  if (photoCache.size > PHOTO_MEM_MAX) {
+    for (const k of [...photoCache.keys()]) {
+      if (photoCache.size <= PHOTO_MEM_MAX - 60) break;
+      const u = photoCache.get(k);
+      if (photoUrlInUse(u)) continue;
+      try { URL.revokeObjectURL(u); } catch (e) { /* 忽略 */ }
+      photoCache.delete(k);
+    }
   }
   return url;
 }
+// 下载闸门：最多 3 个并发；同一路径的并发请求复用同一个 Promise（别让一屏 20 张同时压满网络）
+const PHOTO_CONCURRENCY = 3, PHOTO_TIMEOUT_MS = 8000;
+let photoActive = 0;
+const photoWaiters = [], photoInflight = new Map();
+function acquirePhotoSlot() {
+  return new Promise(res => {
+    const run = () => { if (photoActive < PHOTO_CONCURRENCY) { photoActive++; res(); } else photoWaiters.push(run); };
+    run();
+  });
+}
+function releasePhotoSlot() {
+  photoActive = Math.max(0, photoActive - 1);
+  const next = photoWaiters.shift();
+  if (next) next();
+}
+function withPhotoTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('照片请求超时')), ms);
+    promise.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+  });
+}
+// 直接拿二进制（Accept: raw），不再走「base64 文本 → atob → 逐字节 Uint8Array」这条主线程重活
+async function fetchPhotoBlob(remotePath, mime) {
+  const c = ghCfg();
+  if (!c.token) throw new Error('缺少 GitHub Token');
+  const url = ghUrl(c, remotePath) + '?ref=' + (c.branch || '');
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    try {
+      const opts = { headers: Object.assign(auth(c.token), { 'Accept': 'application/vnd.github.raw' }) };
+      if (ctl) opts.signal = ctl.signal;
+      const r = await withPhotoTimeout(netFetch(url, opts), PHOTO_TIMEOUT_MS);
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      // 优先 blob()；某些平台桥接的 Response 只有 arrayBuffer()，那就自己包一层
+      const blob = typeof r.blob === 'function'
+        ? await withPhotoTimeout(r.blob(), PHOTO_TIMEOUT_MS)
+        : new Blob([await withPhotoTimeout(r.arrayBuffer(), PHOTO_TIMEOUT_MS)]);
+      if (!blob || !blob.size) throw new Error('空文件');
+      const type = (blob.type && blob.type !== 'application/octet-stream') ? blob.type : (mime || 'image/jpeg');
+      return blob.type === type ? blob : new Blob([blob], { type });
+    } catch (e) {
+      lastErr = e;
+      if (ctl) { try { ctl.abort(); } catch (e2) { /* 忽略 */ } }
+      if (attempt < 2) await new Promise(res => setTimeout(res, 400 * Math.pow(3, attempt)));
+    }
+  }
+  throw lastErr || new Error('照片下载失败');
+}
+function downloadPhoto(remotePath, mime) {
+  const running = photoInflight.get(remotePath);
+  if (running) return running;
+  const job = (async () => {
+    await acquirePhotoSlot();
+    try { return await fetchPhotoBlob(remotePath, mime); }
+    finally { releasePhotoSlot(); }
+  })();
+  photoInflight.set(remotePath, job);
+  job.then(() => {}, () => {});
+  return job.then(v => { photoInflight.delete(remotePath); return v; }, e => { photoInflight.delete(remotePath); throw e; });
+}
+const NO_THUMB = new Set(); // 云端没有 _s.jpg 的老照片，记下来别每次都白跑一趟 404
+// 本地补生成缩略图：老照片只有原图，下完原图顺手缩一张存起来
+async function makeThumbBlob(blob, maxSide) {
+  if (!blob || typeof createImageBitmap !== 'function') return null;
+  try {
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, (maxSide || 720) / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const out = await new Promise(res => { try { cv.toBlob(b => res(b), 'image/jpeg', 0.72); } catch (e) { res(null); } });
+    return out && out.size ? out : null;
+  } catch (e) { return null; }
+}
+// 取原图：data: 直用 → 内存 → IndexedDB → 网络（并发闸门 + 去重 + 超时重试）
+async function getPhotoCached(p) {
+  if (!p) return null;
+  if (p.startsWith('data:')) return p;
+  const hit = touchPhotoUrl(p);
+  if (hit) return hit;
+  let blob = await photoStore.get(p);
+  if (!blob) {
+    try { blob = await downloadPhoto(p, 'image/jpeg'); } catch (e) { blob = null; }
+    if (!blob) return null; // 失败会由重试队列重新触发
+    photoStore.put(p, blob); trimPhotoCache(); // 不阻塞显示，后台写入
+  }
+  return rememberPhotoUrl(p, blob);
+}
+// 取列表缩略图：优先云端 _s.jpg；老照片没有缩略图就下原图、本地缩一张回填
+async function getPhotoThumb(p) {
+  if (!p) return null;
+  if (p.startsWith('data:')) return p;
+  const key = p + THUMB_SUFFIX;
+  const hit = touchPhotoUrl(key);
+  if (hit) return hit;
+  let blob = await photoStore.get(key);
+  if (!blob) {
+    const remote = remoteThumbPath(p);
+    if (remote !== p && !NO_THUMB.has(p)) {
+      try { blob = await downloadPhoto(remote, 'image/jpeg'); } catch (e) { blob = null; }
+      if (!blob) NO_THUMB.add(p);
+    }
+    if (!blob) {
+      let full = await photoStore.get(p);
+      if (!full) {
+        try { full = await downloadPhoto(p, 'image/jpeg'); } catch (e) { full = null; }
+        if (full) { photoStore.put(p, full); trimPhotoCache(); }
+      }
+      if (!full) return null;
+      const thumb = await makeThumbBlob(full, 720);
+      if (thumb) { photoStore.put(key, thumb); trimPhotoCache(); blob = thumb; }
+      else blob = full;
+    } else {
+      photoStore.put(key, blob); trimPhotoCache();
+    }
+  }
+  return rememberPhotoUrl(key, blob);
+}
 // 上传成功后回填缓存：自己刚发的照片不用再从 GitHub 下载一遍
-function cachePhotoFromUpload(path, dataUrl) {
+function cachePhotoFromUpload(path, dataUrl, isThumb) {
   if (!path || !dataUrl) return;
   const blob = dataUrlToBlob(dataUrl);
   if (!blob) return;
-  photoStore.put(path, blob); trimPhotoCache();
-  const url = blobToUrl(blob);
-  if (url) photoCache.set(path, url);
+  const key = isThumb ? path + THUMB_SUFFIX : path;
+  photoStore.put(key, blob); trimPhotoCache();
+  rememberPhotoUrl(key, blob);
+}
+// 上传时顺手生成缩略图（长边 720、约 30-45KB），列表只拉缩略图
+function thumbDataUrl(dataUrl, maxSide, quality) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onerror = () => res('');
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, (maxSide || 720) / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        res(cv.toDataURL('image/jpeg', quality || 0.72));
+      } catch (e) { res(''); }
+    };
+    img.src = dataUrl;
+  });
+}
+// 图片元素装配：先上缩略图，未 .loaded 时由 CSS shimmer 兜着
+function applyPhotoUrl(img, url) {
+  if (!img || !url) return;
+  img.onload = () => img.classList.add('loaded');
+  img.onerror = () => img.classList.remove('loaded');
+  img.src = url;
+  if (img.complete && img.naturalWidth) img.classList.add('loaded');
+}
+const PHOTO_RETRY_DELAYS = [3000, 10000, 30000]; // 失败不再等下一次 5 分钟同步：3s / 10s / 30s 各重试一次
+function loadPhotoInto(img, attempt) {
+  if (!img || !img.isConnected) return;
+  const p = img.getAttribute('data-photo');
+  if (!p) return;
+  const memo = photoCache.get(p + THUMB_SUFFIX) || photoCache.get(p);
+  if (memo) { applyPhotoUrl(img, memo); return; }
+  getPhotoThumb(p).then(url => {
+    if (!img.isConnected) return;
+    if (url) { applyPhotoUrl(img, url); return; }
+    if (attempt < PHOTO_RETRY_DELAYS.length) {
+      img.dataset.photoRetry = String(attempt + 1);
+      setTimeout(() => { if (img.isConnected) loadPhotoInto(img, attempt + 1); }, PHOTO_RETRY_DELAYS[attempt]);
+    } else {
+      img.classList.add('loaded'); // 重试用尽：停掉骨架，留空位，下次进页面重新观察
+    }
+  }).catch(() => { /* 内部已兜底，等重试队列 */ });
+}
+// 只加载快进视口的图：首屏不再一口气拉一屏原图
+let photoObserver = null;
+const photoSeen = new WeakSet();
+const photoWatched = new Set(); // 观察器持有的节点：定期把已从文档移除的清掉，避免长期攒住旧 DOM
+function observePhotos(scope) {
+  const root = scope || document;
+  if (!root || !root.querySelectorAll) return;
+  const imgs = root.querySelectorAll('img[data-photo]');
+  if (!imgs.length) return;
+  if (!('IntersectionObserver' in window)) { imgs.forEach(img => loadPhotoInto(img, 0)); return; }
+  if (!photoObserver) {
+    photoObserver = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        const img = en.target;
+        photoObserver.unobserve(img); photoWatched.delete(img);
+        loadPhotoInto(img, 0);
+      });
+    }, { root: null, rootMargin: '600px 0px', threshold: 0.01 });
+  }
+  if (photoWatched.size > 400) { // 时间线反复重建后清扫一次已脱离文档的节点
+    photoWatched.forEach(img => { if (!img.isConnected) { photoObserver.unobserve(img); photoWatched.delete(img); } });
+  }
+  imgs.forEach(img => {
+    if (photoSeen.has(img)) return; // innerHTML 重建会产生新节点，天然重新观察
+    photoSeen.add(img);
+    const p = img.getAttribute('data-photo');
+    const memo = p && (photoCache.get(p + THUMB_SUFFIX) || photoCache.get(p));
+    if (memo) { applyPhotoUrl(img, memo); return; } // 已在内存：直接上屏，不排队
+    photoObserver.observe(img); photoWatched.add(img);
+  });
+}
+// 对方刚发的新照片：合并进本地后趁空闲预取缩略图，打开时就是热缓存
+function prefetchTheirPhotos(prevLists, curLists) {
+  try {
+    if (navigator.connection && navigator.connection.saveData) return; // 省流量模式不预取
+    const before = new Set();
+    ['timeline', 'wall'].forEach(k => (prevLists[k] || []).forEach(x => { if (x && !x.deleted) before.add(x.id); }));
+    const paths = [];
+    ['timeline', 'wall'].forEach(k => (curLists[k] || []).forEach(x => {
+      if (!x || x.deleted || before.has(x.id)) return;
+      if ((x.author || x.by || '') === myName()) return; // 自己发的不预取
+      itemPhotos(x).forEach(p => { if (p && !p.startsWith('data:')) paths.push(p); });
+    }));
+    if (!paths.length) return;
+    const run = () => {
+      let i = 0;
+      const step = () => {
+        if (i >= paths.length || i >= 8) return; // 最多 8 张，别跟首屏抢带宽
+        const p = paths[i++];
+        getPhotoThumb(p).then(() => step(), () => step());
+      };
+      step(); step(); // 两条腿并行，仍受全局闸门限制
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 4000 });
+    else setTimeout(run, 1500);
+  } catch (e) { /* 预取纯属锦上添花，失败不打扰用户 */ }
 }
 // 统计照片缓存占用（张数 / MB），供设置页展示
-const photoCacheStats = () => photoStore.stats();
+// 统计照片缓存占用：原图与缩略图分开算，避免「看着几百张其实都是缩略图」的误会
+const photoCacheStats = async () => {
+  const items = await photoStore.entries();
+  if (!items) return null;
+  const sum = (arr) => arr.reduce((s, x) => s + x.size, 0);
+  const full = items.filter(x => !isThumbKey(x.key));
+  const thumb = items.filter(x => isThumbKey(x.key));
+  return { count: full.length, bytes: sum(full), thumbCount: thumb.length, thumbBytes: sum(thumb) };
+};
 // 清空照片持久缓存（设置页按钮）
 async function clearPhotoCache() {
   photoCache.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) { /* 忽略 */ } });
@@ -3584,11 +3987,44 @@ function toggleLike(tid) {
   commit('reactions', 'trash');
 }
 // 点赞爆心动画：给刚变 .on 的 ♥ 按钮加 .burst 类，动画播完移除（可重复触发）
+// 连点彩蛋：1.2 秒内点满 3 次 → 从 ♥ 位置迸出 8 片小心片（DOM + WAAPI，700ms 内自清）
+const BURST_SEQ = new Map();
+function heartConfetti(anchor) {
+  if (!anchor || !animOK()) return;
+  const box = anchor.getBoundingClientRect();
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span');
+    s.className = 'burst-bit';
+    s.textContent = i % 4 === 3 ? '✨' : '💗';
+    s.style.left = Math.round(cx) + 'px';
+    s.style.top = Math.round(cy) + 'px';
+    document.body.appendChild(s);
+    const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.5;
+    const dist = 30 + Math.random() * 44;
+    const fly = Math.cos(ang) * dist, rise = Math.sin(ang) * dist - 12;
+    const anim = s.animate([
+      { transform: 'translate(-50%,-50%) scale(.35)', opacity: 0.95 },
+      { transform: 'translate(calc(-50% + ' + Math.round(fly) + 'px), calc(-50% + ' + Math.round(rise) + 'px)) scale(' + (1 + Math.random() * 0.35).toFixed(2) + ')', opacity: 0 }
+    ], { duration: 520 + Math.random() * 160, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    // 页面被切到后台时动画会被浏览器取消，oncancel/兜底超时都要清掉，避免 body 里留孤儿节点
+    anim.onfinish = () => s.remove();
+    anim.oncancel = () => s.remove();
+    setTimeout(() => s.remove(), 900);
+  }
+}
 function likeBurstFx(tid) {
   const btn = document.querySelector(`.tl-like[onclick*="'${tid}'"]`);
   if (!btn) return;
   btn.classList.add('burst');
   setTimeout(() => btn.classList.remove('burst'), 500);
+  const now = Date.now();
+  const seq = (BURST_SEQ.get(tid) || []).filter(t => now - t < 1200);
+  seq.push(now);
+  if (seq.length < 3) { BURST_SEQ.set(tid, seq); return; }
+  BURST_SEQ.delete(tid);
+  heartConfetti(btn);
 }
 // 新增一条评论：每人每条记录最多 REPLY_MAX_PER_USER 条
 function addReply(tid, text) {
@@ -3764,17 +4200,7 @@ function tlStdNode(t) {
 
 // 照片惰性加载：优先命中内存 LRU（同步上屏，避免重复搜索时反复 await）
 function tlLoadPhotos(nodes) {
-  (nodes || []).forEach(node => {
-    node.querySelectorAll('img[data-photo]').forEach(async img => {
-      const p = img.getAttribute('data-photo');
-      const apply = (url) => { img.onload = () => img.classList.add('loaded'); img.src = url; if (img.complete) img.classList.add('loaded'); };
-      const memHit = photoCache.get(p);
-      if (memHit) { apply(memHit); return; }
-      const url = await getPhotoCached(p);
-      if (url) apply(url);
-      else img.classList.add('loaded'); // 取不到就不再闪骨架屏（宁可空着也别一直抖）
-    });
-  });
+  (nodes || []).forEach(node => observePhotos(node));
 }
 
 // 渲染接下来的 n 项（首次调用传较大值以保持上次的展开量）
@@ -4153,6 +4579,11 @@ async function addTimeline() {
       const res = await uploadManyWithProgress(slots, async (s) => {
         await ghPutBinary(s.path, s.ph.dataUrl);
         cachePhotoFromUpload(s.path, s.ph.dataUrl);
+        // 顺手存缩略图：对方列表只拉 _s.jpg，不再为一条笔记拖几十上百 KB 原图
+        try {
+          const th = await thumbDataUrl(s.ph.dataUrl, 720, 0.72);
+          if (th) { const tp = remoteThumbPath(s.path); await ghPutBinary(tp, th); cachePhotoFromUpload(tp, th, true); }
+        } catch (e) { console.warn('缩略图上传失败，跳过：', e); }
         slotPaths[s.i] = s.path;   // 按下标落位，并发完成顺序不影响结果
       }, '正在上传');
       // 有失败就不半途发布：让用户重试，避免照片被默丢失
@@ -4682,7 +5113,7 @@ function renderTlEditPreview() {
       `<span class="ord">${kept.length + i + 1}</span><button class="x" onclick="event.stopPropagation();tlEditRemoveAdded(${i})" aria-label="移除这张">✕</button></div>`
   ).join('');
   box.querySelectorAll('.thumb[data-photo]').forEach(async el => {
-    const url = await getPhotoCached(el.getAttribute('data-photo'));
+    const url = await getPhotoThumb(el.getAttribute('data-photo')); // 面板里的预览用缩略图就够
     const img = el.querySelector('img'); if (img && url) img.src = url;
   });
 }
@@ -4994,12 +5425,8 @@ function renderBin() {
   root.innerHTML = html +
     `<div class="card"><div class="bin-tip">删除的内容在这里保留 30 天（照片另按 3 天宽限回收）。恢复后会重新同步到另一台设备。</div>
      <div class="bin-foot"><button class="btn ghost small danger" onclick="askEmptyBin()">清空回收站</button></div></div>`;
-  // 缩略图按需从缓存/云端取（不阻塞渲染）
-  root.querySelectorAll('img[data-photo]').forEach(el => {
-    const p = el.dataset.photo;
-    if (!p) return;
-    getPhotoCached(p).then(u => { if (u) el.src = u; }).catch(() => {});
-  });
+  // 缩略图按需从缓存/云端取（只取快进视口的）
+  observePhotos(root);
 }
 // 恢复一条：墓碑反标记 + 把照片移出回收队列（否则 3 天后被当孤儿删掉）
 function restoreBinItem(key, id) {
@@ -6516,7 +6943,9 @@ function saveWho() {
 async function renderPhotoCacheRow() {
   const el = $('photoCacheInfo'); if (!el) return;
   const st = await photoCacheStats();
-  el.textContent = st ? `${st.count} 张 · ${(st.bytes / 1024 / 1024).toFixed(1)} MB` : '不可用（仅内存缓存）';
+  el.textContent = st
+    ? `${st.count} 张原图 · ${st.thumbCount} 张缩略图 · ${((st.bytes + st.thumbBytes) / 1024 / 1024).toFixed(1)} MB`
+    : '不可用（仅内存缓存）';
   const od = $('orphanInfo');
   if (od) {
     const n = orphanPending();
@@ -6755,6 +7184,30 @@ function examRetryLoad() {
   ensureExamLoaded().then(ok => { if (ok && typeof examEnter === 'function') examEnter(); });
 }
 
+function moveTabIndicator(btn) {
+  const bar = document.querySelector('nav.tabbar');
+  const ind = bar && bar.querySelector('.tab-ind');
+  if (!ind) return;
+  const target = btn && btn.classList ? btn : bar.querySelector('button.on');
+  if (!target) { ind.classList.remove('on'); return; }
+  // 用矩形算，别用 offsetLeft/offsetWidth：tabbar 居中(max-width 560)且按钮是 flex 时，
+  // offsetLeft 相对的是 offsetParent，按钮宽度又会被 flex 拉伸，两者组合容易算歪。
+  const br = bar.getBoundingClientRect();
+  const tr = target.getBoundingClientRect();
+  if (!tr.width) { ind.classList.remove('on'); return; }
+  const w = Math.round(Math.min(30, Math.max(18, tr.width * 0.34)));
+  ind.style.width = w + 'px';
+  const x = Math.round(tr.left - br.left + (tr.width - w) / 2);
+  ind.style.transform = 'translateX(' + x + 'px)';
+  ind.classList.add('on');
+}
+// 旋转/分屏后 tab 宽度会变，指示条要重算（rAF 去抖，避免连续 resize 抖动）
+let tabIndResizeRaf = 0;
+window.addEventListener('resize', () => {
+  if (tabIndResizeRaf) return;
+  tabIndResizeRaf = requestAnimationFrame(() => { tabIndResizeRaf = 0; moveTabIndicator(); });
+});
+
 function go(p, btn, dir, opts) {
   opts = opts || {};
   // 重复点击当前 tab：平滑回到顶部，不重放动画、不重建列表
@@ -6786,9 +7239,12 @@ function go(p, btn, dir, opts) {
   if (!btn) btn = document.querySelector('nav.tabbar button[data-p="' + (PAGE_TAB[p] || p) + '"]');
   document.querySelectorAll('nav.tabbar button').forEach(b => b.classList.remove('on'));
   if (btn) btn.classList.add('on');
+  moveTabIndicator(btn); // 指示条跟着当前 tab 滑过去（与页面转场同一节奏）
   // 子页显示返回按钮并切换标题；一级页恢复默认
   $('pageTitle').textContent = PAGE_TITLES[p] || '情侣小站';
   $('backBtn').classList.toggle('show', !!SUB_PAGES[p]);
+  // 标题栏只在二级页出现（一级页让位给内容），同步点改成固定悬浮，两种状态下都在右上角
+  document.body.dataset.level = SUB_PAGES[p] ? 'sub' : 'main';
   // 滚动：返回（popstate）恢复记忆位置，正常切页回顶
   if (opts.restore) restoreScroll(p);
   else { const el = activeScroller(); if (el) el.scrollTop = 0; }
@@ -6801,11 +7257,14 @@ function go(p, btn, dir, opts) {
   // 软考高项：脚本按需注入，加载完成后再渲染（避免自愈式白屏）
   if (p === 'summary') renderSummary(); // 年度小结：进入时重新统计（数据可能刚同步过来）
   if (p === 'bin') renderBin(); // 回收站：进入时重新扫墓碑（删除时间可能已过期）
+  if (p === 'settings') renderPhotoCacheRow(); // 缓存数字进页重算（缓存量在别的页会变，不能只靠启动那一次）
   updateFab(p);
   // 进页编排放在所有 render 之后（否则列表被上面的 renderTimeline/renderVoices 覆盖掉，动画等于没播）。
   // 双 rAF：等本帧渲染做完再逐条写 delay（受动效档位与 reduced-motion 控制）。
   const enterP = p;
-  requestAnimationFrame(() => requestAnimationFrame(() => animatePageEnter(enterP)));
+  // 切页只跑整页转场（.anim-l/.anim-r），不再叠加卡片编排，避免双重运动
+  if (enterP === 'home') requestAnimationFrame(() => requestAnimationFrame(() => animatePageEnter(enterP)));  // 首页首次进入才编排内容
+
 }
 /* ===== 滚动容器定位 + 按页滚动记忆（display:none 会丢滚动位置，返回时恢复） ===== */
 function activeScroller() {
@@ -6996,6 +7455,8 @@ initMotion(); // 读回动效档位并写到 body[data-motion]，供 CSS 降级�
 (function bootRoute() {
   const h = (location.hash || '').replace('#', '');
   const p = (MAIN_PAGES.indexOf(h) >= 0 || SUB_PAGES[h]) ? h : 'timeline';
+  // 首帧就要定好标题栏层级（默认落地页是 timeline，不会经过 go()，这里必须自己设一次）
+  document.body.dataset.level = SUB_PAGES[p] ? 'sub' : 'main';
   try { history.replaceState({ p }, '', '#' + p); } catch (e) { /* file:// 等环境忽略 */ }
   if (p !== 'timeline') go(p, null, '', { silent: true });
   else updateFab('timeline');
@@ -7004,6 +7465,9 @@ initMotion(); // 读回动效档位并写到 body[data-motion]，供 CSS 降级�
 renderAll();
 // 首屏渲染完成后再补一次进页编排：默认落地时间线不经过 go()，上面那次拿到的是空列表
 (() => { const cur = document.querySelector('.page.active'); if (cur && cur.id) animatePageEnter(cur.id.replace('page-', '')); })();
+// 首屏 tab 指示条定位（此时按钮宽度才量得准；字体/安全区加载完再补一次）
+moveTabIndicator();
+setTimeout(() => moveTabIndicator(), 300);
 boot().catch(err => console.error('启动同步流程异常：', err));
 
 /* ================= 键盘避让 =================
@@ -7053,3 +7517,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
      只有进入「更多 → 软考高项」时才按需注入，首屏省下 291 KB 流量。 -->
 </body>
 </html>
+
+
+
+
+
+

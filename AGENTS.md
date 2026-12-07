@@ -1,7 +1,7 @@
 # AGENTS.md — 情侣小站 AI 操作手册
 
 > **给 AI 编码助手看的文件。目标：用最少的读取精确定位，避免改错返工。**
-> 行号基于 **index.html 当前 6881 行版本**（2026-12-01 重写本文档时实测）。
+> 行号基于 **index.html 当前 7470 行版本**（2026-12-07 实测）。
 > 行号会随修改漂移 —— **优先用「章节标题 / 符号名」配合搜索定位，行号只作粗略参考**。
 
 ---
@@ -10,8 +10,8 @@
 
 | 项目 | 值 |
 |---|---|
-| 形态 | 单页 PWA，**无构建、无框架、无依赖、无 node_modules**；index.html（6881 行）+ 7 个外部 js（1710 行） |
-| 主文件 | `index.html`：CSS(L58-1052) + HTML(L1054-1532) + 3 个内联 script 块(L1534-6876) |
+| 形态 | 单页 PWA，**无构建、无框架、无依赖、无 node_modules**；index.html（7470 行）+ 7 个外部 js（1710 行） |
+| 主文件 | `index.html`：CSS(L58-1113) + HTML(L1114-1596) + 3 个内联 script 块(L1598-7466) |
 | 数据 | localStorage 本地优先 + GitHub Contents API 云同步（gzip+base64 包装） |
 | 二进制 | 照片/语音存私有仓库，本地 IndexedDB 缓存 Blob |
 | 云仓库 | `kongchen123/couple-data-private`（**私有**，前端壳在公开仓 `couple-data`） |
@@ -65,17 +65,21 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 
 | 行号 | 区块 |
 |---|---|
-| 58–1052 | `<style>`：设计变量在首个 `:root`（L60 起），暗色适配在 L800+ 区域的 `prefers-color-scheme` 块 |
-| 1054–1532 | HTML：`<header>` + 10 个 `<section class="page">` + 全部弹层 + tabbar |
-| 1534–4289 | 内联 script 块 1：数据层 / 同步 / 首页 / 时间线 / 心愿 / 弹层栈 |
-| 4291–5842 | 内联 script 块 2：胶囊 / 语音 / 经期入口 / 设置 / 互动 |
-| 5844–6876 | 内联 script 块 3：通知 / SW 注册 / 路由 / 键盘避让 / 启动 |
+| 58–1113 | `<style>`：设计变量在首个 `:root`（L60 起），暗色适配在 L900+ 区域的 `prefers-color-scheme` 块 |
+| 1114–1596 | HTML：`<header>` + `#syncDot` + 11 个 `<section class="page">` + 全部弹层 + tabbar |
+| 1598–4842 | 内联 script 块 1：数据层 / 同步 / 首页 / 时间线 / 心愿 / 弹层栈 |
+| 4845–6391 | 内联 script 块 2：胶囊 / 语音 / 经期入口 / 设置 / 互动 |
+| 6394–7466 | 内联 script 块 3：通知 / SW 注册 / 路由 / 键盘避让 / 启动 |
 
 ### 2.2 十个页面
 
 `home, timeline, wishes, capsule, voice, period, exam, summary, bin, more, settings`
 （11 个 id，more 为一级 tab）。路由表：`PAGE_TAB`(L6505) / `PAGE_TITLES`(L6507) /
 `SUB_PAGES`(L6508) / `MAIN_PAGES`(L6509)。tabbar 5 按钮：home/timeline/wishes/voice/more。
+
+标题栏层级：`body[data-level="main"|"sub"]`（`go()` 与 `bootRoute()` 维护）。一级页 `header` 直接
+`display:none`，二级页显示「‹ 返回 + 标题」。`#syncDot` 不在 header 里，是 body 下的固定元素，
+所以一级页没有标题栏时它仍然可见（一级页 `main` 顶部留 34px 给它）。
 
 ### 2.3 核心符号锚点（改前先搜符号名，行号仅辅助）
 
@@ -94,7 +98,7 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 | 语音 | `pickRecMime`(L5386)、`toggleRecord`(L5560)、`renderVoices`(L5657)、`voiceFilter`(L5326)、`toggleVoiceFav`(L5329)、`markVoiceHeard`(L5337)、`togglePlay`(L5677) |
 | 互动 | `tlReactsHtml`(L3470 附近)、`toggleLike`(L3350 附近) |
 | 设置 | `saveGhToken`(L5861)、`verifyGhToken`(L5874)、`saveRepoCfg`(L5913)、`renderWho`(L6319)、`renderDayList`(L6472) |
-| 动效 | `motionLevel`/`MOTION_KEY`(`coupleMotion`)、`animOK`、`applyMotion`/`setMotion`(设置页三档 rich/less/off)、`renderMotionRow`、`initMotion`、`staggerIn`、`animatePageEnter`(由 `go()` 末尾双 rAF 调用)、`lbFlipIn`(灯箱 FLIP) |
+| 动效 | 开关：`motionLevel`/`MOTION_KEY`(`coupleMotion`)、`animOK`、`applyMotion`/`setMotion`(设置页三档 rich/less/off)、`renderMotionRow`、`initMotion`。编排：`staggerIn`、`observeRiseIn`(折叠线下卡片进视口补播，只播一次，靠 `data-rose` 去重)、`animatePageEnter`(**每次进 home 都播**：hero 起范儿 + 首屏前 6 张卡片 stagger；折叠线下交给 `observeRiseIn`)。转场：`go()` 只加 `.anim-l/.anim-r` 整页转场、不再编排列表，避免双重运动。其余：`lbFlipIn`(灯箱 FLIP)、`moveTabIndicator`(tabbar 指示条，`go()` 内调用 + 首屏补定位)、`startHeroFx`/`stopHeroFx`/`heroFxTick`(全屏固定 canvas `#petalFx` 的心形花瓣，24 片、30fps、非 home 或隐藏页暂停并擦掉残帧、less/off 档隐藏)、`heartConfetti`(连击爆心，1.2 秒内第 3 次触发，`.burst-bit` WAAPI，最多 8 片) |
 | 推送 | `VAPID_PUBLIC_KEY`(L5969)、`enablePush`(L6053)、`healSubscription`(L6103) |
 | 路由 | `go`(L6592)、`pushHist`(L6513)、`enablePullRefresh`(L6660)、`onSwipe`(L2699)、`FAB_CFG`(L6530) |
 | 软考 | `EXAM_SCRIPTS`(L6551)、`ensureExamLoaded`(L6566) |
@@ -162,7 +166,7 @@ const LIST_FIELDS = ['timeline', 'wishes', 'capsules', 'voices', 'customDays', '
 
 ### 3.5 IndexedDB
 
-`couplePhotoCache` / `coupleVoiceCache`（`createBlobStore` L3103 封装，LRU 60 条/20MB，不可用时降级不抛错）。
+`couplePhotoCache` / `coupleVoiceCache`（`createBlobStore` 封装，不可用时降级不抛错）。照片缓存分层：原图 30 张/60MB、缩略图 300 张/30MB，key 带 `#s` 后缀的是缩略图（见 `THUMB_SUFFIX`）。
 
 ---
 
@@ -284,10 +288,10 @@ commit(...keys) → pruneTombstones() → persist()（localStorage+镜像）→ 
   行为目前正确，合并时注意后加载规则对先加载规则的覆盖关系
 - **importData 双 stringify 变更检测**跑主线程（L2355/L2370），数据几千条时会卡；
   触发条件：时间线 >1000 条或 payload >500KB
-- **照片墙缓存上限 60 张**（PHOTO_CACHE_MAX），超过后每次全量渲染重复下载；
+- ~~照片墙缓存上限 60 张~~ 已改为原图 30 张 + 缩略图 300 张分层，并按视口 `IntersectionObserver` 加载（`observePhotos`）；
   触发条件：照片 >60 张，修法是 IntersectionObserver 按需取
 - **标量字段「非空即胜」**：清空 name1/anniversary 等不同步，两端可能互相改回
-- **`dataUrlToBytes` 逐字节 atob**：照片批量加载时主线程阻塞，量大时改 `fetch(dataUrl).then(r=>r.blob())`
+- `dataUrlToBytes` 逐字节 atob 仍在，但现在只服务语音上传回填；照片已走 `fetchPhotoBlob`（`r.blob()` + IndexedDB 存 Blob，无 base64 中转）
 - **本文档行号会漂移**：每次大改后以符号搜索为准，行号仅作导航
 
 ---
@@ -302,3 +306,8 @@ commit(...keys) → pruneTombstones() → persist()（localStorage+镜像）→ 
 6. Token 不进代码、不进提交
 7. 每批改动一次只动一个变量（如手势参数），保证手感/行为变化可归因
 8. 提交信息末尾带 `Co-Authored-By: Claude Code <noreply@anthropic.com>`
+
+
+
+
+
