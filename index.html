@@ -134,19 +134,8 @@ header h1 { font-size: 19px; font-weight: 700; letter-spacing: 1px; color: var(-
 /* ---- 标题栏只在二级页出现：一级页（home/timeline/wishes/voice/more）靠底部 tab 高亮定位，
    整行品牌区省掉，把首屏空间让给内容；顶部的安全区高度补给 main ---- */
 body:not([data-level="sub"]) header { display: none; }
-body:not([data-level="sub"]) main { padding-top: calc(34px + env(safe-area-inset-top)); }
-/* ---- 全局同步进度线：屏幕顶端 2px。平时不出现，只在「同步中 / 待上传 / 失败」时亮；
-   过程信息交给这条线，需要用户处理的事件交给下面的 #syncBar 横幅（可点可关） ---- */
-.sync-line { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); height: 2px; z-index: 60; pointer-events: none; overflow: hidden; }
-.sync-line::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; }
-.sync-line.busy::before { opacity: 1; background: linear-gradient(90deg, rgba(233,64,122,0), var(--primary), rgba(233,64,122,0)); background-size: 45% 100%; background-repeat: no-repeat; animation: syncFlow 1.1s linear infinite; }
-.sync-line.pending::before { opacity: 1; background: #f0a63c; }
-.sync-line.err::before { opacity: 1; background: #e04545; }
-.sync-line.ok::before { opacity: 1; background: #35c46a; }
-@keyframes syncFlow { from { background-position: -50% 0; } to { background-position: 150% 0; } }
-body[data-motion="less"] .sync-line.busy::before, body[data-motion="off"] .sync-line.busy::before { animation: none; background: var(--primary); }
-/* 横幅出现时它自己就是状态说明，顶部进度线让位（不然会被横幅压住） */
-body.sync-banner .sync-line { display: none; }
+body:not([data-level="sub"]) main { padding-top: calc(16px + env(safe-area-inset-top)); }
+/* ---- 同步状态：不常驻任何图标或进度线，只有需要用户处理的事件才用 #syncBar 横幅 ---- */
 body.sync-banner:not([data-level="sub"]) main { padding-top: 8px; }
 /* ---- 子页返回按钮：语音/经期/设置页显示，一级页隐藏 ---- */
 header .back-btn { display: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--bg-soft); color: var(--primary); font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; align-items: center; justify-content: center; transition: transform .15s; }
@@ -1135,7 +1124,6 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
   <h1 id="pageTitle">情侣小站</h1>
 </header>
 <!-- 同步进度线独立于标题栏：一级页没有标题栏，但同步过程仍要能看见（需要处理的事件走下面的横幅） -->
-<div class="sync-line" id="syncLine" aria-hidden="true"></div>
 <div class="sync-bar" id="syncBar" role="status" aria-live="polite"><div class="inner"><span id="syncBarTxt"></span><button type="button" onclick="syncNow()" id="syncBarAct">立即同步</button><button type="button" class="x" id="syncBarClose" onclick="dismissSyncBar()" aria-label="关闭">×</button></div></div>
 
 <main>
@@ -2493,7 +2481,6 @@ function schedulePush() {
   pushSeq++;
   meta.pendingPush = true;
   saveMeta();
-  renderSyncLine(); // 顶部进度线立刻转黄（待上传），不必等上传结果
   clearTimeout(syncTimer);
   syncTimer = setTimeout(flushPush, 2000);
 }
@@ -2534,7 +2521,6 @@ let pushRetryTimer = null;
 async function flushPush() {
   if (syncing) return false;
   syncing = true;
-  renderSyncLine(); // 立刻点亮「同步中」，否则请求挂住时进度线状态是陈旧的
   const seq = pushSeq; // 本轮上传对应的改动序号
   try {
     let sha = localStorage.getItem(SHA_KEY);
@@ -2564,7 +2550,6 @@ async function flushPush() {
     return markPushFail(se.text);
   } finally {
     syncing = false;
-    renderSyncLine();
     // 上传在途时被新改动打断：成功过一次就 1.5 秒后补传；连续失败则指数退避（最多 60 秒），
     // 免得网络长期不通时每 1.5 秒重试一次、进度线一直在跑。
     if (meta.pendingPush && !pushAuthFail && ghCfg().token && navigator.onLine !== false) {
@@ -2581,7 +2566,6 @@ async function pullLatest(opts) {
   pulling = true;
   meta.pullState = 'pulling';
   saveMeta();
-  renderSyncLine();
   try {
     const res = await ghGet('couple-data.json');
     if (res.sha) localStorage.setItem(SHA_KEY, res.sha);
@@ -2609,7 +2593,6 @@ async function pullLatest(opts) {
   } finally {
     pulling = false;
     saveMeta();
-    renderSyncLine();
   }
 }
 // 进入应用 / 回到前台：先把本机改动推上去（若有），再自动拉取最新到本地
@@ -2695,8 +2678,7 @@ window.addEventListener('pageshow', (e) => {
   if (e && e.persisted) syncOnEnter().catch(err => console.warn('页面恢复同步失败：', err));
 });
 // 网络恢复：状态点回绿前顺手把待上传改动补传；断网：状态点转灰
-window.addEventListener('online', () => { renderSyncLine(); if (meta.pendingPush) flushPush().catch(() => {}); });
-window.addEventListener('offline', () => renderSyncLine());
+window.addEventListener('online', () => { if (meta.pendingPush) flushPush().catch(() => {}); });
 // 前台每 5 分钟静默刷新本地缓存，避免长时间停留看到旧数据
 setInterval(() => {
   if (document.visibilityState === 'visible' && !meta.pendingPush && !pulling && !syncing) {
@@ -2938,27 +2920,27 @@ function initMotion() {
 /* 首页 hero 花瓣层：canvas 绘制，只走 transform/alpha，~30fps，页面不可见或非 rich 档自动停。 */
 let heroFxRaf = 0, heroFxParts = [], heroFxSize = { w: 0, h: 0, dpr: 0 }, heroFxLast = 0, heroFxPainted = false;
 function heroFxSeed(w, h) {
-  heroFxParts = new Array(24).fill(0).map(() => ({
+  heroFxParts = new Array(40).fill(0).map(() => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: 3 + Math.random() * 4.6,
+    r: 5 + Math.random() * 7,          // 5~12px：再小就只剩噪点了
     rot: Math.random() * Math.PI * 2,
-    vx: (Math.random() - 0.5) * 0.26,
-    vy: 0.18 + Math.random() * 0.42,
-    sway: 0.5 + Math.random() * 1.3,
+    vx: (Math.random() - 0.5) * 0.34,
+    vy: 0.3 + Math.random() * 0.75,
+    sway: 1 + Math.random() * 2.2,
     phase: Math.random() * Math.PI * 2,
-    a: 0.1 + Math.random() * 0.14,
-    warm: Math.random() < 0.5          // 一半粉、一半白：压在白色卡片上也看得见
+    a: 0.2 + Math.random() * 0.22,     // 0.20~0.42：落在白色卡片上也看得见
+    warm: Math.random() < 0.6          // 六成粉、四成白
   }));
 }
 function heroFxDraw(ctx, w, h) {
   ctx.clearRect(0, 0, w, h);
   for (const p of heroFxParts) {
-    ctx.fillStyle = p.warm ? '#f26d9c' : '#ffffff';
-    p.phase += 0.012;
+    ctx.fillStyle = p.warm ? '#ee5c92' : '#ffffff';
+    p.phase += 0.016;
     p.y += p.vy;
     p.x += p.vx + Math.sin(p.phase) * p.sway * 0.2;
-    p.rot += 0.004;
+    p.rot += 0.006;
     if (p.y - 14 > h) { p.y = -14; p.x = Math.random() * w; }
     if (p.x < -18) p.x = w + 18; else if (p.x > w + 18) p.x = -18;
     ctx.save();
@@ -7015,32 +6997,7 @@ async function renderPhotoCacheRow() {
     od.textContent = n ? `${n} 张（删除后满 3 天自动清理）` : '无';
   }
 }
-// 全局同步进度线（屏幕顶端 2px）：只在「同步中 / 待上传 / 失败」时可见，成功闪 1.2 秒。
-// 需要用户处理的事件不在这里，交给下面 renderSyncBar() 的横幅（可点、可关）
-let syncLineOkAt = 0, syncLineOkTimer = null;
-function renderSyncLine() {
-  const el = $('syncLine'); if (!el) return;
-  let cls = '';
-  if (ghCfg().token && navigator.onLine !== false) {
-    if (syncing || pulling) cls = syncFails >= 2 ? 'err' : 'busy';
-    else if (meta.pendingPush) cls = 'pending';
-    else if (S.syncError) cls = 'err';
-    else cls = 'ok';
-  }
-  if (cls === 'ok') {
-    // 只有「刚上传成功」才闪一下，避免每次 renderSyncState 都闪
-    if (!S.lastSyncAt || S.lastSyncAt === syncLineOkAt) { syncLineOkAt = S.lastSyncAt || 0; return; }
-    syncLineOkAt = S.lastSyncAt;
-    clearTimeout(syncLineOkTimer);
-    el.className = 'sync-line ok';
-    syncLineOkTimer = setTimeout(() => { el.className = 'sync-line'; }, 1200);
-    return;
-  }
-  clearTimeout(syncLineOkTimer);
-  el.className = cls ? 'sync-line ' + cls : 'sync-line';
-}
 function renderSyncState() {
-  renderSyncLine();
   const el = $('syncState'); if (!el) return;
   // 未配置 Token 时优先提示缺凭证，避免把「没配 Token」误报成「网络离线」
   if (!ghCfg().token) { el.textContent = '未配置 Token，云端同步不可用'; renderSyncBar(); renderSetupHint(); return; }

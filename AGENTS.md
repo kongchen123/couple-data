@@ -1,7 +1,7 @@
 # AGENTS.md — 情侣小站 AI 操作手册
 
 > **给 AI 编码助手看的文件。目标：用最少的读取精确定位，避免改错返工。**
-> 行号基于 **index.html 当前 7470 行版本**（2026-12-07 实测）。
+> 行号基于 **index.html 当前 7561 行版本**（2026-12-07 实测）。
 > 行号会随修改漂移 —— **优先用「章节标题 / 符号名」配合搜索定位，行号只作粗略参考**。
 
 ---
@@ -10,7 +10,7 @@
 
 | 项目 | 值 |
 |---|---|
-| 形态 | 单页 PWA，**无构建、无框架、无依赖、无 node_modules**；index.html（7470 行）+ 7 个外部 js（1710 行） |
+| 形态 | 单页 PWA，**无构建、无框架、无依赖、无 node_modules**；index.html（7561 行）+ 7 个外部 js（1710 行） |
 | 主文件 | `index.html`：CSS(L58-1113) + HTML(L1114-1596) + 3 个内联 script 块(L1598-7466) |
 | 数据 | localStorage 本地优先 + GitHub Contents API 云同步（gzip+base64 包装） |
 | 二进制 | 照片/语音存私有仓库，本地 IndexedDB 缓存 Blob |
@@ -66,7 +66,7 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 | 行号 | 区块 |
 |---|---|
 | 58–1113 | `<style>`：设计变量在首个 `:root`（L60 起），暗色适配在 L900+ 区域的 `prefers-color-scheme` 块 |
-| 1114–1596 | HTML：`<header>` + `#syncLine`/`#syncBar` + 11 个 `<section class="page">` + 全部弹层 + tabbar |
+| 1114–1596 | HTML：`<header>` + `#syncBar` + 11 个 `<section class="page">` + 全部弹层 + tabbar |
 | 1598–4842 | 内联 script 块 1：数据层 / 同步 / 首页 / 时间线 / 心愿 / 弹层栈 |
 | 4845–6391 | 内联 script 块 2：胶囊 / 语音 / 经期入口 / 设置 / 互动 |
 | 6394–7466 | 内联 script 块 3：通知 / SW 注册 / 路由 / 键盘避让 / 启动 |
@@ -78,8 +78,8 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 `SUB_PAGES`(L6508) / `MAIN_PAGES`(L6509)。tabbar 5 按钮：home/timeline/wishes/voice/more。
 
 标题栏层级：`body[data-level="main"|"sub"]`（`go()` 与 `bootRoute()` 维护）。一级页 `header` 直接
-`display:none`，二级页显示「‹ 返回 + 标题」。同步状态不用常驻图标：`#syncLine` 是屏幕顶端 2px 进度线（同步中流光/待上传橙/失败红/成功闪 1.2 秒，`top: env(safe-area-inset-top)`，不可点），需要用户处理时由 `#syncBar` 横幅出现（文案 + 动作 + ×，`dismissSyncBar()` 记下被关掉的文案，同一条不再弹；横幅显示时 `body.sync-banner` 让进度线让位）。
-一级页没有标题栏，`main` 顶部留 34px —— 进度线就画在这段留白里；横幅出现时 `main` 只留 8px（`body.sync-banner`）。
+`display:none`，二级页显示「‹ 返回 + 标题」。同步状态**不常驻任何图标或进度线**（2026-12-07 移除 `#syncLine`，用户反馈顶部跑马灯干扰视线）：只有需要用户处理的事件才用 `#syncBar` 横幅（文案 + 动作 + ×，`dismissSyncBar()` 记下被关掉的文案，同一条不再弹；出现时 `body.sync-banner` 让 `main` 顶部留白从 16px 收到 8px）。
+一级页没有标题栏，`main` 顶部留 16px（`env(safe-area-inset-top)` 之上）；横幅出现时只留 8px（`body.sync-banner`）。
 
 ### 2.3 核心符号锚点（改前先搜符号名，行号仅辅助）
 
@@ -98,7 +98,7 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 | 语音 | `pickRecMime`(L5386)、`toggleRecord`(L5560)、`renderVoices`(L5657)、`voiceFilter`(L5326)、`toggleVoiceFav`(L5329)、`markVoiceHeard`(L5337)、`togglePlay`(L5677) |
 | 互动 | `tlReactsHtml`(L3470 附近)、`toggleLike`(L3350 附近) |
 | 设置 | `saveGhToken`(L5861)、`verifyGhToken`(L5874)、`saveRepoCfg`(L5913)、`renderWho`(L6319)、`renderDayList`(L6472) |
-| 动效 | 开关：`motionLevel`/`MOTION_KEY`(`coupleMotion`)、`animOK`、`applyMotion`/`setMotion`(设置页三档 rich/less/off)、`renderMotionRow`、`initMotion`。编排：`staggerIn`、`observeRiseIn`(折叠线下卡片进视口补播，只播一次，靠 `data-rose` 去重)、`animatePageEnter`(**每次进 home 都播**：hero 起范儿 + 首屏前 6 张卡片 stagger；折叠线下交给 `observeRiseIn`)。转场：`go()` 只加 `.anim-l/.anim-r` 整页转场、不再编排列表，避免双重运动。其余：`lbFlipIn`(灯箱 FLIP)、`moveTabIndicator`(tabbar 指示条，`go()` 内调用 + 首屏补定位)、`startHeroFx`/`stopHeroFx`/`heroFxTick`(全屏固定 canvas `#petalFx` 的心形花瓣，24 片、30fps、非 home 或隐藏页暂停并擦掉残帧、less/off 档隐藏)、`heartConfetti`(连击爆心，1.2 秒内第 3 次触发，`.burst-bit` WAAPI，最多 8 片)。档位优先级：用户显式选过的档位 > 系统 `prefers-reduced-motion`；系统只决定「没选过时」的默认值（Android 开「移除动画」时默认 off，手动点「丰富」后强制播放，`sysReduced()`/`motionSaved()` 就是这条判断） |
+| 动效 | 开关：`motionLevel`/`MOTION_KEY`(`coupleMotion`)、`animOK`、`applyMotion`/`setMotion`(设置页三档 rich/less/off)、`renderMotionRow`、`initMotion`。编排：`staggerIn`、`observeRiseIn`(折叠线下卡片进视口补播，只播一次，靠 `data-rose` 去重)、`animatePageEnter`(**每次进 home 都播**：hero 起范儿 + 首屏前 6 张卡片 stagger；折叠线下交给 `observeRiseIn`)。转场：`go()` 只加 `.anim-l/.anim-r` 整页转场、不再编排列表，避免双重运动。其余：`lbFlipIn`(灯箱 FLIP)、`moveTabIndicator`(tabbar 指示条，`go()` 内调用 + 首屏补定位)、`startHeroFx`/`stopHeroFx`/`heroFxTick`(全屏固定 canvas `#petalFx` 的心形花瓣，40 片（5~12px、alpha 0.20~0.42、六成粉四成白）、30fps、非 home 或隐藏页暂停并擦掉残帧、less/off 档隐藏)、`heartConfetti`(连击爆心，1.2 秒内第 3 次触发，`.burst-bit` WAAPI，最多 8 片)。档位优先级：用户显式选过的档位 > 系统 `prefers-reduced-motion`；系统只决定「没选过时」的默认值（Android 开「移除动画」时默认 off，手动点「丰富」后强制播放，`sysReduced()`/`motionSaved()` 就是这条判断） |
 | 推送 | `VAPID_PUBLIC_KEY`(L5969)、`enablePush`(L6053)、`healSubscription`(L6103) |
 | 路由 | `go`(L6592)、`pushHist`(L6513)、`enablePullRefresh`(L6660)、`onSwipe`(L2699)、`FAB_CFG`(L6530) |
 | 软考 | `EXAM_SCRIPTS`(L6551)、`ensureExamLoaded`(L6566) |
