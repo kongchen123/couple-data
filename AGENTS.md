@@ -66,7 +66,7 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 | 行号 | 区块 |
 |---|---|
 | 58–1113 | `<style>`：设计变量在首个 `:root`（L60 起），暗色适配在 L900+ 区域的 `prefers-color-scheme` 块 |
-| 1114–1596 | HTML：`<header>` + `#syncDot` + 11 个 `<section class="page">` + 全部弹层 + tabbar |
+| 1114–1596 | HTML：`<header>` + `#syncLine`/`#syncBar` + 11 个 `<section class="page">` + 全部弹层 + tabbar |
 | 1598–4842 | 内联 script 块 1：数据层 / 同步 / 首页 / 时间线 / 心愿 / 弹层栈 |
 | 4845–6391 | 内联 script 块 2：胶囊 / 语音 / 经期入口 / 设置 / 互动 |
 | 6394–7466 | 内联 script 块 3：通知 / SW 注册 / 路由 / 键盘避让 / 启动 |
@@ -78,8 +78,8 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 `SUB_PAGES`(L6508) / `MAIN_PAGES`(L6509)。tabbar 5 按钮：home/timeline/wishes/voice/more。
 
 标题栏层级：`body[data-level="main"|"sub"]`（`go()` 与 `bootRoute()` 维护）。一级页 `header` 直接
-`display:none`，二级页显示「‹ 返回 + 标题」。`#syncDot` 不在 header 里，是 body 下的固定元素，
-所以一级页没有标题栏时它仍然可见（一级页 `main` 顶部留 34px 给它）。
+`display:none`，二级页显示「‹ 返回 + 标题」。同步状态不用常驻图标：`#syncLine` 是屏幕顶端 2px 进度线（同步中流光/待上传橙/失败红/成功闪 1.2 秒，`top: env(safe-area-inset-top)`，不可点），需要用户处理时由 `#syncBar` 横幅出现（文案 + 动作 + ×，`dismissSyncBar()` 记下被关掉的文案，同一条不再弹；横幅显示时 `body.sync-banner` 让进度线让位）。
+一级页没有标题栏，`main` 顶部留 34px —— 进度线就画在这段留白里；横幅出现时 `main` 只留 8px（`body.sync-banner`）。
 
 ### 2.3 核心符号锚点（改前先搜符号名，行号仅辅助）
 

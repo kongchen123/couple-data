@@ -135,15 +135,19 @@ header h1 { font-size: 19px; font-weight: 700; letter-spacing: 1px; color: var(-
    整行品牌区省掉，把首屏空间让给内容；顶部的安全区高度补给 main ---- */
 body:not([data-level="sub"]) header { display: none; }
 body:not([data-level="sub"]) main { padding-top: calc(34px + env(safe-area-inset-top)); }
-/* ---- 全局同步状态点：绿=已同步 / 黄=待上传 / 红=异常 / 灰=未配 Token 或离线 ---- */
-.sync-dot { position: fixed; top: calc(0px + env(safe-area-inset-top)); right: max(6px, calc(50% - 274px)); z-index: 55; width: 44px; height: 44px; border: none; padding: 0; background: transparent; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-body[data-level="sub"] .sync-dot { top: calc(13px + env(safe-area-inset-top)); }
-.sync-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #c4b3b9; transition: background .2s; }
-.sync-dot.ok::after { background: #35c46a; }
-.sync-dot.pending::after { background: #f0a63c; animation: dotPulse 1.4s ease-in-out infinite; }
-.sync-dot.err::after { background: #e04545; }
-.sync-dot:active { transform: scale(.9); }
-@keyframes dotPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* ---- 全局同步进度线：屏幕顶端 2px。平时不出现，只在「同步中 / 待上传 / 失败」时亮；
+   过程信息交给这条线，需要用户处理的事件交给下面的 #syncBar 横幅（可点可关） ---- */
+.sync-line { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); height: 2px; z-index: 60; pointer-events: none; overflow: hidden; }
+.sync-line::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; }
+.sync-line.busy::before { opacity: 1; background: linear-gradient(90deg, rgba(233,64,122,0), var(--primary), rgba(233,64,122,0)); background-size: 45% 100%; background-repeat: no-repeat; animation: syncFlow 1.1s linear infinite; }
+.sync-line.pending::before { opacity: 1; background: #f0a63c; }
+.sync-line.err::before { opacity: 1; background: #e04545; }
+.sync-line.ok::before { opacity: 1; background: #35c46a; }
+@keyframes syncFlow { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+body[data-motion="less"] .sync-line.busy::before, body[data-motion="off"] .sync-line.busy::before { animation: none; background: var(--primary); }
+/* 横幅出现时它自己就是状态说明，顶部进度线让位（不然会被横幅压住） */
+body.sync-banner .sync-line { display: none; }
+body.sync-banner:not([data-level="sub"]) main { padding-top: 8px; }
 /* ---- 子页返回按钮：语音/经期/设置页显示，一级页隐藏 ---- */
 header .back-btn { display: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--bg-soft); color: var(--primary); font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; align-items: center; justify-content: center; transition: transform .15s; }
 header .back-btn.show { display: flex; }
@@ -606,11 +610,12 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 body:has(#dpMask.show) .fab, body:has(#wpMask.show) .fab, body:has(#examPanel.show) .fab, body:has(#cfMask.show) .fab, body:has(#asMask.show) .fab, body:has(#tlEditMask.show) .fab, body:has(#tlComposeMask.show) .fab, body:has(#lightbox.show) .fab { opacity: 0; pointer-events: none; transform: translateY(6px) scale(.9); }
 /* 有 FAB 的页面给列表底部留白，避免遮挡最后一条记录的操作按钮 */
 #page-timeline .scroll-area, #page-wishes .scroll-area, #page-capsule .scroll-area { padding-bottom: 92px; }
-.sync-bar { display: none; width: 100%; max-width: 560px; margin: 0 auto; padding: 0 14px; }
+.sync-bar { display: none; width: 100%; max-width: 560px; margin: 0 auto; padding: env(safe-area-inset-top) 14px 0; }
 .sync-bar.show { display: block; }
 .sync-bar .inner { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; font-size: 12px; background: #fff4e5; color: #9a5b00; border: 1px solid #ffd9a8; }
 .sync-bar.err .inner { background: #fdecef; color: #b3243f; border-color: #ffc4cf; }
 .sync-bar .inner button { margin-left: auto; border: none; background: rgba(0,0,0,.06); color: inherit; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; flex-shrink: 0; }
+.sync-bar .inner button.x { margin-left: 0; background: transparent; padding: 6px 8px; font-size: 15px; font-weight: 400; line-height: 1; opacity: .7; }
 #uploadBar { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 14px); transform: translateX(-50%) translateY(8px); display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 16px; border-radius: 22px; background: rgba(74,59,64,.94); color: #fff; font-size: 12.5px; z-index: 120; opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s, visibility .2s; }
 #uploadBar.show { opacity: 1; visibility: visible; transform: translateX(-50%); }
 #uploadBar button { border: none; background: rgba(255,255,255,.18); color: #fff; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
@@ -1122,9 +1127,9 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
   <button class="back-btn" id="backBtn" onclick="goBack()" aria-label="返回" title="返回">‹</button>
   <h1 id="pageTitle">情侣小站</h1>
 </header>
-<!-- 同步状态点独立于标题栏：一级页没有标题栏，但它必须一直可见（点按=立即同步，长按=设置） -->
-<button class="sync-dot off" id="syncDot" aria-label="同步状态：点按立即同步，长按打开设置" title="同步状态"></button>
-<div class="sync-bar" id="syncBar"><div class="inner"><span id="syncBarTxt"></span><button type="button" onclick="syncNow()" id="syncBarAct">立即同步</button></div></div>
+<!-- 同步进度线独立于标题栏：一级页没有标题栏，但同步过程仍要能看见（需要处理的事件走下面的横幅） -->
+<div class="sync-line" id="syncLine" aria-hidden="true"></div>
+<div class="sync-bar" id="syncBar" role="status" aria-live="polite"><div class="inner"><span id="syncBarTxt"></span><button type="button" onclick="syncNow()" id="syncBarAct">立即同步</button><button type="button" class="x" id="syncBarClose" onclick="dismissSyncBar()" aria-label="关闭">×</button></div></div>
 
 <main>
   <!-- ============ 首页 ============ -->
@@ -2456,7 +2461,7 @@ function schedulePush() {
   pushSeq++;
   meta.pendingPush = true;
   saveMeta();
-  renderSyncDot(); // 状态点立刻转黄（待上传），不必等上传结果
+  renderSyncLine(); // 顶部进度线立刻转黄（待上传），不必等上传结果
   clearTimeout(syncTimer);
   syncTimer = setTimeout(flushPush, 2000);
 }
@@ -2523,7 +2528,7 @@ async function flushPush() {
     return markPushFail(se.text);
   } finally {
     syncing = false;
-    renderSyncDot();
+    renderSyncLine();
     // 上传在途时被新改动打断：1.5 秒后补传（旧实现要等 8 秒，期间关页面就丢改动）
     if (meta.pendingPush && !pushAuthFail && ghCfg().token && navigator.onLine !== false) {
       clearTimeout(pushRetryTimer);
@@ -2563,7 +2568,7 @@ async function pullLatest(opts) {
   } finally {
     pulling = false;
     saveMeta();
-    renderSyncDot();
+    renderSyncLine();
   }
 }
 // 进入应用 / 回到前台：先把本机改动推上去（若有），再自动拉取最新到本地
@@ -2649,8 +2654,8 @@ window.addEventListener('pageshow', (e) => {
   if (e && e.persisted) syncOnEnter().catch(err => console.warn('页面恢复同步失败：', err));
 });
 // 网络恢复：状态点回绿前顺手把待上传改动补传；断网：状态点转灰
-window.addEventListener('online', () => { renderSyncDot(); if (meta.pendingPush) flushPush().catch(() => {}); });
-window.addEventListener('offline', () => renderSyncDot());
+window.addEventListener('online', () => { renderSyncLine(); if (meta.pendingPush) flushPush().catch(() => {}); });
+window.addEventListener('offline', () => renderSyncLine());
 // 前台每 5 分钟静默刷新本地缓存，避免长时间停留看到旧数据
 setInterval(() => {
   if (document.visibilityState === 'visible' && !meta.pendingPush && !pulling && !syncing) {
@@ -6952,21 +6957,32 @@ async function renderPhotoCacheRow() {
     od.textContent = n ? `${n} 张（删除后满 3 天自动清理）` : '无';
   }
 }
-// 全局同步状态点（header 右上角）：任何页面都能一眼看出数据是否已上传
-function renderSyncDot() {
-  const d = $('syncDot'); if (!d) return;
-  let cls = 'off', tip = '未配置 Token，云端同步未启用';
-  if (ghCfg().token) {
-    if (meta.pendingPush || syncing || pulling) { cls = 'pending'; tip = '有改动待上传'; }
-    else if (S.syncError) { cls = 'err'; tip = S.syncError; }
-    else { cls = 'ok'; tip = S.lastSyncAt ? '已同步 · ' + new Date(S.lastSyncAt).toLocaleString() : '已连接，等待首次同步'; }
-    if (navigator.onLine === false) { cls = 'off'; tip = '当前离线，正在使用本地数据'; }
+// 全局同步进度线（屏幕顶端 2px）：只在「同步中 / 待上传 / 失败」时可见，成功闪 1.2 秒。
+// 需要用户处理的事件不在这里，交给下面 renderSyncBar() 的横幅（可点、可关）
+let syncLineOkAt = 0, syncLineOkTimer = null;
+function renderSyncLine() {
+  const el = $('syncLine'); if (!el) return;
+  let cls = '';
+  if (ghCfg().token && navigator.onLine !== false) {
+    if (syncing || pulling) cls = 'busy';
+    else if (meta.pendingPush) cls = 'pending';
+    else if (S.syncError) cls = 'err';
+    else cls = 'ok';
   }
-  d.className = 'sync-dot ' + cls;
-  d.title = tip;
+  if (cls === 'ok') {
+    // 只有「刚上传成功」才闪一下，避免每次 renderSyncState 都闪
+    if (!S.lastSyncAt || S.lastSyncAt === syncLineOkAt) { syncLineOkAt = S.lastSyncAt || 0; return; }
+    syncLineOkAt = S.lastSyncAt;
+    clearTimeout(syncLineOkTimer);
+    el.className = 'sync-line ok';
+    syncLineOkTimer = setTimeout(() => { el.className = 'sync-line'; }, 1200);
+    return;
+  }
+  clearTimeout(syncLineOkTimer);
+  el.className = cls ? 'sync-line ' + cls : 'sync-line';
 }
 function renderSyncState() {
-  renderSyncDot();
+  renderSyncLine();
   const el = $('syncState'); if (!el) return;
   // 未配置 Token 时优先提示缺凭证，避免把「没配 Token」误报成「网络离线」
   if (!ghCfg().token) { el.textContent = '未配置 Token，云端同步不可用'; renderSyncBar(); renderSetupHint(); return; }
@@ -6987,7 +7003,13 @@ function renderSyncState() {
   renderSyncBar();
   renderSetupHint();
 }
-// 同步状态条：待上传 / 异常常驻在 header 下方，不再只靠一个小圆点
+// 同步状态条：待上传 / 异常常驻在页头下方；用户点 × 关掉后，同一条提示不再自动弹
+let syncBarDismissed = '';
+function dismissSyncBar() {
+  const t = $('syncBarTxt');
+  syncBarDismissed = t ? t.textContent : '';
+  const bar = $('syncBar'); if (bar) bar.classList.remove('show');
+}
 function renderSyncBar() {
   const bar = $('syncBar'); if (!bar) return;
   const txt = $('syncBarTxt'), act = $('syncBarAct');
@@ -6996,7 +7018,7 @@ function renderSyncBar() {
     if (meta.pendingPush) { show = true; msg = '有改动待上传'; }
     else if (S.syncError) {
       show = true; err = true;
-      // header 条只给一句话概括 + 动作，完整原因放在「设置 → 数据与备份」里，
+      // 横幅只给一句话概括 + 动作，完整原因放在「设置 → 数据与备份」里，
       // 避免同一条错误在页头和设置页各显示一遍（更不会撑满整条横幅）
       const auth = S.syncError.indexOf('Token') >= 0;
       msg = auth ? '云端鉴权失败，同步已暂停' : '上次同步失败';
@@ -7004,12 +7026,19 @@ function renderSyncBar() {
     }
     else if (navigator.onLine === false) { show = true; msg = '当前离线，正在使用本机数据'; label = '知道了'; }
   }
+  // 手动关掉的提示：内容没变就不再打扰；内容变了（换了错误 / 新状态）自然重新出现
+  if (show && msg) {
+    if (syncBarDismissed && syncBarDismissed === msg) show = false;
+    else syncBarDismissed = '';
+  }
   bar.classList.toggle('show', show);
   bar.classList.toggle('err', err);
+  // 横幅在的时候它就是状态说明，顶部进度线让位；同时一级页少补一段安全区，避免双重留白
+  document.body.classList.toggle('sync-banner', show);
   if (!show) return;
   txt.textContent = msg;
   act.textContent = label;
-  act.onclick = label === '去设置' ? () => go('settings', null, 'l') : (label === '知道了' ? () => bar.classList.remove('show') : () => syncNow());
+  act.onclick = label === '去设置' ? () => go('settings', null, 'l') : (label === '知道了' ? () => dismissSyncBar() : () => syncNow());
 }
 async function syncNow() {
   if (!ghCfg().token) { toast('先到「设置」填 Token 再同步 🔑'); go('settings', null, 'l'); return; }
@@ -7404,15 +7433,7 @@ $('tlPlace').addEventListener('focus', () => { if (!$('tlPlace').value.trim()) r
 $('tlEditPlace').addEventListener('input', () => filterPlaceChips('tlEditPlace'));
 $('tlEditPlace').addEventListener('focus', () => { if (!$('tlEditPlace').value.trim()) renderPlaceChips('tlEditPlace'); });
 $('wallInput').addEventListener('change', onWallChange);
-// 同步点：点按立即同步，长按打开设置（手机没有右键菜单）
-(() => {
-  const b = $('syncDot'); if (!b) return;
-  let timer = null, isLong = false;
-  const cancel = () => { clearTimeout(timer); timer = null; };
-  b.addEventListener('pointerdown', () => { isLong = false; cancel(); timer = setTimeout(() => { isLong = true; go('settings', null, 'l'); }, 600); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, cancel));
-  b.addEventListener('click', e => { if (isLong) { isLong = false; e.preventDefault(); return; } syncNow(); });
-})();
+// 同步入口：顶部进度线只做「过程反馈」不可点；需要操作时由 #syncBar 横幅提供「立即同步 / 去设置」
 // 搜索防抖 150ms：避免每敲一个字符就全量重建 DOM + 重走照片缓存
 let tlSearchTimer = null;
 $('tlSearch').addEventListener('input', () => { clearTimeout(tlSearchTimer); tlSearchTimer = setTimeout(renderTimeline, 150); });
