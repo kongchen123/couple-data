@@ -16,29 +16,36 @@ const mdLabel = (ds) => {
   return d.getFullYear() === new Date().getFullYear() ? md : d.getFullYear() + '年' + md;
 };
 // 平均周期：取最近几次相邻开始日间隔，剔除 21~45 天之外的异常值；样本不足时用配置默认值
+// 兜底时强制夹到 21~45：periodCfg 来自云端数据，负数/0 会让 nextPeriod 的 while 变成死循环
+function cfgCycle() {
+  const v = Number(S.periodCfg && S.periodCfg.cycle);
+  return v >= 21 && v <= 45 ? v : 28;
+}
 function avgCycle() {
   const ps = validPeriods();
-  if (ps.length < 2) return (S.periodCfg && S.periodCfg.cycle) || 28;
+  if (ps.length < 2) return cfgCycle();
   const gaps = [];
   for (let i = 0; i < Math.min(ps.length - 1, 5); i++) {
     const g = diffDays(ps[i].start, ps[i + 1].start);
     if (g >= 21 && g <= 45) gaps.push(g);
   }
-  return gaps.length ? Math.round(gaps.reduce((s, x) => s + x, 0) / gaps.length) : (S.periodCfg && S.periodCfg.cycle) || 28;
+  return gaps.length ? Math.round(gaps.reduce((s, x) => s + x, 0) / gaps.length) : cfgCycle();
 }
 // 平均经期长度：有结束日的记录取平均（1~10 天内视为有效），否则用配置默认值
 function avgLen() {
   const ps = validPeriods().filter(p => p.end);
-  if (!ps.length) return (S.periodCfg && S.periodCfg.len) || 5;
+  const fallback = Number(S.periodCfg && S.periodCfg.len);
+  const def = fallback >= 1 && fallback <= 10 ? fallback : 5;
+  if (!ps.length) return def;
   const lens = ps.map(p => Math.max(1, diffDays(p.end, p.start) + 1)).filter(x => x <= 10);
-  return lens.length ? Math.round(lens.reduce((s, x) => s + x, 0) / lens.length) : (S.periodCfg && S.periodCfg.len) || 5;
+  return lens.length ? Math.round(lens.reduce((s, x) => s + x, 0) / lens.length) : def;
 }
 // 下次经期预测：最近一次开始日 + 平均周期；长期未记录时按周期推进到未来，避免一直显示过去的日期
 function nextPeriod() {
   const ps = validPeriods();
   if (!ps.length) return null;
   const nx = parseDay(ps[0].start);
-  const cyc = avgCycle();
+  const cyc = Math.max(21, Math.min(45, avgCycle())); // 下限兜底：cyc <= 0 会让下面的 while 永远不结束
   nx.setDate(nx.getDate() + cyc);
   const t = today0();
   while (nx < t) nx.setDate(nx.getDate() + cyc);

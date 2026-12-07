@@ -94,6 +94,7 @@ tests/                test-frontend / test-sw-click / test-webpush / test-notes
 | 语音 | `pickRecMime`(L5386)、`toggleRecord`(L5560)、`renderVoices`(L5657)、`voiceFilter`(L5326)、`toggleVoiceFav`(L5329)、`markVoiceHeard`(L5337)、`togglePlay`(L5677) |
 | 互动 | `tlReactsHtml`(L3470 附近)、`toggleLike`(L3350 附近) |
 | 设置 | `saveGhToken`(L5861)、`verifyGhToken`(L5874)、`saveRepoCfg`(L5913)、`renderWho`(L6319)、`renderDayList`(L6472) |
+| 动效 | `motionLevel`/`MOTION_KEY`(`coupleMotion`)、`animOK`、`applyMotion`/`setMotion`(设置页三档 rich/less/off)、`renderMotionRow`、`initMotion`、`staggerIn`、`animatePageEnter`(由 `go()` 末尾双 rAF 调用)、`lbFlipIn`(灯箱 FLIP) |
 | 推送 | `VAPID_PUBLIC_KEY`(L5969)、`enablePush`(L6053)、`healSubscription`(L6103) |
 | 路由 | `go`(L6592)、`pushHist`(L6513)、`enablePullRefresh`(L6660)、`onSwipe`(L2699)、`FAB_CFG`(L6530) |
 | 软考 | `EXAM_SCRIPTS`(L6551)、`ensureExamLoaded`(L6566) |

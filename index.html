@@ -773,7 +773,7 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 #asPanel, #tlEditPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15);
   /* 退场曲线：.show 移除后走 .22s ease-in（快收），进场由 .show 规则覆盖为 .28s ease-out（缓入落定） */
   transition: transform .22s cubic-bezier(.4,0,1,1); }
-#asPanel.show, #tlEditPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); transition: transform .28s cubic-bezier(.22,.9,.32,1); }
+#asPanel.show, #tlEditPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); transition: transform .32s cubic-bezier(.34,1.56,.64,1); }
 .as-title { font-size: 13px; color: var(--text-sub); text-align: center; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .as-item { display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--border-chip); background: var(--bg-soft); border-radius: var(--radius-item); padding: 12px 14px; font-size: 14.5px; font-weight: 700; color: var(--text-main); cursor: pointer; transition: background .2s, transform .15s; }
@@ -1050,6 +1050,46 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .voice-prog .track { position: relative; flex: 1; height: 6px; border-radius: 999px; background: var(--bg-bar); overflow: hidden; }
 .voice-prog .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #e9407a; border-radius: 999px; }
 .voice-time { font-size: 11px; color: var(--text-sub); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+
+/* ================= 动效增强：档位 / 首屏编排 / 骨架屏 / 按压回弹 / 氛围 =================
+   档位 data-motion：rich=默认全开 / less=只关氛围层 / off=等价系统「减弱动态效果」。
+   与下方 prefers-reduced-motion 块互为兜底，两者都别删。 */
+body[data-motion="less"] .ambient { animation: none !important; }
+body[data-motion="off"] *, body[data-motion="off"] *::before, body[data-motion="off"] *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+}
+/* 首屏与列表入场：按序淡入上浮（delay 由 JS 逐条写，最多 8 条） */
+@keyframes riseIn { from { opacity: 0; transform: translateY(12px); } }
+.rise-in { animation: riseIn .45s cubic-bezier(.22,.9,.32,1) backwards; }
+/* 骨架屏：图片未就绪时用自身背景铺微光渐变（不额外加层，避免与图片抢叠层） */
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.tl-item .photo-wrap img.photo:not(.loaded),
+.wall-item img:not(.loaded) {
+  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--bg-active) 37%, var(--bg-soft) 63%);
+  background-size: 400% 100%; animation: shimmer 1.4s linear infinite;
+}
+/* 按压回弹：只给可点元素，避免影响滚动容器 */
+nav.tabbar button, .chip, .as-item, .place-chip, .more-item, .quote-refresh, .wall-sel-fab, .tl-like, .fav-btn {
+  transition: transform .18s cubic-bezier(.2,1.5,.4,1), background .2s, color .2s, opacity .2s;
+}
+nav.tabbar button:active, .chip:active { transform: scale(.94); }
+/* 弹层：遮罩轻微模糊联动（与底部面板的过冲曲线配套） */
+#asMask.show, #tlEditMask.show, #tlComposeMask.show { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+/* 氛围层：hero 光斑缓慢漂移。只动 transform/opacity，不用 filter: blur（iOS 上会掉帧） */
+.hero .glow { position: absolute; width: 240px; height: 240px; border-radius: 50%; right: -80px; top: -90px; pointer-events: none; background: radial-gradient(circle, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 70%); opacity: .35; }
+.hero .glow.ambient { animation: drift 14s ease-in-out infinite alternate; }
+@keyframes drift { from { transform: translate3d(0,0,0) scale(1); opacity: .3; } to { transform: translate3d(-36px,26px,0) scale(1.22); opacity: .55; } }
+/* 天数翻牌：每位数一列滚动，行高必须与 .dg 的 1.1em 一致。
+   .days 改成 flex 是为了让数字列与「天」落在同一基线上（否则内联块会把行盒撑高 10px，压到下面那行） */
+.hero .days { display: flex; align-items: baseline; justify-content: center; }
+.hero .days #hDays { display: inline-flex; align-items: flex-end; }
+.hero .days .dg { display: inline-block; height: 1.1em; overflow: hidden; vertical-align: bottom; }
+.hero .days .dg-in { display: block; }
+.hero .days .dg-in i { display: block; height: 1.1em; line-height: 1.1em; font-style: normal; }
+/* 设置页：动效档位三选一 */
+.motion-row { display: flex; gap: 8px; margin: 4px 0 8px; }
+.motion-row .chip { flex: 1; justify-content: center; }
 </style>
 </head>
 <body>
@@ -1073,6 +1113,7 @@ button.exam-cell { width: 100%; cursor: pointer; }
       <div class="setup-row"><button class="btn small" onclick="go('settings', null, 'l')">去设置</button><button class="btn ghost small" onclick="dismissSetupHint()">以后再说</button></div>
     </div>
     <div class="hero">
+      <div class="glow ambient" aria-hidden="true"></div>
       <div class="names" id="hTitle">我 ♥ TA</div>
       <div class="days" id="hDaysWrap" title="长按分享"><span id="hDays">—</span><small>天</small></div>
       <div class="since" id="hSince">去「设置」里填上在一起的日子吧</div>
@@ -1376,6 +1417,15 @@ button.exam-cell { width: 100%; cursor: pointer; }
       <p class="tips" id="notifyTips">开启后，TA 更新内容时这台设备会收到系统通知。iPhone 需先把本站「添加到主屏幕」，并从主屏幕图标打开本页。</p>
       <pre class="tips" id="notifyDiag" style="display:none;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.5"></pre>
     </div>
+    <div class="card">
+      <h2>✨ 动效</h2>
+      <div class="motion-row" id="motionRow">
+        <button class="chip" data-m="rich" onclick="setMotion('rich')">丰富</button>
+        <button class="chip" data-m="less" onclick="setMotion('less')">克制</button>
+        <button class="chip" data-m="off" onclick="setMotion('off')">关闭</button>
+      </div>
+      <p class="tips">「克制」只关掉光斑这类氛围动画；「关闭」等同于系统「减弱动态效果」，页面切换与弹层也不再动画。跟随系统设置始终优先。</p>
+    </div>
   </section>
 </main>
 
@@ -1653,7 +1703,7 @@ const fmtTs = (ts) => fmtDay(new Date(ts));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const myName = () => S.me === 1 ? (S.name1 || '我') : (S.name2 || 'TA');
 // 容错：导入外部/旧版数据时字段可能是数字或 null，统一转字符串，避免整个渲染链抛错
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const touch = (o) => { o.updatedAt = Date.now(); };
 /* 轻震动反馈：Android 生效，iOS/不支持时静默跳过。只用于「操作成功」瞬间，10–30ms 短震 */
 const buzz = (ms = 20) => { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* 忽略 */ } } };
@@ -2375,20 +2425,25 @@ function importData(d) {
   return changed;
 }
 let syncTimer = null, syncing = false, pulling = false;
+let pushSeq = 0;        // 每次本机改动 +1：上传途中又有新改动时，成功后不能把 pendingPush 清掉
+let pushAuthFail = false; // 401/403/无 Token：不自动重试，避免对着失效 Token 每 8 秒打一次
 // 本机有改动：先落本地缓存，再防抖上传；断网时保留待上传标记，联网后补传
 function schedulePush() {
+  pushSeq++;
   meta.pendingPush = true;
   saveMeta();
   renderSyncDot(); // 状态点立刻转黄（待上传），不必等上传结果
   clearTimeout(syncTimer);
   syncTimer = setTimeout(flushPush, 2000);
 }
-// 上传成功 / 失败后的统一收尾
-function markPushOk(newSha) {
+// 上传成功 / 失败后的统一收尾。seq 是本轮上传开始时的改动序号：
+// 若上传途中又有新改动（pushSeq 变了），pendingPush 必须保留，交由 finally 的补传接力。
+function markPushOk(newSha, seq) {
   if (newSha) localStorage.setItem(SHA_KEY, newSha);
   S.lastSyncAt = Date.now();
   S.syncError = '';
-  meta.pendingPush = false;
+  pushAuthFail = false;
+  if (seq == null || seq === pushSeq) meta.pendingPush = false;
   persist(); renderSyncState();
   return true;
 }
@@ -2415,6 +2470,7 @@ let pushRetryTimer = null;
 async function flushPush() {
   if (syncing) return false;
   syncing = true;
+  const seq = pushSeq; // 本轮上传对应的改动序号
   try {
     let sha = localStorage.getItem(SHA_KEY);
     if (!sha) {
@@ -2422,7 +2478,7 @@ async function flushPush() {
       sha = res.sha;
       if (res.data) { importData(res.data); syncNotifyBaseline(); }
     }
-    return markPushOk(await ghPut('couple-data.json', buildPayload(), sha));
+    return markPushOk(await ghPut('couple-data.json', buildPayload(), sha), seq);
   } catch (e) {
     if (e && (e.message === 'HTTP 409' || e.message === 'HTTP 422')) {
       // 冲突（ghPut 数据文件路径直接抛上来，不再内部重传）：拉取远端 → importData 合并 →
@@ -2430,22 +2486,24 @@ async function flushPush() {
       try {
         const res = await ghGet('couple-data.json');
         if (res.data) importData(res.data); // ← 关键：重试前先合并
-        return markPushOk(await ghPut('couple-data.json', buildPayload(), res.sha));
+        return markPushOk(await ghPut('couple-data.json', buildPayload(), res.sha), seq);
       } catch (e2) {
-        // 合并重试也失败：交给外层 markPushFail（pendingPush 保留，8 秒后重试再走完整链路）
+        // 合并重试也失败：交给外层 markPushFail（pendingPush 保留，稍后重试再走完整链路）
         console.error('冲突合并重试失败：', e2);
       }
     } else {
       console.error('上传失败：', e);
     }
-    return markPushFail(sysErr(e).text);
+    const se = sysErr(e);
+    if (se.auth) pushAuthFail = true; // 401/403/未配 Token：不停自动重试，等设置页重新验证
+    return markPushFail(se.text);
   } finally {
     syncing = false;
     renderSyncDot();
-    // 上传在途时被新改动打断：排一次重试，避免改动一直滞留在本机
-    if (meta.pendingPush && ghCfg().token && navigator.onLine !== false) {
+    // 上传在途时被新改动打断：1.5 秒后补传（旧实现要等 8 秒，期间关页面就丢改动）
+    if (meta.pendingPush && !pushAuthFail && ghCfg().token && navigator.onLine !== false) {
       clearTimeout(pushRetryTimer);
-      pushRetryTimer = setTimeout(() => { if (meta.pendingPush && !syncing) flushPush().catch(() => {}); }, 8000);
+      pushRetryTimer = setTimeout(() => { if (meta.pendingPush && !syncing) flushPush().catch(() => {}); }, 1500);
     }
   }
 }
@@ -2749,24 +2807,91 @@ window.addEventListener('resize', syncCountHeight);
    存 coupleDaysRollAt 记录上次播放的日期，同一天内切页/重渲染都不再重播。
    数字过大时从 70% 处起滚（3000 天从 0 滚太拖沓）。 */
 const DAYS_ROLL_KEY = 'coupleDaysRollAt';
+/* ================= 动效档位 & 进场编排 =================
+   rich（默认）/ less（只关氛围）/ off（等价系统「减弱动态效果」）。
+   跟随系统 prefers-reduced-motion 始终优先；CSS 里另有 data-motion 兜底规则。 */
+const MOTION_KEY = 'coupleMotion';
+let motionLevel = 'rich';
+function animOK() {
+  if (motionLevel === 'off') return false;
+  try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (e) {}
+  return true;
+}
+function applyMotion(v) {
+  motionLevel = (v === 'less' || v === 'off') ? v : 'rich';
+  try { document.body.setAttribute('data-motion', motionLevel); } catch (e) {}
+  try { localStorage.setItem(MOTION_KEY, motionLevel); } catch (e) {}
+}
+function setMotion(v) {
+  applyMotion(v);
+  renderMotionRow();
+  toast(v === 'off' ? '动效已关闭' : v === 'less' ? '动效已调为「克制」' : '动效已全开 ✨');
+}
+function renderMotionRow() {
+  const row = $('motionRow');
+  if (!row) return;
+  [...row.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.m === motionLevel));
+}
+function initMotion() {
+  let v = 'rich';
+  try { v = localStorage.getItem(MOTION_KEY) || 'rich'; } catch (e) {}
+  applyMotion(v);
+}
+/* 列表入场编排：最多 8 条，逐条写 animation-delay；动画结束即清，避免下次重播 */
+function staggerIn(nodes, step) {
+  if (!animOK()) return;
+  nodes.slice(0, 8).forEach((el, i) => {
+    el.style.animationDelay = (i * step) + 'ms';
+    el.classList.add('rise-in');
+    const clear = () => { el.classList.remove('rise-in'); el.style.animationDelay = ''; };
+    // 隐藏页里动画不会跑，animationend 永远不来：加一次定时兜底，避免类名残留
+    el.addEventListener('animationend', clear, { once: true });
+    setTimeout(clear, 900 + i * step);
+  });
+}
+// 进页编排：首页只播一次（首屏），时间线与「更多」每次进页都播
+function animatePageEnter(p) {
+  const box = $('page-' + p);
+  if (!box || !animOK()) return;
+  if (p === 'home') {
+    if (box.dataset.staggerDone) return;
+    box.dataset.staggerDone = '1';
+    staggerIn([...box.querySelectorAll('.hero, .card')].filter(el => el.offsetParent !== null), 45);
+  } else if (p === 'timeline') {
+    staggerIn([...box.querySelectorAll('.tl-item')], 35);
+  } else if (p === 'more') {
+    staggerIn([...box.querySelectorAll('.more-item')], 30);
+  }
+}
+
+/* 天数翻牌：每位数字一列滚动（替代原先看不见的数字递增）。
+   列高 1.1em 必须与 CSS .hero .days .dg 的行高一致。 */
 function setDaysCounter(el, val) {
   if (!el) return;
   if (typeof val !== 'number') { el.textContent = val; return; }
   let lastDay = '';
   try { lastDay = localStorage.getItem(DAYS_ROLL_KEY) || ''; } catch (e) {}
   const today = fmtDay(new Date());
-  if (lastDay === today) { el.textContent = String(val); return; } // 今天已播过，直接显示
+  const firstToday = lastDay !== today;
+  const digits = String(val);
+  el.setAttribute('aria-label', val + ' 天');
+  el.innerHTML = digits.split('').map(() => {
+    let s = '<span class="dg"><span class="dg-in">';
+    for (let k = 0; k < 10; k++) s += '<i>' + k + '</i>';
+    return s + '</span></span>';
+  }).join('');
+  const cols = [...el.querySelectorAll('.dg')];
+  const run = animOK() && firstToday;
+  cols.forEach((col, idx) => {
+    const n = Number(digits[idx]) || 0;
+    const inner = col.querySelector('.dg-in');
+    const to = 'translateY(-' + (n * 1.1).toFixed(2) + 'em)';
+    if (!run) { inner.style.transform = to; return; }
+    inner.style.transform = 'translateY(0)';
+    inner.style.transition = 'transform .7s cubic-bezier(.22,.9,.32,1) ' + (idx * 60) + 'ms';
+    requestAnimationFrame(() => requestAnimationFrame(() => { inner.style.transform = to; }));
+  });
   try { localStorage.setItem(DAYS_ROLL_KEY, today); } catch (e) {}
-  const from = Math.max(0, Math.floor(val * 0.7)); // 大数字只滚最后 30%
-  const t0 = performance.now();
-  const DUR = 700;
-  const step = (t) => {
-    const p = Math.min(1, (t - t0) / DUR);
-    const eased = 1 - Math.pow(1 - p, 3); // ease-out cubic
-    el.textContent = String(Math.round(from + (val - from) * eased));
-    if (p < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
 }
 
 // 轨道高度跟随当前页，避免短页留大片空白
@@ -2968,7 +3093,7 @@ function onWallChange(e) {
 let wallSelectMode = false;
 const wallSelected = new Set();
 function wallTap(e, id) {
-  if (!wallSelectMode) { previewWallPhoto(id); return; }
+  if (!wallSelectMode) { previewWallPhoto(id, e.currentTarget); return; }
   if (wallSelected.has(id)) wallSelected.delete(id); else wallSelected.add(id);
   e.currentTarget.classList.toggle('sel', wallSelected.has(id));
   updateWallSelBar();
@@ -3011,6 +3136,7 @@ function renderWall() {
   document.querySelectorAll('#wallGrid img[data-photo]').forEach(async img => {
     const url = await getPhotoCached(img.getAttribute('data-photo'));
     if (url) { img.onload = () => img.classList.add('loaded'); img.src = url; if (img.complete) img.classList.add('loaded'); }
+    else img.classList.add('loaded'); // 取不到就不再闪骨架屏
   });
 }
 
@@ -3022,6 +3148,7 @@ const QUOTE_APIS = [
   { name: '一言 · 网易云热评', url: 'https://v1.hitokoto.cn/?encode=json&c=j', pick: d => d && d.hitokoto }
 ];
 let quoteLoading = false;
+let quoteTyper = null;      // 打字机定时器：换内容时先清掉
 let quoteRetryAfter = 0; // 失败后的冷却时间，避免每次 renderAll 都重试
 
 function readQuoteCache() {
@@ -3034,7 +3161,27 @@ function writeQuoteCache(q) {
   try { localStorage.setItem(QUOTE_CACHE_KEY, JSON.stringify({ date: fmtDay(new Date()), text: q.text, from: q.from || '' })); } catch (e) {}
 }
 function showQuote(q) {
-  $('quote').textContent = '「' + q.text + '」';
+  const el = $('quote');
+  if (!el) return;
+  const full = '「' + q.text + '」';
+  if (el.dataset.full === full) return; // 内容没变（renderAll 重入）不重播打字机
+  el.dataset.full = full;
+  if (quoteTyper) { clearInterval(quoteTyper); quoteTyper = null; }
+  if (!animOK() || full.length > 60) { el.textContent = full; return; }
+  let i = 0;
+  el.textContent = '';
+  quoteTyper = setInterval(() => {
+    i += 2; // 每帧 2 字，约 18 字/秒
+    el.textContent = full.slice(0, i);
+    if (i >= full.length) { clearInterval(quoteTyper); quoteTyper = null; }
+  }, 36);
+}
+// 点情话立刻显示全文（打字机中途跳过）
+function finishQuoteType() {
+  if (!quoteTyper) return;
+  clearInterval(quoteTyper); quoteTyper = null;
+  const el = $('quote');
+  if (el) el.textContent = el.dataset.full || '';
 }
 function setQuoteLoading(on) {
   const btn = $('quoteBtn');
@@ -3625,6 +3772,7 @@ function tlLoadPhotos(nodes) {
       if (memHit) { apply(memHit); return; }
       const url = await getPhotoCached(p);
       if (url) apply(url);
+      else img.classList.add('loaded'); // 取不到就不再闪骨架屏（宁可空着也别一直抖）
     });
   });
 }
@@ -4085,12 +4233,12 @@ function tlPhotosHtml(t) {
   const photos = itemPhotos(t);
   if (!photos.length) return '';
   if (photos.length === 1) {
-    return `<div class="photo-wrap${t.pw && t.ph ? '' : ' fit-contain'}" style="${t.pw && t.ph ? `aspect-ratio:${t.pw}/${t.ph}` : ''}" onclick="previewPostPhoto('${t.id}',0)"><img class="photo" src="" data-photo="${esc(photos[0])}" alt="${esc(t.author)}的照片" loading="lazy" decoding="async"></div>`;
+    return `<div class="photo-wrap${t.pw && t.ph ? '' : ' fit-contain'}" style="${t.pw && t.ph ? `aspect-ratio:${t.pw}/${t.ph}` : ''}" onclick="previewPostPhoto('${t.id}',0,this)"><img class="photo" src="" data-photo="${esc(photos[0])}" alt="${esc(t.author)}的照片" loading="lazy" decoding="async"></div>`;
   }
   const show = photos.slice(0, 9);
   const more = photos.length - show.length;
   return '<div class="tl-photos' + (show.length >= 3 && show.length !== 4 ? ' n3' : '') + '">' + show.map((p, i) =>
-    `<div class="ph${i === show.length - 1 && more > 0 ? ' more' : ''}"${i === show.length - 1 && more > 0 ? ` data-more="${more}"` : ''} onclick="previewPostPhoto('${t.id}',${i})"><img data-photo="${esc(p)}" alt="照片 ${i + 1}" loading="lazy" decoding="async"></div>`
+    `<div class="ph${i === show.length - 1 && more > 0 ? ' more' : ''}"${i === show.length - 1 && more > 0 ? ` data-more="${more}"` : ''} onclick="previewPostPhoto('${t.id}',${i},this)"><img data-photo="${esc(p)}" alt="照片 ${i + 1}" loading="lazy" decoding="async"></div>`
   ).join('') + '</div>';
 }
 /* 发布草稿：输入即存，误关或刷新后能恢复 */
@@ -4250,8 +4398,10 @@ function quickDel(key, id) {
 }
 const delTimeline = (id) => quickDel('timeline', id);
 let curWallId = null; // 当前灯箱中预览的照片墙条目（非照片墙照片为 null，不显示删除按钮）
-async function openLightbox(items, index) {
+async function openLightbox(items, index, originEl) {
   if (!items || !items.length) return;
+  // 先记下缩略图位置：等照片取回再量，那时页面可能已重排
+  const fromRect = originEl && originEl.getBoundingClientRect ? originEl.getBoundingClientRect() : null;
   lbList = items.slice();
   lbStaticCaption = '';
   lbIndex = Math.max(0, Math.min(items.length - 1, index || 0));
@@ -4262,17 +4412,38 @@ async function openLightbox(items, index) {
   curWallId = it.wallId || null;
   lbChrome(); resetLbZoom();
   $('lightbox').classList.add('show');
+  lbFlipIn(fromRect);
   ovPush('lightbox');
 }
-function previewWallPhoto(wallId) {
+/* 灯箱 FLIP：从被点的缩略图位置放大进场。
+   用完即弃的 WAAPI 动画，结束后自动交还 transform，不与 lightbox.js 的 pan/zoom 抢样式 */
+function lbFlipIn(fromRect) {
+  const im = $('lightboxImg');
+  if (!im || !fromRect || !animOK() || typeof im.animate !== 'function') return;
+  const run = () => {
+    const b = im.getBoundingClientRect();
+    if (!b.width || !b.height || !fromRect.width || !fromRect.height) return;
+    const sx = fromRect.width / b.width, sy = fromRect.height / b.height;
+    const dx = (fromRect.left + fromRect.width / 2) - (b.left + b.width / 2);
+    const dy = (fromRect.top + fromRect.height / 2) - (b.top + b.height / 2);
+    im.animate([
+      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')', opacity: .5 },
+      { transform: 'translate(0,0) scale(1,1)', opacity: 1 }
+    ], { duration: 300, easing: 'cubic-bezier(.22,.9,.32,1)' });
+  };
+  // 解码完才有真实尺寸；已解码的直接下一帧跑
+  if (im.complete && im.naturalWidth) requestAnimationFrame(run);
+  else if (im.decode) im.decode().then(() => requestAnimationFrame(run)).catch(() => {});
+}
+function previewWallPhoto(wallId, originEl) {
   const list = [...S.wall].filter(w => !w.deleted).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(w => ({ photo: w.photo, wallId: w.id }));
   const i = list.findIndex(x => x.wallId === wallId);
-  if (i >= 0) openLightbox(list, i);
+  if (i >= 0) openLightbox(list, i, originEl);
 }
-function previewPostPhoto(id, i) {
+function previewPostPhoto(id, i, originEl) {
   const it = S.timeline.find(x => x.id === id && !x.deleted);
   if (!it) return;
-  openLightbox(itemPhotos(it).map(p => ({ photo: p })), i);
+  openLightbox(itemPhotos(it).map(p => ({ photo: p })), i, originEl);
 }
 // 兼容旧调用：单张 / 照片墙
 function delWallPhoto() {
@@ -5950,7 +6121,7 @@ function askClearGhToken() {
   });
 }
 function renderSettings() {
-  renderWho(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderGhTokenState(); renderRepoCfg(); renderNotifyState();
+  renderWho(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderGhTokenState(); renderRepoCfg(); renderNotifyState(); renderMotionRow();
 }
 
 /* ================= Web Push 通知 =================
@@ -6631,6 +6802,10 @@ function go(p, btn, dir, opts) {
   if (p === 'summary') renderSummary(); // 年度小结：进入时重新统计（数据可能刚同步过来）
   if (p === 'bin') renderBin(); // 回收站：进入时重新扫墓碑（删除时间可能已过期）
   updateFab(p);
+  // 进页编排放在所有 render 之后（否则列表被上面的 renderTimeline/renderVoices 覆盖掉，动画等于没播）。
+  // 双 rAF：等本帧渲染做完再逐条写 delay（受动效档位与 reduced-motion 控制）。
+  const enterP = p;
+  requestAnimationFrame(() => requestAnimationFrame(() => animatePageEnter(enterP)));
 }
 /* ===== 滚动容器定位 + 按页滚动记忆（display:none 会丢滚动位置，返回时恢复） ===== */
 function activeScroller() {
@@ -6814,6 +6989,9 @@ $('whoBd2').addEventListener('change', () => updateBdCur('whoBd2'));
 // 默认时间线日期 = 今天；录音提示文案与 MAX_SECONDS 保持单一来源；语音播放器事件只需绑定一次
 (() => { $('tlDate').value = fmtDay(new Date()); $('recTip').textContent = `点击开始录音，最长 ${MAX_SECONDS} 秒`; renderTlTagPicker(); })();
 bindVoicePlayer();
+initMotion(); // 读回动效档位并写到 body[data-motion]，供 CSS 降级规则使用
+// 点正在打字的情话 → 立刻显示全文
+(() => { const q = $('quote'); if (q) q.addEventListener('click', finishQuoteType); })();
 // 深链接：按 hash 打开对应页（刷新 / 通知跳转 / 桌面快捷方式可直达），首条历史用 replaceState 占位
 (function bootRoute() {
   const h = (location.hash || '').replace('#', '');
@@ -6824,6 +7002,8 @@ bindVoicePlayer();
   // 深链直达 #exam：go() 里已经触发按需加载；这里不重复调用，避免二次注入
 })();
 renderAll();
+// 首屏渲染完成后再补一次进页编排：默认落地时间线不经过 go()，上面那次拿到的是空列表
+(() => { const cur = document.querySelector('.page.active'); if (cur && cur.id) animatePageEnter(cur.id.replace('page-', '')); })();
 boot().catch(err => console.error('启动同步流程异常：', err));
 
 /* ================= 键盘避让 =================
