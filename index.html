@@ -1956,10 +1956,30 @@ const ghCfg = () => {
 // Token 未配置时统一提示并拦截云端同步操作（设置页「GitHub 同步 Token」卡片里填写）
 const needToken = () => { if (ghCfg().token) return false; toast('请先到「更多 → GitHub 同步 Token」填写 Token 🔑'); return true; };
 const auth = (token) => ({ 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
-// 网络请求优先走无思私有 API（wusiFetch），不可用时回退原生 fetch
-const netFetch = (url, opt) => (typeof window.wusiFetch === 'function')
-  ? window.wusiFetch(url, opt)
-  : fetch(url, opt);
+// 网络请求优先走无思私有 API（wusiFetch），不可用时回退原生 fetch。
+// 一律套超时：国内直连 GitHub 经常「TCP 连上但不回包」，没有超时时 flushPush 的
+// syncing 标志会一直挂着 —— 表现就是顶部进度线永远在跑马灯、自动重试也不再触发。
+const NET_TIMEOUT_MS = 25000;
+const netFetch = (url, opt) => {
+  let p;
+  try {
+    p = (typeof window.wusiFetch === 'function') ? window.wusiFetch(url, opt) : fetch(url, opt);
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const t = setTimeout(() => {
+      if (done) return;
+      done = true;
+      reject(new Error('TIMEOUT'));
+    }, NET_TIMEOUT_MS);
+    Promise.resolve(p).then(
+      (r) => { if (!done) { done = true; clearTimeout(t); resolve(r); } },
+      (e) => { if (!done) { done = true; clearTimeout(t); reject(e); } }
+    );
+  });
+};
 // 字节数组 → base64（分段处理，避免大文件逐字符拼接造成的卡顿）
 function bytesToB64(bytes) {
   let bin = '';
@@ -2459,6 +2479,7 @@ function importData(d) {
 }
 let syncTimer = null, syncing = false, pulling = false;
 let pushSeq = 0;        // 每次本机改动 +1：上传途中又有新改动时，成功后不能把 pendingPush 清掉
+let syncFails = 0;      // 连续失败次数：既用来做退避，也用来把「一直连不上」从跑马灯改成静态红线
 let pushAuthFail = false; // 401/403/无 Token：不自动重试，避免对着失效 Token 每 8 秒打一次
 // 本机有改动：先落本地缓存，再防抖上传；断网时保留待上传标记，联网后补传
 function schedulePush() {
@@ -2476,6 +2497,7 @@ function markPushOk(newSha, seq) {
   S.lastSyncAt = Date.now();
   S.syncError = '';
   pushAuthFail = false;
+  syncFails = 0;
   if (seq == null || seq === pushSeq) meta.pendingPush = false;
   persist(); renderSyncState();
   return true;
@@ -2483,6 +2505,7 @@ function markPushOk(newSha, seq) {
 function markPushFail(text) {
   S.syncError = text || '本机改动待上传，联网后自动重试';
   meta.pendingPush = true;
+  syncFails++;
   persist(); renderSyncState();
   return false;
 }
@@ -2491,6 +2514,7 @@ function sysErr(e) {
   const m = (e && e.message) || '';
   const code = Number((m.match(/HTTP (\d+)/) || [])[1]);
   if (/PAYLOAD_TOO_LARGE/.test(m)) return { auth: false, text: '数据总量已超过云端单文件上限，请导出备份后清理旧记录' };
+  if (/TIMEOUT|timeout/i.test(m)) return { auth: false, text: '网络超时，稍后自动重试' };
   if (/不支持解压/.test(m)) return { auth: false, text: '当前系统不支持解压云端数据，请更新系统版本' };
   if (/缺少 GitHub Token/.test(m)) return { auth: true, text: '还没配置 Token，去设置填写后才能同步' };
   if (code === 401) return { auth: true, text: 'Token 已失效，请到设置重新填写' };
@@ -2503,6 +2527,7 @@ let pushRetryTimer = null;
 async function flushPush() {
   if (syncing) return false;
   syncing = true;
+  renderSyncLine(); // 立刻点亮「同步中」，否则请求挂住时进度线状态是陈旧的
   const seq = pushSeq; // 本轮上传对应的改动序号
   try {
     let sha = localStorage.getItem(SHA_KEY);
@@ -2533,10 +2558,12 @@ async function flushPush() {
   } finally {
     syncing = false;
     renderSyncLine();
-    // 上传在途时被新改动打断：1.5 秒后补传（旧实现要等 8 秒，期间关页面就丢改动）
+    // 上传在途时被新改动打断：成功过一次就 1.5 秒后补传；连续失败则指数退避（最多 60 秒），
+    // 免得网络长期不通时每 1.5 秒重试一次、进度线一直在跑。
     if (meta.pendingPush && !pushAuthFail && ghCfg().token && navigator.onLine !== false) {
+      const delay = Math.min(60000, 1500 * Math.pow(2, Math.min(5, syncFails)));
       clearTimeout(pushRetryTimer);
-      pushRetryTimer = setTimeout(() => { if (meta.pendingPush && !syncing) flushPush().catch(() => {}); }, 1500);
+      pushRetryTimer = setTimeout(() => { if (meta.pendingPush && !syncing) flushPush().catch(() => {}); }, delay);
     }
   }
 }
@@ -2547,6 +2574,7 @@ async function pullLatest(opts) {
   pulling = true;
   meta.pullState = 'pulling';
   saveMeta();
+  renderSyncLine();
   try {
     const res = await ghGet('couple-data.json');
     if (res.sha) localStorage.setItem(SHA_KEY, res.sha);
@@ -2559,6 +2587,7 @@ async function pullLatest(opts) {
     meta.lastPullAt = Date.now();
     meta.pullState = 'ok';
     S.syncError = '';
+    syncFails = 0;
     persist(); renderSyncState();
     if (!opts.silent) toast(changed ? '已拉取最新数据 🔄' : '已经是最新数据 ✅');
     return { ok: true, changed, empty: !res.data };
@@ -2566,6 +2595,7 @@ async function pullLatest(opts) {
     console.error('拉取失败：', e);
     meta.pullState = 'error';
     S.syncError = sysErr(e).text;
+    syncFails++;
     persist(); renderSyncState();
     if (!opts.silent) toast('拉取失败：' + sysErr(e).text + ' ⚠');
     return { ok: false, changed: false, error: e };
@@ -6986,7 +7016,7 @@ function renderSyncLine() {
   const el = $('syncLine'); if (!el) return;
   let cls = '';
   if (ghCfg().token && navigator.onLine !== false) {
-    if (syncing || pulling) cls = 'busy';
+    if (syncing || pulling) cls = syncFails >= 2 ? 'err' : 'busy';
     else if (meta.pendingPush) cls = 'pending';
     else if (S.syncError) cls = 'err';
     else cls = 'ok';
