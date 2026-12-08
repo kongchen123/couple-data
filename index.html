@@ -200,7 +200,6 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 /* 短屏压缩，尽量让首页不出现滚动 */
 @media (max-height: 760px) {
   header { padding: calc(12px + env(safe-area-inset-top)) 20px 5px; }
-  header .logo { font-size: 21px; }
   header h1 { font-size: 16px; }
     .hero { padding: 11px 14px 9px; margin-bottom: 7px; border-radius: 16px; }
   .hero .names { font-size: 14.5px; }
@@ -313,7 +312,6 @@ input:focus { border-color: #ff7e9d; }
 .wall-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg-input); }
 .wall-item img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .3s; cursor: zoom-in; }
 .wall-item img.loaded { opacity: 1; }
-.wall-del { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: none; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
 /* 灯箱内的删除按钮（照片墙照片预览时显示） */
 #lbDel { display: none; position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); border: none; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font-size: 13px; padding: 9px 22px; cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 #lbDel.show { display: inline-block; }
@@ -654,10 +652,6 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .pull-hint.ready .ico { transform: rotate(180deg); }
 .pull-hint.loading .ico { animation: tlSpin .8s linear infinite; transition: none; }
 /* ---- 时间线下拉刷新指示器：默认高度 0 不可见，下拉时撑开 ---- */
-#tlPull { display: flex; align-items: center; justify-content: center; gap: 6px; height: 0; overflow: hidden; color: var(--text-sub); font-size: 13px; transition: height .25s ease; }
-#tlPull .ico { display: inline-block; transition: transform .25s; }
-#tlPull.ready .ico { transform: rotate(180deg); } /* 达到阈值箭头翻转，暗示可松手 */
-#tlPull.loading .ico { animation: tlSpin .8s linear infinite; transition: none; }
 @keyframes tlSpin { to { transform: rotate(360deg); } }
 /* ---- 自制日期选择面板：居中模态，格内公历+农历，假期标红 ----
    为何用居中模态而不是底部弹层：它经常被底部的发布/编辑面板内部调用，
@@ -738,7 +732,6 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .bin-item .bi-text.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .bin-item .bi-media { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-sub); margin-top: 5px; }
 .bin-item .bi-media img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: none; background: var(--bg-soft); }
-.bin-item .bi-media .bm-warn { color: #e08b3a; font-size: 10.5px; }
 .bin-item .bi-act { display: flex; gap: 7px; margin-top: 8px; }
 .bin-item .bi-act button { flex: 1; border: none; border-radius: 9px; padding: 7px 0; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: transform .15s, opacity .2s; }
 .bin-item .bi-act button:active { transform: scale(.97); }
@@ -850,8 +843,6 @@ nav.tabbar { position: relative; }
 .tips { font-size: 12px; color: var(--text-sub); margin-top: 10px; line-height: 1.6; }
 .lunar-today { font-size: 12px; opacity: .85; margin-top: 5px; letter-spacing: .3px; }
 /* ---- 工具类（替代散落的内联样式） ---- */
-.row-between { display: flex; justify-content: space-between; font-size: 13px; }
-.accent { color: var(--primary); }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .btn-row.tight { margin-top: 8px; }
 .mb10 { margin-bottom: 10px; }
@@ -951,11 +942,9 @@ input:focus-visible, textarea:focus-visible { border-color: #ff7e9d; }
 .nt-toc-item.lv3 { padding-left: 30px; font-size: 12px; color: var(--text-sub); }
 .nt-toc-item:active { background: var(--bg-bar); }
 .nt-toc-item.cur { background: var(--primary-light); color: var(--primary); font-weight: 700; }
-.nt-toc-btn[hidden] { display: none; }
 .exam-panel-body code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: var(--bg-bar); border-radius: 4px; padding: 1px 4px; }
 .exam-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
 .exam-back { border: none; background: none; color: var(--primary); font-size: 13px; font-weight: 700; padding: 6px 0; cursor: pointer; flex: none; }
-.exam-h2 { font-size: 15px; font-weight: 700; }
 .exam-count { margin-left: auto; font-size: 11px; color: var(--text-sub); font-variant-numeric: tabular-nums; }
 .exam-search { margin-bottom: 10px; }
 .exam-kp-area { font-size: 11px; color: var(--text-faint); margin: 10px 0 6px; }
@@ -1737,6 +1726,9 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const myName = () => S.me === 1 ? (S.name1 || '我') : (S.name2 || 'TA');
 // 容错：导入外部/旧版数据时字段可能是数字或 null，统一转字符串，避免整个渲染链抛错
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* 内联 handler 里的字符串参数：HTML 实体会在 JS 解析之前被还原，
+   所以 esc() 的 &#39; 反而会把字符串截断 —— 这里必须按 JS 字符串字面量转义。 */
+const escJs = (s) => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\x22').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/</g, '\\x3C').replace(/&/g, '\\x26');
 const touch = (o) => { o.updatedAt = Date.now(); };
 /* 轻震动反馈：Android 生效，iOS/不支持时静默跳过。只用于「操作成功」瞬间，10–30ms 短震 */
 const buzz = (ms = 20) => { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* 忽略 */ } } };
@@ -2895,7 +2887,7 @@ function applyMotion(v, persist) {
 function setMotion(v) {
   applyMotion(v, true);
   renderMotionRow();
-  startHeroFx(); // 档位切换即时生效：rich 重开、less/off 立刻停
+  startPetals(); // 档位切换即时生效：rich 重开、less/off 立刻停
   toast(v === 'off' ? '动效已关闭' : v === 'less' ? '动效已调为「克制」' : (sysReduced() ? '已按你的选择强制播放 ✨' : '动效已全开 ✨'));
 }
 function renderMotionRow() {
@@ -2921,12 +2913,12 @@ function initMotion() {
   if (auto) v = sysReduced() ? 'off' : 'rich';
   applyMotion(v, !auto); // 自动判定不落盘，避免把「跟随系统」写死成用户选择
   renderMotionRow();
-  startHeroFx();
+  startPetals();
 }
 /* 首页 hero 花瓣层：canvas 绘制，只走 transform/alpha，~30fps，页面不可见或非 rich 档自动停。 */
-let heroFxRaf = 0, heroFxParts = [], heroFxSize = { w: 0, h: 0, dpr: 0 }, heroFxLast = 0, heroFxPainted = false;
-function heroFxSeed(w, h) {
-  heroFxParts = new Array(40).fill(0).map(() => ({
+let petalRaf = 0, petalParts = [], petalSize = { w: 0, h: 0, dpr: 0 }, petalLast = 0, petalPainted = false;
+function petalSeed(w, h) {
+  petalParts = new Array(40).fill(0).map(() => ({
     x: Math.random() * w,
     y: Math.random() * h,
     r: 5 + Math.random() * 7,          // 5~12px：再小就只剩噪点了
@@ -2939,9 +2931,9 @@ function heroFxSeed(w, h) {
     warm: Math.random() < 0.6          // 六成粉、四成白
   }));
 }
-function heroFxDraw(ctx, w, h) {
+function petalDraw(ctx, w, h) {
   ctx.clearRect(0, 0, w, h);
-  for (const p of heroFxParts) {
+  for (const p of petalParts) {
     ctx.fillStyle = p.warm ? '#ee5c92' : '#ffffff';
     p.phase += 0.016;
     p.y += p.vy;
@@ -2962,45 +2954,45 @@ function heroFxDraw(ctx, w, h) {
   }
   ctx.globalAlpha = 1;
 }
-function heroFxTick(ts) {
-  heroFxRaf = requestAnimationFrame(heroFxTick);
+function petalTick(ts) {
+  petalRaf = requestAnimationFrame(petalTick);
   const cv = $('petalFx');
   const page = $('page-home');
   if (!cv || !page) return;
   if (!page.classList.contains('active')) {          // 离开首页：擦掉最后一帧，免得花瓣定格在别的页面上
-    if (heroFxPainted) { const c0 = cv.getContext('2d'); if (c0) c0.clearRect(0, 0, heroFxSize.w, heroFxSize.h); heroFxPainted = false; }
+    if (petalPainted) { const c0 = cv.getContext('2d'); if (c0) c0.clearRect(0, 0, petalSize.w, petalSize.h); petalPainted = false; }
     return;
   }
   if (document.hidden) return;                       // 后台只暂停，回来接着飘
-  if (ts - heroFxLast < 32) return; // 约 30fps，省电
-  heroFxLast = ts;
+  if (ts - petalLast < 32) return; // 约 30fps，省电
+  petalLast = ts;
   const rect = cv.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(rect.width), h = Math.round(rect.height);
-  if (heroFxSize.w !== w || heroFxSize.h !== h || heroFxSize.dpr !== dpr) {
-    heroFxSize = { w, h, dpr };
+  if (petalSize.w !== w || petalSize.h !== h || petalSize.dpr !== dpr) {
+    petalSize = { w, h, dpr };
     cv.width = Math.round(w * dpr);
     cv.height = Math.round(h * dpr);
     const c = cv.getContext('2d');
     if (!c) return;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    heroFxSeed(w, h);
+    petalSeed(w, h);
   }
   const ctx = cv.getContext('2d');
-  if (ctx) { heroFxDraw(ctx, w, h); heroFxPainted = true; }
+  if (ctx) { petalDraw(ctx, w, h); petalPainted = true; }
 }
-function stopHeroFx() {
-  if (heroFxRaf) cancelAnimationFrame(heroFxRaf);
-  heroFxRaf = 0;
+function stopPetals() {
+  if (petalRaf) cancelAnimationFrame(petalRaf);
+  petalRaf = 0;
   const cv = $('petalFx');
   if (cv) { const c = cv.getContext('2d'); if (c) c.clearRect(0, 0, cv.width, cv.height); }
-  heroFxPainted = false;
+  petalPainted = false;
 }
-function startHeroFx() {
-  stopHeroFx();
+function startPetals() {
+  stopPetals();
   if (!animOK() || motionLevel === 'less') return; // off / 克制档 / 系统减弱动态效果 → 不启动
-  heroFxRaf = requestAnimationFrame(heroFxTick);
+  petalRaf = requestAnimationFrame(petalTick);
 }
 
 /* 列表入场编排：逐条写 animation-delay；动画结束即清，并用 dataset.rose 记「已播过」 */
@@ -3334,7 +3326,7 @@ function renderWall() {
   const list = [...S.wall].filter(w => !w.deleted).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   if (!list.length) { grid.innerHTML = '<div class="wall-empty">还没有照片<br>点右上角 ＋ 上传你们的合影吧</div>'; return; }
   grid.innerHTML = list.map(w =>
-    `<div class="wall-item${wallSelected.has(w.id) ? ' sel' : ''}" data-id="${esc(w.id)}" onclick="wallTap(event,'${w.id}')"><img data-photo="${esc(w.photo)}" alt="照片墙照片" loading="lazy" decoding="async"><time>${esc(fmtTs(w.createdAt))}</time><span class="sel-mark">✓</span></div>`
+    `<div class="wall-item${wallSelected.has(w.id) ? ' sel' : ''}" data-id="${esc(w.id)}" onclick="wallTap(event,'${escJs(w.id)}')"><img data-photo="${esc(w.photo)}" alt="照片墙照片" loading="lazy" decoding="async"><time>${esc(fmtTs(w.createdAt))}</time><span class="sel-mark">✓</span></div>`
   ).join('');
   // 惰性加载：只取快进视口的缩略图（内存 → IndexedDB → 云端 _s.jpg → 老图回退原图）
   observePhotos(grid);
@@ -4183,7 +4175,7 @@ function tlReactsHtml(t) {
   const listHtml = replies.map(r => {
     const own = r.author === me;
     const acts = own
-      ? `<span class="rp-acts"><button class="rp-act" type="button" onclick="tlReplyEditOpen('${esc(tid)}','${esc(r.id)}')">编辑</button><button class="rp-act" type="button" onclick="delReply('${esc(r.id)}')">删除</button></span>`
+      ? `<span class="rp-acts"><button class="rp-act" type="button" onclick="tlReplyEditOpen('${escJs(tid)}','${escJs(r.id)}')">编辑</button><button class="rp-act" type="button" onclick="delReply('${esc(r.id)}')">删除</button></span>`
       : '';
     return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${esc(r.author)}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
   }).join('');
@@ -4191,7 +4183,7 @@ function tlReactsHtml(t) {
   // 右下角操作条：♥ + 评论入口
   let likeHtml = '';
   if (allowLike) {
-    likeHtml = `<button class="tl-like${mine ? ' on' : ''}" type="button" onclick="toggleLike('${esc(tid)}')" aria-label="${mine ? '取消点赞' : '点赞'}"><span class="ic">${mine ? '❤' : '♡'}</span>${cnt ? cnt : ''}</button>`;
+    likeHtml = `<button class="tl-like${mine ? ' on' : ''}" type="button" onclick="toggleLike('${escJs(tid)}')" aria-label="${mine ? '取消点赞' : '点赞'}"><span class="ic">${mine ? '❤' : '♡'}</span>${cnt ? cnt : ''}</button>`;
   } else if (cnt) {
     likeHtml = `<span class="tl-like on static"><span class="ic">❤</span>${cnt}</span>`;
   }
@@ -4199,7 +4191,7 @@ function tlReactsHtml(t) {
   if (allowReply && tlReplyOpenId !== tid) {
     replyBtn = atMax
       ? `<span class="tl-reply-btn static" title="每人最多 ${REPLY_MAX_PER_USER} 条"><span class="ic">💬</span>${cntMine} 条</span>`
-      : `<button class="tl-reply-btn" type="button" onclick="tlReplyOpen('${esc(tid)}')"><span class="ic">💬</span>${cnt ? (cntMine ? '再评一句' : '评论') : '评论'}</button>`;
+      : `<button class="tl-reply-btn" type="button" onclick="tlReplyOpen('${escJs(tid)}')"><span class="ic">💬</span>${cnt ? (cntMine ? '再评一句' : '评论') : '评论'}</button>`;
   }
   const bar = (likeHtml || replyBtn) ? `<div class="tl-react">${likeHtml}${replyBtn}</div>` : '';
   // 地点并入互动操作条同一行（左地点右按钮）；无互动条时地点独占一行（solo 保持间距）
@@ -4220,8 +4212,8 @@ function tlReactsHtml(t) {
     const ph = atMax ? '已达 ' + REPLY_MAX_PER_USER + ' 条上限' : '写一句…';
     inputHtml = `<div class="tl-reply-edit">`
       + `<input class="tl-reply-input" type="text" maxlength="${REPLY_MAX_LEN}" value="${esc(prefill)}" placeholder="${ph}" aria-label="评论内容"${atMax ? ' disabled' : ''}>`
-      + `<button class="tl-reply-send" type="button" onclick="tlReplySubmit('${esc(tid)}')"${atMax ? ' disabled' : ''}>${editing ? '保存' : '发送'}</button>`
-      + `<button class="tl-reply-cancel" type="button" onclick="tlReplyCancel('${esc(tid)}')">取消</button>`
+      + `<button class="tl-reply-send" type="button" onclick="tlReplySubmit('${escJs(tid)}')"${atMax ? ' disabled' : ''}>${editing ? '保存' : '发送'}</button>`
+      + `<button class="tl-reply-cancel" type="button" onclick="tlReplyCancel('${escJs(tid)}')">取消</button>`
       + `</div>`;
   }
 
@@ -4236,7 +4228,7 @@ function tlItemHtml(t) {
   const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
   const isTheirNew = theirFreshIds.includes(t.id); // 对方发的、本机还没看过：标「新」
   const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
-  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${t.id}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${escJs(t.id)}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
 }
 
 function tlFindItemEl(root, id) {
@@ -4388,6 +4380,53 @@ function tlIncrementalUpdate(it) {
   return true;
 }
 
+/* 增量刷新：导入合并（5 分钟 pull）后条目顺序通常没变，只有少数几条 updatedAt 变了。
+   这时整表重建纯属浪费 —— 结构一致就只替换变化的那几条，返回 true。 */
+function tlTryPatch(list) {
+  const root = $('tlList');
+  if (!root || !tlUnits.length || !tlRenderedCount) return false;
+  if (tlFilter || ($('tlSearch').value || '').trim()) return false;
+  const next = [];
+  let curM = null;
+  list.forEach(t => {
+    const m = (t.date || '').slice(0, 7) || '未知时间';
+    if (m !== curM) { next.push({ m }); curM = m; }
+    next.push({ t });
+  });
+  // 结构必须完全一致：月份头位置相同、条目 id 顺序相同，否则交给全量渲染
+  if (next.length !== tlUnits.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const a = next[i], b = tlUnits[i];
+    if ((a.m === undefined) !== (b.m === undefined)) return false;
+    if (a.m !== undefined) { if (a.m !== b.m) return false; }
+    else if (!b.t || a.t.id !== b.t.id) return false;
+  }
+  // 找出真正变化的条目（一切改动都会 touch()，updatedAt 是权威判据）
+  const changed = [];
+  for (let i = 0; i < next.length; i++) {
+    const u = next[i];
+    if (u.m !== undefined) continue;
+    if (tlUnits[i].t.updatedAt === u.t.updatedAt) continue;
+    if (tlUnits[i].t.date !== u.t.date) return false; // 换月会改变分组，回退全量
+    changed.push(i);
+  }
+  if (!changed.length) { tlUnits = next; return true; } // 数据有变动但展示等价（如标量同步）
+  if (changed.length > 40 || changed.length * 3 > next.length) return false; // 变化太多，全量更快
+  // 先把所有目标节点找到再动手，避免替换一半失败留下半新半旧的列表
+  const targets = changed.map(i => tlFindItemEl(root, tlUnits[i].t.id));
+  if (targets.some(el => !el)) return false;
+  const newNodes = [];
+  changed.forEach((i, k) => {
+    const node = tlStdNode(next[i].t);
+    if (node) { targets[k].replaceWith(node); newNodes.push(node); }
+  });
+  tlUnits = next;
+  tlRenderedCount = tlRenderPos;
+  calibrateTlClamp(newNodes);
+  tlLoadPhotos(newNodes);
+  return true;
+}
+
 function renderTimeline() {
   // 增量渲染已改好 DOM：统计卡仍需刷新（它算的是全量数据），列表则不重建
   if (tlSkipRender) { tlSkipRender = 0; renderTlStats(); return; }
@@ -4416,6 +4455,8 @@ function renderTimeline() {
   // 列表已按日期倒序，同月记录必然相邻，直接顺序分组
   // 拼成 tlUnits（月份头 + 记录交错的线性序列），分批渲染与增量插入共用这一份结构
   const sig = (kw || '') + '\u0001' + (tlFilter || '');
+  // 同一视图下（导入合并、定时拉取）通常只有个别条目变化：能局部换就绝不整表重建
+  if (sig === tlLastSig && tlRenderedCount > 0 && !kw && !tlFilter && tlTryPatch(list)) return;
   const keepCount = (sig === tlLastSig && tlRenderedCount > 0) ? tlRenderedCount : TL_PAGE; // 筛选未变则保持已展开量
   tlLastSig = sig;
   tlUnits = [];
@@ -4718,12 +4759,12 @@ function tlPhotosHtml(t) {
   const photos = itemPhotos(t);
   if (!photos.length) return '';
   if (photos.length === 1) {
-    return `<div class="photo-wrap${t.pw && t.ph ? '' : ' fit-contain'}" style="${t.pw && t.ph ? `aspect-ratio:${t.pw}/${t.ph}` : ''}" onclick="previewPostPhoto('${t.id}',0,this)"><img class="photo" src="" data-photo="${esc(photos[0])}" alt="${esc(t.author)}的照片" loading="lazy" decoding="async"></div>`;
+    return `<div class="photo-wrap${t.pw && t.ph ? '' : ' fit-contain'}" style="${t.pw && t.ph ? `aspect-ratio:${t.pw}/${t.ph}` : ''}" onclick="previewPostPhoto('${escJs(t.id)}',0,this)"><img class="photo" src="" data-photo="${esc(photos[0])}" alt="${esc(t.author)}的照片" loading="lazy" decoding="async"></div>`;
   }
   const show = photos.slice(0, 9);
   const more = photos.length - show.length;
   return '<div class="tl-photos' + (show.length >= 3 && show.length !== 4 ? ' n3' : '') + '">' + show.map((p, i) =>
-    `<div class="ph${i === show.length - 1 && more > 0 ? ' more' : ''}"${i === show.length - 1 && more > 0 ? ` data-more="${more}"` : ''} onclick="previewPostPhoto('${t.id}',${i},this)"><img data-photo="${esc(p)}" alt="照片 ${i + 1}" loading="lazy" decoding="async"></div>`
+    `<div class="ph${i === show.length - 1 && more > 0 ? ' more' : ''}"${i === show.length - 1 && more > 0 ? ` data-more="${more}"` : ''} onclick="previewPostPhoto('${escJs(t.id)}',${i},this)"><img data-photo="${esc(p)}" alt="照片 ${i + 1}" loading="lazy" decoding="async"></div>`
   ).join('') + '</div>';
 }
 /* 发布草稿：输入即存，误关或刷新后能恢复 */
@@ -4798,7 +4839,7 @@ function renderPlaceChips(targetInput) {
   if (!box || !ipt) return;
   const hist = loadPlaceHist();
   if (!hist.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.innerHTML = hist.map(p => `<button type="button" class="place-chip" data-place="${esc(p)}" onclick="pickPlaceChip('${targetInput}', this)">📍 ${esc(p)}</button>`).join('');
+  box.innerHTML = hist.map(p => `<button type="button" class="place-chip" data-place="${esc(p)}" onclick="pickPlaceChip('${escJs(targetInput)}', this)">📍 ${esc(p)}</button>`).join('');
   box.style.display = 'flex';
   // 弹出 chips 不打断输入：焦点还给输入框，键盘保持/恢复
   refocusPlace(targetInput);
@@ -4813,7 +4854,7 @@ function filterPlaceChips(targetInput) {
   const hist = loadPlaceHist();
   const hits = q ? hist.filter(p => p.toLowerCase().includes(q)) : hist;
   if (!hits.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.innerHTML = hits.map(p => `<button type="button" class="place-chip" data-place="${esc(p)}" onclick="pickPlaceChip('${targetInput}', this)">📍 ${esc(p)}</button>`).join('');
+  box.innerHTML = hits.map(p => `<button type="button" class="place-chip" data-place="${esc(p)}" onclick="pickPlaceChip('${escJs(targetInput)}', this)">📍 ${esc(p)}</button>`).join('');
   box.style.display = 'flex';
 }
 // chip 带了 data-place（防「📍 」前缀混入），点击直接取属性值
@@ -4987,10 +5028,10 @@ function openActionSheet(id) {
   if (!it) return;
   $('asTitle').textContent = (it.text || '📷 照片记录').slice(0, 30);
   $('asList').innerHTML =
-    `<button class="as-item" onclick="tlEditOpen('${id}')"><span class="ico">✏️</span>编辑内容</button>` +
-    `<button class="as-item" onclick="asShare('${id}')"><span class="ico">📤</span>分享这条</button>` +
-    `<button class="as-item" onclick="tlCopy('${id}')"><span class="ico">📋</span>复制文字</button>` +
-    `<button class="as-item danger" onclick="asDel('${id}')"><span class="ico">🗑</span>删除记录</button>`;
+    `<button class="as-item" onclick="tlEditOpen('${escJs(id)}')"><span class="ico">✏️</span>编辑内容</button>` +
+    `<button class="as-item" onclick="asShare('${escJs(id)}')"><span class="ico">📤</span>分享这条</button>` +
+    `<button class="as-item" onclick="tlCopy('${escJs(id)}')"><span class="ico">📋</span>复制文字</button>` +
+    `<button class="as-item danger" onclick="asDel('${escJs(id)}')"><span class="ico">🗑</span>删除记录</button>`;
   $('asMask').classList.add('show');
   $('asPanel').classList.add('show');
   ovPush('sheet');
@@ -5160,7 +5201,7 @@ function renderTlEditPreview() {
   const total = kept.length + tlEditAdded.length;
   box.classList.toggle('show', total > 0);
   box.innerHTML = kept.map((p, i) =>
-    `<div class="thumb" data-photo="${esc(p)}" onclick="openEditPreviewOrig('${esc(p)}',${i})"><img alt="已有照片 ${i + 1}">` +
+    `<div class="thumb" data-photo="${esc(p)}" onclick="openEditPreviewOrig('${escJs(p)}',${i})"><img alt="已有照片 ${i + 1}">` +
       `<span class="ord">${i + 1}</span><button class="x" onclick="event.stopPropagation();tlEditRemoveOrig(this)" aria-label="移除这张">✕</button></div>`
   ).join('') + tlEditAdded.map((x, i) =>
     `<div class="thumb" onclick="openEditPreviewAdded(${i})"><img src="${x.dataUrl}" alt="新照片 ${i + 1}">` +
@@ -5470,8 +5511,8 @@ function renderBin() {
           <div class="bi-text clamp2">${esc(g.text(x))}</div>
           ${media}
           <div class="bi-act">
-            <button class="ba-restore" onclick="restoreBinItem('${r.key}','${esc(x.id)}')">↩ 恢复</button>
-            <button class="ba-purge" onclick="purgeBinItem('${r.key}','${esc(x.id)}')">彻底删除</button>
+            <button class="ba-restore" onclick="restoreBinItem('${escJs(r.key)}','${escJs(x.id)}')">↩ 恢复</button>
+            <button class="ba-purge" onclick="purgeBinItem('${escJs(r.key)}','${escJs(x.id)}')">彻底删除</button>
           </div>
         </div>`;
       }).join('')}
@@ -5729,12 +5770,12 @@ function wishItemHtml(w, showRoll, freshWish) {
   const overdue = due && !w.done && due < fmtDay(new Date());
   const dueSoon = due && !w.done && !overdue && diffDays(due, fmtDay(new Date())) <= 3;
   return `<div class="wish-item${w.id === freshWish ? ' anim-new' : ''}${w.done ? ' done' : ''}${showRoll || overdue ? ' overdue' : ''}">`
-    + `<input type="checkbox" ${w.done ? 'checked' : ''} onchange="toggleWish('${w.id}')">`
+    + `<input type="checkbox" ${w.done ? 'checked' : ''} onchange="toggleWish('${escJs(w.id)}')">`
     + `<span class="text">${esc(w.text)}</span>`
     + (due ? `<span class="wish-due${overdue ? ' od' : ''}${dueSoon ? ' soon' : ''}">📅 ${due.slice(5)}</span>` : '')
     + (w.tag ? `<span class="wish-tag">${esc(w.tag)}</span>` : '')
-    + (showRoll ? `<button class="wish-roll" onclick="wishRollover('${w.id}')">顺延</button>` : '')
-    + `<button class="x-del" onclick="delWish('${w.id}')" aria-label="删除">✕</button></div>`;
+    + (showRoll ? `<button class="wish-roll" onclick="wishRollover('${escJs(w.id)}')">顺延</button>` : '')
+    + `<button class="x-del" onclick="delWish('${escJs(w.id)}')" aria-label="删除">✕</button></div>`;
 }
 /* ---- 时间段弹层：‹ 年 › + 整年 + 12 个月，选完即关 ---- */
 function openWishPeriod() {
@@ -5928,13 +5969,13 @@ function renderCapsules() {
 // 会话内「已拆开」的胶囊 id 集合（不持久化：每次进来重新演一遍拆信）
 let capOpenIds = new Set();
 function capOpenHtml(c, withAnim) {
-  return `<div class="capsule-item${withAnim ? ' anim-new' : ''}" data-cap="${esc(c.id)}"><div class="meta"><span class="badge open">已解锁</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${linkify(c.text)}</div><div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div></div>`;
+  return `<div class="capsule-item${withAnim ? ' anim-new' : ''}" data-cap="${esc(c.id)}"><div class="meta"><span class="badge open">已解锁</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${escJs(c.id)}')">✕</button><div class="text">${linkify(c.text)}</div><div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div></div>`;
 }
 function capSealedHtml(c) {
-  return `<div class="capsule-item sealed-ready" onclick="capOpen('${c.id}')"><div class="meta"><span class="badge open">💌 已可拆开</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><div class="text cap-tease">有一封信已到拆开的时间…</div><div class="cap-open-btn">✨ 拆开这封信</div></div>`;
+  return `<div class="capsule-item sealed-ready" onclick="capOpen('${escJs(c.id)}')"><div class="meta"><span class="badge open">💌 已可拆开</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><div class="text cap-tease">有一封信已到拆开的时间…</div><div class="cap-open-btn">✨ 拆开这封信</div></div>`;
 }
 function capLockedHtml(c) {
-  return `<div class="capsule-item locked"><div class="meta"><span class="badge lock">🔒 ${c.daysLeft} 天后开启</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${c.id}')">✕</button><div class="text">${esc(blurText(c.text))}</div><div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div></div>`;
+  return `<div class="capsule-item locked"><div class="meta"><span class="badge lock">🔒 ${c.daysLeft} 天后开启</span><span>${esc(c.author || '')} · ${fmtTs(c.createdAt)} 封存</span></div><button class="x-del corner-del" onclick="delCapsule('${escJs(c.id)}')">✕</button><div class="text">${esc(blurText(c.text))}</div><div class="meta" style="margin-top:6px"><span>解锁日：${esc(c.unlockAt)}</span></div></div>`;
 }
 // 拆信：加入已开集合 → 重渲染出全文（带展开动画）+ 震动
 function capOpen(id) {
@@ -6361,15 +6402,15 @@ function renderVoices() {
       ? `<div class="voice-static"><i style="width:${Math.min(100, Math.max(4, durSec / MAX_SECONDS * 100)).toFixed(1)}%"></i></div>`
       : '';
     return `<div class="voice-item${v.id === freshVoice ? ' anim-new' : ''}${isPlaying ? ' playing' : ''}${whoCls}${theirFreshIds.includes(v.id) ? ' their-new' : ''}${voiceFav(v) ? ' is-fav' : ''}">
-      <button class="play-btn${isLoading ? ' loading' : ''}" onclick="togglePlay('${v.id}')" aria-label="${isPaused ? '继续播放' : (isPlaying ? '暂停语音' : '播放语音')}">${ico}</button>
+      <button class="play-btn${isLoading ? ' loading' : ''}" onclick="togglePlay('${escJs(v.id)}')" aria-label="${isPaused ? '继续播放' : (isPlaying ? '暂停语音' : '播放语音')}">${ico}</button>
       <div class="voice-msg">
         <div class="who"><span class="who-tag">${whoTag}</span>${whoName}<span class="dur">${fmtSecMin1(durSec)}</span></div>
         <div class="sub">${fmtTs(v.createdAt)}${voiceHeard(v) ? ' · 已听' : ''}</div>
       </div>
       ${wave}
       <div class="voice-acts">
-        <button class="fav-btn" onclick="toggleVoiceFav('${v.id}')" aria-label="${voiceFav(v) ? '取消精选' : '加入精选'}">${voiceFav(v) ? '⭐' : '☆'}</button>
-        <button class="x-del" onclick="delVoice('${v.id}')" aria-label="删除这条语音">✕</button>
+        <button class="fav-btn" onclick="toggleVoiceFav('${escJs(v.id)}')" aria-label="${voiceFav(v) ? '取消精选' : '加入精选'}">${voiceFav(v) ? '⭐' : '☆'}</button>
+        <button class="x-del" onclick="delVoice('${escJs(v.id)}')" aria-label="删除这条语音">✕</button>
       </div>
       ${actRow}
       ${prog}
@@ -7120,7 +7161,7 @@ function refreshCacheUI() {
 function renderDayList() {
   const list = S.customDays.filter(d => !d.deleted);
   $('dayList').innerHTML = list.length
-    ? list.map(d => `<div class="day-item"><span>📅 ${esc(d.name)}</span><span class="d">${esc(d.date)}</span><button class="btn danger" onclick="removeDay('${d.id}')">删除</button></div>`).join('')
+    ? list.map(d => `<div class="day-item"><span>📅 ${esc(d.name)}</span><span class="d">${esc(d.date)}</span><button class="btn danger" onclick="removeDay('${escJs(d.id)}')">删除</button></div>`).join('')
     : '<div class="empty"><i class="ico">📅</i>还没有自定义纪念日</div>';
 }
 function addDay() {

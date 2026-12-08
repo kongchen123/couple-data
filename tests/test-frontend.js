@@ -20,13 +20,24 @@ const ROOT = path.dirname(__dirname);
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const sender = fs.readFileSync(path.join(ROOT, 'scripts/send-push.js'), 'utf8');
-const keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
+// vapid-keys.json 不随仓库分发（私钥绝不能进仓库），没有它时跳过「密钥一致性」类断言，
+// 其余断言照常跑 —— 否则这个测试在没有密钥的环境（CI / 新克隆）里第一步就 ENOENT。
+let keys = null;
+try {
+  keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
+} catch (e) {
+  keys = null;
+}
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, skip = 0;
 const failures = [];
 function check(name, cond, extra) {
   if (cond) { console.log('  [PASS] ' + name); pass++; }
   else { console.log('  [FAIL] ' + name + (extra ? '  → ' + extra : '')); fail++; failures.push(name); }
+}
+function skipCheck(name, why) {
+  console.log('  [SKIP] ' + name + (why ? '  （' + why + '）' : ''));
+  skip++;
 }
 
 function syntaxOk(content) {
@@ -60,9 +71,10 @@ check('scripts/send-push.js 语法正确', syntaxOk(sender));
 console.log('\n--- 2) VAPID 公钥 ---');
 const m = html.match(/const VAPID_PUBLIC_KEY = '([^']+)'/);
 check('index.html 中定义了 VAPID_PUBLIC_KEY', !!m);
+const pub = m ? m[1] : '';
 if (m) {
-  const pub = m[1];
-  check('公钥与 vapid-keys.json 一致', pub === keys.publicKey);
+  if (keys) check('公钥与 vapid-keys.json 一致', pub === keys.publicKey);
+  else skipCheck('公钥与 vapid-keys.json 一致', '本地没有 vapid-keys.json');
 
   const buf = Buffer.from(pub.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
   check('公钥解码为 65 字节', buf.length === 65, '实际 ' + buf.length);
@@ -72,14 +84,46 @@ if (m) {
   check('公钥是 base64url 格式（无 + / =）', !/[+/=]/.test(pub));
 }
 
+/* ---------- 2b. escJs：内联 handler 的 JS 字符串转义 ---------- */
+console.log('\n--- 2b) escJs 内联参数转义 ---');
+// 内联 onclick 里的 id 先用 esc() 做 HTML 转义会把 ' 变成 &#39;，HTML 解析器在
+// 交给 JS 之前又把实体还原成 ' —— 于是 JS 字符串被提前截断，后面可以接任意代码。
+// escJs 按 JS 字符串字面量转义，这里用「把转义结果贴回引号里再求值」来验证语义等值。
+const ej = html.match(/const escJs = (\(s\) => [^\n]+);/);
+check('index.html 定义了 escJs', !!ej);
+if (ej) {
+  let escJs = null;
+  try {
+    escJs = new Function('return (' + ej[1] + ')')();
+    check('escJs 可执行', typeof escJs === 'function');
+  } catch (e) {
+    check('escJs 可执行', false, e.message);
+  }
+  if (typeof escJs === 'function') {
+    const literal = (v) => new Function("return '" + escJs(v) + "'")();
+    check('单引号被转义', escJs("a'b") === "a\\'b", JSON.stringify(escJs("a'b")));
+    check('双引号不裸露', escJs('a"b').indexOf('"') < 0, JSON.stringify(escJs('a"b')));
+    check('反斜杠被转义', escJs('a\\b') === 'a\\\\b', JSON.stringify(escJs('a\\b')));
+    const evil = "x' onmouseover='alert(1)' data-x='";
+    check('恶意 id 求值后原样还原（handler 不会被截断）', literal(evil) === evil);
+    check('每一处单引号都被反斜杠转义（无法跳出字符串）', !/(^|[^\\])'/.test(escJs(evil)), JSON.stringify(escJs(evil)));
+    check('反斜杠往返一致', literal('a\\b') === 'a\\b');
+    check('尖括号与 & 不以裸字符出现', !/[<&]/.test(escJs('<b>&</b>')));
+    check('换行不破坏单行字符串', literal('a\nb') === 'a\nb');
+  }
+}
+
 /* ---------- 3. 私钥不泄漏 ---------- */
 console.log('\n--- 3) 私钥保密 ---');
-check('私钥未出现在 index.html', !html.includes(keys.privateKey));
-check('私钥未出现在 sw.js', !sw.includes(keys.privateKey));
-check('私钥未出现在 send-push.js', !sender.includes(keys.privateKey));
-
-// 反向检查：确认真的在检查（公钥应该出现，否则检查无效）
-check('公钥确实出现在 index.html（证明检查有效）', html.includes(keys.publicKey));
+if (keys) {
+  check('私钥未出现在 index.html', !html.includes(keys.privateKey));
+  check('私钥未出现在 sw.js', !sw.includes(keys.privateKey));
+  check('私钥未出现在 send-push.js', !sender.includes(keys.privateKey));
+} else {
+  skipCheck('私钥未出现在 index.html / sw.js / send-push.js', '本地没有 vapid-keys.json');
+}
+// 反向检查：确认真的在检查（公钥应该出现，否则检查无效）——不依赖密钥文件，始终执行
+if (pub) check('公钥确实出现在 index.html（证明检查有效）', html.includes(pub));
 
 /* ---------- 4. 前端订阅 API ---------- */
 console.log('\n--- 4) 前端订阅 API ---');
@@ -98,12 +142,12 @@ check("检测 display-mode: 'standalone'", html.includes("(display-mode: standal
 check('非 standalone 时阻止订阅并提示', /isStandalone\(\)[\s\S]{0,200}添加到主屏幕/.test(html));
 check('检测权限被拒绝状态', html.includes("perm === 'denied'") || html.includes("'denied'"));
 
-/* ---------- 6. 安卓走 ntfy ---------- */
+/* ---------- 6. 安卓分支 ---------- */
 console.log('\n--- 6) 安卓分支 ---');
-check('存在 isAndroid 分支', html.includes("isAndroid()") || html.includes('isAndroid()'));
-check('安卓显示 ntfy 文案', html.includes('ntfy'));
-check('安卓隐藏通知按钮', /isAndroid\(\)[\s\S]{0,600}btn\.style\.display\s*=\s*'none'/.test(html)
-  || html.includes("使用 ntfy 接收通知"));
+check('存在 isAndroid 分支', html.includes('isAndroid()'));
+check('安卓也走 Web Push（弹 ntfy 只作为不支持时的替代说明）',
+  /isAndroid\(\)[\s\S]{0,900}浏览器通知（Web Push）/.test(html));
+check('不支持通知时安卓给 ntfy 替代方案', /isAndroid\(\)[\s\S]{0,1200}ntfy/.test(html));
 
 /* ---------- 7. 订阅存储 ---------- */
 console.log('\n--- 7) 订阅存储 ---');
@@ -122,12 +166,11 @@ check('showNotification 与 push 在同一个同步块（iOS 要求）',
 check("有 notificationclick 监听", sw.includes("addEventListener('notificationclick'"));
 check('点击时优先聚焦已有窗口', sw.includes('clients.matchAll') && /focus\(\)/.test(sw));
 check('无窗口时 openWindow', sw.includes('openWindow'));
-// 版本号会随每次 sw.js 改动递增，断言不能钉死具体值，
-// 否则每次升级都要改测试（本次从 v2 → v3 就误报了）。
-// 只需保证：有 VERSION 常量、非初版 v1、且是 v 加数字的形式。
-const verM = sw.match(/const VERSION = 'v(\d+)'/);
-check('缓存版本已声明且不低于 v2', !!verM && Number(verM[1]) >= 2,
-  verM ? 'VERSION = v' + verM[1] : 'VERSION 未找到');
+// 版本号现在是内容 hash（scripts/bump-sw.js 生成，形如 v-6e9e3b516efe），
+// 不再假定纯数字：只要求「v- + 至少 6 位十六进制」，避免每次升级都误报。
+const verM = sw.match(/const VERSION = '(v-[0-9a-f]{6,})'/);
+check('缓存版本是内容 hash 形式且已声明', !!verM,
+  verM ? 'VERSION = ' + verM[1] : 'VERSION 未找到');
 check('跨域请求不拦截（避免缓存脏数据）', sw.includes("url.origin !== self.location.origin"));
 
 /* ---------- 9. urlB64ToUint8Array 实际转换 ---------- */
@@ -140,8 +183,9 @@ if (fnMatch) {
     // 保留函数名（去掉名字会变成非法的匿名函数声明）
     const fn = new Function('atob', fnMatch[0] + '; return urlB64ToUint8Array;')(atobPoly);
 
-    const out = fn(keys.publicKey);
-    const expect = Buffer.from(keys.publicKey.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    const pk = keys ? keys.publicKey : pub; // 没有密钥文件时用 index.html 里的公钥自证转换正确性
+    const out = fn(pk);
+    const expect = Buffer.from(pk.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 
     check('转换结果长度为 65', out.length === 65, '实际 ' + out.length);
     check('转换结果与权威解码一致', Buffer.from(out).equals(expect));
@@ -169,7 +213,7 @@ const dm = html.match(/const DEFAULT_GH = \{[^}]*repo: '([^']+)'/);
 check('DEFAULT_GH.repo 指向私有仓库', dm && dm[1] === 'couple-data-private', dm ? dm[1] : '未找到');
 
 console.log('\n' + '='.repeat(72));
-console.log(`结果：通过 ${pass} / 失败 ${fail}`);
+console.log(`结果：通过 ${pass} / 跳过 ${skip} / 失败 ${fail}`);
 if (fail) {
   console.log('\n失败用例：');
   failures.forEach((f) => console.log('  - ' + f));

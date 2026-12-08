@@ -299,12 +299,12 @@ function renderPeriods() {
     const p = ps.find(x => today >= x.start && (!x.end || today <= x.end));
     const dayN = diffDays(today, p.start) + 1;
     $('perPred').innerHTML = `<div class="big">🌹 经期第 ${dayN} 天</div>`
-      + (p && !p.end ? `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${p.id}')">📍 今天结束</button></div>` : '')
+      + (p && !p.end ? `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${escJs(p.id)}')">📍 今天结束</button></div>` : '')
       + `<div class="sub">${esc(p.end ? `本次记录到 ${p.end} 结束 · 多喝热水，好好休息` : '结束后记得补填结束日期，预测会更准 💕')}</div>`;
   } else if (overdue) {
     const dayN = diffDays(todayDs0, overdue.start) + 1;
     $('perPred').innerHTML = `<div class="big">上次经期好像忘了点结束？</div>`
-      + `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${overdue.id}')">📍 今天结束</button></div>`
+      + `<div class="per-act-row"><button class="btn small" onclick="endPeriodToday('${escJs(overdue.id)}')">📍 今天结束</button></div>`
       + `<div class="sub">${esc(mdLabel(overdue.start) + ' 开始，已经 ' + dayN + ' 天了')}</div>`;
   } else if (ps.length) {
     const nx = nextPeriod();
@@ -347,8 +347,8 @@ function renderPeriods() {
         <div class="range">${esc(mdLabel(p.start))}${p.end ? ' ~ ' + esc(mdLabel(p.end)) : ' 起'}<span class="per-badge">${ongoing ? (isOverdue ? '待补结束日' : '进行中') : len + ' 天'}</span></div>
         <div class="sub">${esc(bits.join(' · '))}</div>
       </div>
-      ${ongoing ? `<button class="per-act" onclick="endPeriodToday('${p.id}')">今天结束</button>` : ''}
-      <button class="x-del per-del" onclick="delPeriod('${p.id}')" aria-label="删除">✕</button>
+      ${ongoing ? `<button class="per-act" onclick="endPeriodToday('${escJs(p.id)}')">今天结束</button>` : ''}
+      <button class="x-del per-del" onclick="delPeriod('${escJs(p.id)}')" aria-label="删除">✕</button>
     </div>`;
   }).join('') : '<div class="empty"><i class="ico">🌹</i>还没有经期记录<br>在上方日历点选日期即可记录</div>';
   const cnt = $('perCount'); if (cnt) cnt.textContent = ps.length ? ps.length + ' 次' : '';

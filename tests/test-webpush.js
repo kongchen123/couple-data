@@ -33,6 +33,32 @@ function check(name, cond, extra) {
   }
 }
 
+/**
+ * VAPID 密钥：vapid-keys.json 是私钥文件，不随仓库分发（新克隆 / CI 里没有它）。
+ * 没有时现场生成一对只活在本进程里的临时密钥 —— 第 2、3 部分验的是
+ * 「签名能被对应公钥验证」「请求头格式正确」，用临时密钥同样成立，
+ * 这样测试在任何环境都能跑，且有密钥时仍优先用仓库里那对真密钥。
+ */
+let ephemeralKeys = false;
+function loadVapidKeys() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
+  } catch (e) {
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.generateKeys();
+    if (!ephemeralKeys) {
+      ephemeralKeys = true;
+      console.log('\n  [说明] 未找到 vapid-keys.json（私钥不进仓库），本次改用进程内临时 VAPID 密钥；');
+      console.log('         验的是「签名能被对应公钥验证」「请求头格式」「分发逻辑」，结论同样成立。\n');
+    }
+    return {
+      publicKey: b64u(ecdh.getPublicKey()),
+      privateKey: b64u(ecdh.getPrivateKey()),
+      ephemeral: true,
+    };
+  }
+}
+
 /* ============================================================
    1) RFC 8291 官方测试向量
    来源：RFC 8291 Appendix A
@@ -118,7 +144,7 @@ function testVAPID() {
   console.log('2) VAPID (RFC 8292) —— JWT 结构与签名验证');
   console.log('='.repeat(72));
 
-  const keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
+  const keys = loadVapidKeys();
 
   // 密钥本身
   const pub = fromB64u(keys.publicKey);
@@ -202,7 +228,7 @@ async function testEndToEnd() {
   console.log('3) 端到端分发 —— 假推送服务器');
   console.log('='.repeat(72));
 
-  const keys = JSON.parse(fs.readFileSync(path.join(ROOT, 'vapid-keys.json'), 'utf8'));
+  const keys = loadVapidKeys();
 
   // 三台设备：婷婷 2 部（其中 1 部已失效）、巩振 1 部
   const subs = [
