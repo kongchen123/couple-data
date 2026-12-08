@@ -138,7 +138,7 @@ const LIST_FIELDS = ['timeline', 'wishes', 'capsules', 'voices', 'customDays', '
 | `wishes` | `text, tag, done, period?, dueDate?` |
 | `capsules` | `author, text, unlockAt`（`unlocked` 是渲染派生的，不存储） |
 | `voices` | `by, audio, mime, duration`（`heardAt` 本机、`fav` 同步——见 §4.4） |
-| `periods` | `start, end`（`end` 空 = 进行中；有 `author` 供关怀卡推断录入方） |
+| `periods` | `start, end, author`（`end` 空 = 进行中；`author` 是录入者，首页靠它区分管理态/关怀卡——**认不出时按关怀方显示**，绝不猜 `me===1`） |
 | `wall` | `photo` |
 | `customDays` | `name, date` |
 | `trash` | `path, at`（孤儿照片回收队列） |
@@ -162,6 +162,7 @@ const LIST_FIELDS = ['timeline', 'wishes', 'capsules', 'voices', 'customDays', '
 | `couplePlaceHist` | 常用地点（上限 10） |
 | `coupleIpLocCache` | IP 定位缓存（10 分钟） |
 | `coupleDaysRollAt` | 纪念日数字滚动动画的当日去重 |
+| `couplePeriodRecorder` | 本机是否亲手记过经期（老记录没有 `author` 时，首页据此区分管理态/关怀卡；点「今天开始/结束」或认领时写入） |
 | `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` | 草稿 / 软考配置 / 引导关闭 |
 
 ### 3.5 IndexedDB

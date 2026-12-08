@@ -580,6 +580,9 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .per-quick { display: flex; justify-content: center; margin: -6px 0 12px; }
 .per-quick .btn { background: #fff; color: #e9407a; border: none; box-shadow: 0 2px 10px rgba(233,64,122,.2); }
 .per-quick .btn:active { transform: scale(.96); }
+/* 老数据没有 author 时的归属确认：认不出谁记录，就按关心方显示，允许本人一键认领 */
+.per-tip { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -4px 0 12px; font-size: 12px; color: #9a8a90; }
+.per-tip button { border: 0; background: transparent; padding: 2px; font-size: 12px; color: #e9407a; text-decoration: underline; }
 .pred-card .sub { font-size: 12px; color: var(--text-sub); margin-top: 4px; line-height: 1.6; }
 .sync-state { font-size: 12px; color: var(--text-sub); margin-top: 8px; }
 /* ---- 本地缓存卡片 ---- */
@@ -1247,6 +1250,9 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     <div class="pred-card" id="perPred"></div>
     <div class="per-quick" id="perQuick" style="display:none">
       <button class="btn small" onclick="startPeriodToday()">🌹 今天开始</button>
+    </div>
+    <div class="per-tip" id="perRecTip" style="display:none">
+      这段时间是你负责记的吗？<button type="button" onclick="claimPeriodRecorder()">按我记录来显示</button>
     </div>
     <div class="card">
       <div class="cal-head">
@@ -3108,10 +3114,13 @@ function renderHomePeriod() {
   card.style.display = '';
   const td = fmtDay(new Date());
   const st = dayState(td);
-  // 录入方推断：经期记录的 author 是谁（periods 无 author 字段的历史数据按「本机=me1 录入方」回退，
-  // 因为经期功能一直只在一台设备上用）
-  const recAuthor = ps[0].author || '';
-  const isRecorder = recAuthor ? recAuthor === myName() : S.me === 1;
+  // 录入方推断：优先看记录的 author；老数据没有 author 时，看本机有没有亲手记过经期。
+  // 旧实现回退到「S.me === 1 即录入方」，2026-12-08 实测把男方判成了录入方（只看到倒计时、
+  // 看不到关怀卡），正好反了 —— 认不出人时一律按「关心方」呈现，绝不误显管理态。
+  const recAuthor = (ps.find(x => x.author) || {}).author || '';
+  let isRecorder = false;
+  if (recAuthor) isRecorder = recAuthor === myName();
+  else { try { isRecorder = localStorage.getItem('couplePeriodRecorder') === '1'; } catch (e) { isRecorder = false; } }
   /* ---- 对方端：关怀卡（不暴露细节天数区间，只给「怎么对待 TA」） ---- */
   if (!isRecorder) {
     const nx = nextPeriod();

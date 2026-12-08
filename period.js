@@ -9,6 +9,24 @@ let calY = new Date().getFullYear(), calM = new Date().getMonth();
 let _periodsCache = null;
 function invalidatePeriods() { _periodsCache = null; }
 const validPeriods = () => _periodsCache || (_periodsCache = (S.periods || []).filter(p => p && !p.deleted && p.start).sort((a, b) => a.start < b.start ? 1 : -1));
+// 本机是否亲手记过经期：老记录没有 author 字段时，首页靠它区分「管理态 / 关怀卡」。
+// 认不出记录人时一律按关心方显示（2026-12-08 修的 bug：旧回退把男方判成了录入方）
+const PERIOD_REC_KEY = 'couplePeriodRecorder';
+function markPeriodRecorded() { try { localStorage.setItem(PERIOD_REC_KEY, '1'); } catch (e) {} }
+function periodRecorderClaimed() { try { return localStorage.getItem(PERIOD_REC_KEY) === '1'; } catch (e) { return false; } }
+function claimPeriodRecorder() {
+  markPeriodRecorded();
+  markPeriodsAsMine();
+  toast('好的，这段记录就按你记的来显示');
+  renderHomePeriod(); renderPeriods();
+}
+// 认领时把没有 author 的老记录都补上当前用户名，之后两端都能识别
+function markPeriodsAsMine() {
+  const me = myName();
+  let n = 0;
+  (S.periods || []).forEach(p => { if (p && !p.deleted && !p.author) { p.author = me; touch(p); n++; } });
+  if (n) commit('periods');
+}
 // 日期显示：今年只显示「11月2日」，跨年补上年份，列表更易读
 const mdLabel = (ds) => {
   const d = parseDay(ds); if (isNaN(d.getTime())) return ds || '';
@@ -116,7 +134,8 @@ function commitCalPeriod(start, end) {
     return;
   }
   const id = uid();
-  addListItem('periods', { id, start, end: e2 });
+  addListItem('periods', { id, start, end: e2, author: myName() });
+  markPeriodRecorded();
   toast(start === e2 ? `已记下 🌹 ${mdLabel(start)} 开始` : `已记下 🌹 ${mdLabel(start)} ~ ${mdLabel(end)}`);
   // 记错了不必先删：给一次撤销机会
   showUndo('已记录经期', () => {
@@ -305,6 +324,12 @@ function renderPeriods() {
   // 列表：日期区间 + 本次天数 + 与上次间隔 + 记录时间；进行中可一键补填结束日
   const quick = $('perQuick');
   if (quick) quick.style.display = (st === 'on' || overdue) ? 'none' : '';
+  // 归属未知（老记录没有 author 且本机没记过）时给一次确认机会，避免两端都猜错
+  const recTip = $('perRecTip');
+  if (recTip) {
+    const anyAuthor = (S.periods || []).some(x => x && !x.deleted && x.author);
+    recTip.style.display = (!anyAuthor && !periodRecorderClaimed()) ? 'flex' : 'none';
+  }
   const todayDs = fmtDay(new Date());
   $('perList').innerHTML = ps.length ? ps.map((p, i) => {
     const ongoing = !p.end;
@@ -338,7 +363,8 @@ function endPeriodToday(id) {
   if (!p) return;
   const todayDs = fmtDay(new Date());
   if (todayDs < p.start) { toast('开始日在未来，无法结束'); return; }
-  p.end = todayDs; touch(p); commit('periods');
+  p.end = todayDs; if (!p.author) p.author = myName(); touch(p); commit('periods');
+  markPeriodRecorded();
   toast('已补填结束日 🌹');
 }
 // 快捷录入「今天开始」：经期第一天不用再进日历点两下
@@ -350,7 +376,8 @@ function startPeriodToday() {
   const cf = checkPeriodConflict(todayDs, '');
   if (cf) { toast('今天已经在记录里了'); buzz && buzz(40); return; }
   const id = uid();
-  addListItem('periods', { id, start: todayDs, end: '' });
+  addListItem('periods', { id, start: todayDs, end: '', author: myName() });
+  markPeriodRecorded();
   toast(`已记下 🌹 ${mdLabel(todayDs)} 开始`);
   showUndo('已记录经期', () => {
     const it = (S.periods || []).find(x => x.id === id);
