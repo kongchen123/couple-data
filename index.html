@@ -582,6 +582,37 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .per-tip { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -4px 0 12px; font-size: 12px; color: #9a8a90; }
 .per-tip button { border: 0; background: transparent; padding: 2px; font-size: 12px; color: #e9407a; text-decoration: underline; }
 .pred-card .sub { font-size: 12px; color: var(--text-sub); margin-top: 4px; line-height: 1.6; }
+/* ---- 运动记录（情侣打卡） ---- */
+.wk-hero { background: var(--pred-grad); border-radius: var(--radius-item); padding: 12px 14px; margin-bottom: 10px; }
+.wk-hero .wk-big { font-size: 15px; font-weight: 700; color: #e9407a; }
+.wk-hero .sub { font-size: 12px; color: var(--text-sub); margin-top: 4px; line-height: 1.6; }
+.wk-hero .wk-care button { border: 0; background: transparent; padding: 0 2px; font-size: 12px; color: #e9407a; text-decoration: underline; }
+.wk-stat-row { display: flex; gap: 10px; margin-top: 10px; }
+.wk-stat { flex: 1; background: var(--bg-soft); border-radius: 10px; padding: 8px 10px; text-align: center; }
+.wk-stat .n { font-size: 20px; font-weight: 800; color: #e9407a; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.wk-stat .k { font-size: 10.5px; color: var(--text-sub); margin-top: 1px; }
+.wk-types { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.wk-type { border: 1px solid var(--bg-bar); background: var(--bg-soft); border-radius: 999px; padding: 6px 10px; font-size: 12.5px; color: var(--text-main); cursor: pointer; }
+.wk-type.on { border-color: #e9407a; background: rgba(233,64,122,.10); color: #e9407a; font-weight: 600; }
+.wk-form { display: flex; gap: 8px; margin-bottom: 8px; }
+.wk-form input { min-width: 0; }
+.wk-form input#wkMin { flex: 0 0 92px; }
+.wk-form input#wkNote { flex: 1; }
+.wk-save { width: 100%; }
+.wk-cal .cal-cell { position: relative; }
+.wk-dots { position: absolute; left: 0; right: 0; bottom: 1px; display: flex; gap: 2px; justify-content: center; pointer-events: none; }
+.wk-dot { width: 5px; height: 5px; border-radius: 50%; }
+.wk-dot.me { background: #e9407a; }
+.wk-dot.ta { background: #5b9bd5; }
+.wk-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--bg-bar); }
+.wk-item:last-child { border-bottom: none; }
+.wk-ico { flex: none; width: 26px; text-align: center; font-size: 20px; line-height: 1.3; }
+.wk-main { flex: 1; min-width: 0; }
+.wk-name { font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+.wk-meta { font-size: 11.5px; color: var(--text-sub); margin-top: 2px; }
+.wk-note { font-size: 12.5px; color: var(--text-main); margin-top: 2px; line-height: 1.5; overflow-wrap: anywhere; }
+.wk-del { flex: none; width: 26px; height: 26px; border: none; border-radius: 50%; background: transparent; color: var(--text-faint); font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+.wk-del:active { background: var(--bg-active); }
 .sync-state { font-size: 12px; color: var(--text-sub); margin-top: 8px; }
 /* ---- 本地缓存卡片 ---- */
 .cache-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: var(--cache-bg); color: #5b8f5b; margin-bottom: 12px; }
@@ -1270,6 +1301,39 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     </div>
   </section>
 
+  <!-- ============ 运动记录 ============ -->
+  <section class="page" id="page-workouts">
+    <div class="wk-hero" id="wkHero"></div>
+    <div class="card">
+      <div class="wk-types" id="wkTypes"></div>
+      <div class="wk-form">
+        <input type="date" id="wkDate" readonly onclick="openDatePicker('wkDate')" aria-label="日期">
+        <input type="text" id="wkMin" inputmode="numeric" placeholder="分钟（可选）" maxlength="3">
+        <input type="text" id="wkNote" placeholder="一句话（可选）" maxlength="40">
+      </div>
+      <button class="btn wk-save" onclick="saveWorkout()">✓ 记下这次运动</button>
+    </div>
+    <div class="scroll-area">
+      <div class="card">
+        <div class="cal-head">
+          <button onclick="wkShift(-1)">‹ 上月</button>
+          <span class="ym" id="wkYm">—</span>
+          <button onclick="wkShift(1)">下月 ›</button>
+        </div>
+        <div class="cal-grid wk-cal" id="wkCal"></div>
+        <div class="cal-legend">
+          <span><i style="background:#e9407a"></i>我</span>
+          <span><i style="background:#5b9bd5"></i>TA</span>
+          <span><i style="background:#c3a5e0"></i>一起</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>🏃 最近打卡 <span class="per-count" id="wkCount"></span></h2>
+        <div id="wkList"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ 软考高项 ============ -->
   <section class="page" id="page-exam">
     <div class="scroll-area"><div id="examRoot"></div></div>
@@ -1308,6 +1372,11 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         <button class="more-item" onclick="go('period', null, 'l')">
           <span class="mi-ico">🌹</span>
           <span class="mi-txt"><span class="mi-name">经期记录</span><span class="mi-sub">周期预测与贴心提醒</span></span>
+          <span class="mi-arrow">›</span>
+        </button>
+        <button class="more-item" onclick="go('workouts', null, 'l')">
+          <span class="mi-ico">🏃</span>
+          <span class="mi-txt"><span class="mi-name">运动记录</span><span class="mi-sub">两个人和一起动的日子</span></span>
           <span class="mi-arrow">›</span>
         </button>
         <button class="more-item" onclick="go('bin', null, 'l')">
@@ -1604,7 +1673,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 const KEY = 'coupleStationData', GH_KEY = 'coupleGithubConfig', SHA_KEY = 'coupleRemoteSha';
 const TAGS = ['日常', '美食', '碎碎念'];
 // 列表型数据字段：buildPayload / importData / hasUserData 统一引用，新增字段只改这里（tags 因需 normalize 单独处理）
-const LIST_FIELDS = ['timeline', 'wishes', 'capsules', 'voices', 'customDays', 'periods', 'wall', 'reactions', 'trash'];
+const LIST_FIELDS = ['timeline', 'wishes', 'capsules', 'voices', 'customDays', 'periods', 'workouts', 'wall', 'reactions', 'trash'];
 const QUOTES = ['喜欢是乍见之欢，爱是久处不厌。','我见过很多风景，但都不及你眼里的星光。','愿我们的故事，细水长流，来日方长。','你是我平淡日子里的星辰大海。','世界上有很多美好的词语，但都不如"我们"好听。','往后余生，风雪是你，平淡是你。','和你在一起的每一天，都值得被记住。','爱不是彼此凝视，而是一起望向同一个方向。','慢慢来，我们有一辈子的时间。','想把所有的温柔，都留给你一个人。'];
 const MAX_SECONDS = 60;
 
@@ -1614,7 +1683,7 @@ const defaultMe = () => isAndroid() ? 1 : 2;
 function defaultData() {
   // birthday1 / birthday2 为农历对象：{ m: 月(1-12), d: 日(1-30), leap: 是否闰月 }
   return { name1:'', name2:'', anniversary:'', birthday1:null, birthday2:null, me: defaultMe(),
-    timeline:[], wishes:[], capsules:[], voices:[], customDays:[], tags:[], periods:[], wall:[], reactions:[], trash:[],
+    timeline:[], wishes:[], capsules:[], voices:[], customDays:[], tags:[], periods:[], workouts:[], wall:[], reactions:[], trash:[],
     periodCfg:{ cycle: 28, len: 5 }, lastSyncAt:0, syncError:'' };
 }
 // 自定义标签统一成对象结构，复用其他数据的「updatedAt + 墓碑」合并逻辑
@@ -2357,7 +2426,7 @@ function buildBackup() {
     _counts: {
       timeline: countValid('timeline'), wishes: countValid('wishes'),
       capsules: countValid('capsules'), voices: countValid('voices'),
-      periods: countValid('periods'), wall: countValid('wall'), customDays: countValid('customDays')
+      periods: countValid('periods'), workouts: countValid('workouts'), wall: countValid('wall'), customDays: countValid('customDays')
     },
     data: buildPayload()
   };
@@ -2698,6 +2767,7 @@ const RENDERERS = {
   get customDays() { return [renderDayList, renderHome]; },
   get tags() { return [renderWishes]; },
   get periods() { return [renderPeriods]; },
+  get workouts() { return [renderWorkouts]; },
   get wall() { return [renderWall]; },
   get reactions() { return [renderTimeline]; },
 };
@@ -6527,6 +6597,157 @@ window.addEventListener('unhandledrejection', (e) => {
   }
 });
 
+/* ================= 运动记录（情侣打卡） =================
+数据：S.workouts[] = { id, date:'YYYY-MM-DD', type, minutes, note, author, createdAt, updatedAt, deleted }
+只记「天粒度」的一次打卡，不做步数/心率/配速这类专业台账——目标是「我动没动，TA 看得见」。
+- 同一天同一人同一类型不重复建条，改为更新分钟/备注（防手滑连点）
+- 不进 NOTIFY_KINDS（每打一次卡推一条太吵），页面内用关怀卡与月历表达
+- author 用 myName()，与时间线/经期同一套「这是谁写的」判定，不硬编码 me 值 */
+const WK_TYPES = [
+  ['跑步', '🏃'], ['快走', '🚶'], ['健身', '🏋️'], ['游泳', '🏊'],
+  ['骑行', '🚴'], ['瑜伽', '🧘'], ['球类', '🏸'], ['其他', '✨'],
+];
+const WK_TYPE_KEY = 'coupleWkType';
+// 类型选择跟着本机走（localStorage），不参与云同步：两台设备的常用运动不一样
+let wkType = (() => { try { return localStorage.getItem(WK_TYPE_KEY) || '跑步'; } catch (e) { return '跑步'; } })();
+let wkCalY = new Date().getFullYear(), wkCalM = new Date().getMonth();
+const wkValid = () => (S.workouts || []).filter(w => w && !w.deleted);
+const wkIco = (t) => { const hit = WK_TYPES.find(x => x[0] === t); return hit ? hit[1] : '✨'; };
+const wkWho = (w) => (w.author && w.author !== myName()) ? (w.author || 'TA') : '我';
+const wkDayLabel = (ds) => {
+  const p = String(ds || '').split('-');
+  return p.length === 3 ? Number(p[1]) + '月' + Number(p[2]) + '日' : (ds || '');
+};
+// 本週（周一起）区间：与月历、经期日历同口径
+function wkWeekRange() {
+  const d = new Date();
+  const wd = (d.getDay() + 6) % 7; // 周一 = 0
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - wd);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return [fmtDay(mon), fmtDay(sun)];
+}
+function wkPickType(t) {
+  wkType = t;
+  try { localStorage.setItem(WK_TYPE_KEY, t); } catch (e) { /* 隐私模式忽略 */ }
+  renderWkTypes();
+}
+function renderWkTypes() {
+  const box = $('wkTypes'); if (!box) return;
+  box.innerHTML = WK_TYPES.map(([name, ico]) =>
+    `<button class="wk-type${wkType === name ? ' on' : ''}" onclick="wkPickType('${name}')">${ico} ${name}</button>`
+  ).join('');
+}
+function renderWkHero() {
+  const hero = $('wkHero'); if (!hero) return;
+  const me = myName();
+  const [a, b] = wkWeekRange();
+  const wk = wkValid().filter(w => w.date && w.date >= a && w.date <= b);
+  const myN = wk.filter(w => w.author === me).length;
+  const taN = wk.filter(w => w.author !== me).length;
+  const byDate = new Set(wkValid().map(w => w.date));
+  const dayOff = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return fmtDay(d); };
+  // 连续天数：今天还没动不打断连续，从昨天起算；任一方有打卡就算「我们一起动了」
+  let streak = 0;
+  const start = byDate.has(dayOff(0)) ? 0 : 1;
+  while (byDate.has(dayOff(start + streak))) streak++;
+  const partner = !!(S.name1 && S.name2); // 双方名字都填了才谈「TA 这週还没动」
+  const care = partner && taN === 0;
+  hero.innerHTML = `<div class="wk-big">${myN + taN ? '这週我们一起动了 ' + (myN + taN) + ' 次' : '这週还没有运动打卡'}</div>`
+    + `<div class="sub">${streak ? '已连续 ' + streak + ' 天有运动 🎉' : '第一次打卡，从今天开始'}</div>`
+    + `<div class="wk-stat-row"><div class="wk-stat"><div class="n">${myN}</div><div class="k">我这週</div></div><div class="wk-stat"><div class="n">${taN}</div><div class="k">TA 这週</div></div></div>`
+    + (care ? '<div class="sub wk-care">TA 这週还没动，<button onclick="wkInvite()">约 TA 一起</button></div>' : '');
+}
+function wkInvite() {
+  go('timeline');
+  toast('在时间线写一条，约 TA 一起动 💪');
+}
+function renderWkCal() {
+  const ym = $('wkYm'); if (!ym) return;
+  ym.textContent = `${wkCalY}年${wkCalM + 1}月`;
+  const me = myName();
+  const byDate = new Map(); // 'YYYY-MM-DD' → { me, ta }
+  wkValid().forEach(w => {
+    if (!w.date) return;
+    const g = byDate.get(w.date) || { me: false, ta: false };
+    if (w.author === me) g.me = true; else g.ta = true;
+    byDate.set(w.date, g);
+  });
+  const startWd = (new Date(wkCalY, wkCalM, 1).getDay() + 6) % 7; // 周一开头，与经期日历一致
+  const days = new Date(wkCalY, wkCalM + 1, 0).getDate();
+  const today = fmtDay(new Date());
+  let html = ['一', '二', '三', '四', '五', '六', '日'].map(w => `<div class="wd">${w}</div>`).join('');
+  for (let i = 0; i < startWd; i++) html += '<div class="cal-cell dim"></div>';
+  for (let d = 1; d <= days; d++) {
+    const ds = `${wkCalY}-${pad(wkCalM + 1)}-${pad(d)}`;
+    const g = byDate.get(ds);
+    const dots = g ? `<span class="wk-dots">${g.me ? '<i class="wk-dot me"></i>' : ''}${g.ta ? '<i class="wk-dot ta"></i>' : ''}</span>` : '';
+    html += `<div class="cal-cell${ds === today ? ' today' : ''}" data-d="${ds}">${d}${dots}</div>`;
+  }
+  $('wkCal').innerHTML = html;
+}
+function wkShift(n) {
+  wkCalM += n;
+  if (wkCalM < 0) { wkCalM = 11; wkCalY--; } else if (wkCalM > 11) { wkCalM = 0; wkCalY++; }
+  renderWkCal();
+}
+function renderWkList() {
+  const box = $('wkList'); if (!box) return;
+  const all = wkValid().sort((x, y) => (x.date === y.date) ? (y.createdAt || 0) - (x.createdAt || 0) : (x.date < y.date ? 1 : -1));
+  const cnt = $('wkCount'); if (cnt) cnt.textContent = all.length ? '共 ' + all.length + ' 次' : '';
+  if (!all.length) {
+    box.innerHTML = '<div class="empty"><i class="ico">🏃</i>还没有运动记录<br>选个类型，点一下「记下这次运动」</div>';
+    return;
+  }
+  box.innerHTML = all.map(w => `<div class="wk-item">
+    <span class="wk-ico">${wkIco(w.type)}</span>
+    <div class="wk-main">
+      <div class="wk-name">${esc(w.type || '运动')}${w.minutes ? ' · ' + w.minutes + ' 分钟' : ''}</div>
+      <div class="wk-meta">${esc(wkDayLabel(w.date))} · ${esc(wkWho(w))}</div>
+      ${w.note ? `<div class="wk-note">${esc(w.note)}</div>` : ''}
+    </div>
+    <button class="wk-del" onclick="delWorkout('${escJs(w.id)}')" aria-label="删除这条记录">✕</button>
+  </div>`).join('');
+}
+function renderWorkouts() {
+  renderWkTypes();
+  const dIpt = $('wkDate');
+  if (dIpt && !dIpt.value) dIpt.value = fmtDay(new Date());
+  renderWkHero();
+  renderWkCal();
+  renderWkList();
+}
+function saveWorkout() {
+  const ds = (($('wkDate') && $('wkDate').value) || fmtDay(new Date()));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) { toast('日期不对，再选一次'); return; }
+  if (ds > fmtDay(new Date())) { toast('还没到那天呢 😅'); return; }
+  const me = myName();
+  const mRaw = parseInt((($('wkMin') && $('wkMin').value) || '0'), 10);
+  const minutes = Math.max(0, Math.min(600, isNaN(mRaw) ? 0 : mRaw));
+  const note = ((($('wkNote') && $('wkNote').value) || '')).trim().slice(0, 40);
+  const exist = wkValid().find(w => w.date === ds && w.author === me && w.type === wkType);
+  if (exist) {
+    if (minutes) exist.minutes = minutes;
+    if (note) exist.note = note;
+    touch(exist);
+    commit('workouts');
+    toast('已经记过这项，已更新 ✅');
+  } else {
+    addListItem('workouts', { id: 'wk_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: ds, type: wkType, minutes, note, author: me });
+    toast('记下了，今天也在动 🏃');
+  }
+  const n = $('wkNote'); if (n) n.value = '';
+  const m = $('wkMin'); if (m) m.value = '';
+}
+function delWorkout(id) {
+  askConfirm('删除这条运动记录吗？', () => {
+    delListItem('workouts', id);
+    showUndo('已删除运动记录', () => {
+      const it = (S.workouts || []).find(x => x.id === id);
+      if (it) { touch(it); it.deleted = false; commit('workouts'); }
+    }, { doneMsg: '已撤销 ✅' });
+  });
+}
+
 </script>
 <script src="period.js"></script>
 <script>
@@ -7191,10 +7412,10 @@ async function pushGh() {
 }
 /* ================= 路由 & 渲染 ================= */
 // 子页面（语音 / 经期 / 设置）在底部导航中归属「更多」页签
-const PAGE_TAB = { capsule: 'more', period: 'more', settings: 'more', exam: 'more', summary: 'more', bin: 'more' };
+const PAGE_TAB = { capsule: 'more', period: 'more', workouts: 'more', settings: 'more', exam: 'more', summary: 'more', bin: 'more' };
 // 各页标题 + 子页集合：子页显示返回按钮，一级页恢复默认标题
-const PAGE_TITLES = { home: '情侣小站', timeline: '时间线', wishes: '心愿', capsule: '时间胶囊', more: '更多', voice: '语音留言', period: '经期记录', settings: '设置', exam: '软考高项', summary: '年度小结', bin: '回收站' };
-const SUB_PAGES = { capsule: 1, period: 1, settings: 1, exam: 1, summary: 1, bin: 1 };
+const PAGE_TITLES = { home: '情侣小站', timeline: '时间线', wishes: '心愿', capsule: '时间胶囊', more: '更多', voice: '语音留言', period: '经期记录', workouts: '运动记录', settings: '设置', exam: '软考高项', summary: '年度小结', bin: '回收站' };
+const SUB_PAGES = { capsule: 1, period: 1, workouts: 1, settings: 1, exam: 1, summary: 1, bin: 1 };
 const MAIN_PAGES = ['home', 'timeline', 'wishes', 'voice', 'more'];
 const currentPage = () => { const p = document.querySelector('.page.active'); return p ? p.id.replace('page-', '') : ''; };
 /* ---- 历史栈：子页与主干 tab 都入栈，物理返回键 = 回到上一页而不是退出应用 ---- */
@@ -7347,6 +7568,7 @@ function go(p, btn, dir, opts) {
   if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') renderTimeline(); else renderVoices(); } // 进页消费未读：熄红点 + 重渲染出「新」标
   if (p === 'voice') { scheduleVoicePrefetch(300); }
   if (p === 'period') renderPeriods(); // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
+  if (p === 'workouts') renderWorkouts(); // 进运动页刷新本週统计与月历（数据可能刚从另一台设备同步过来）
   if (p === 'exam') ensureExamLoaded().then(ok => { if (ok && typeof examEnter === 'function') examEnter(); });
   // 软考高项：脚本按需注入，加载完成后再渲染（避免自愈式白屏）
   if (p === 'summary') renderSummary(); // 年度小结：进入时重新统计（数据可能刚同步过来）
