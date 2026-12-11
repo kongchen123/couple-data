@@ -3783,7 +3783,7 @@ function rememberPhotoUrl(key, blob) {
   return url;
 }
 // 下载闸门：最多 3 个并发；同一路径的并发请求复用同一个 Promise（别让一屏 20 张同时压满网络）
-const PHOTO_CONCURRENCY = 3, PHOTO_TIMEOUT_MS = 12000; // 12s：8s 在国内网络下经常连 api.github.com 都等不到
+const PHOTO_CONCURRENCY = 6, PHOTO_TIMEOUT_MS = 12000; // 6 并发：云端已有 720 缩略图（54KB 级），api.github.com 握手开销是瓶颈，6 路收益明显
 let photoActive = 0;
 const photoWaiters = [], photoInflight = new Map();
 function acquirePhotoSlot() {
