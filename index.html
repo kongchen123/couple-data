@@ -637,6 +637,7 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .cache-row .v { color: var(--text-cal); font-weight: 600; text-align: right; line-height: 1.45; }
 .toast { position: fixed; left: 50%; bottom: calc(190px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); background: rgba(74,59,64,.92); color: #fff; font-size: 13px; padding: 9px 18px; border-radius: 20px; z-index: 99; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast-act { pointer-events: auto; margin-left: 10px; border: none; background: transparent; color: #ffd6e0; font-size: 13px; font-weight: 600; padding: 0 2px; cursor: pointer; }
 /* ---- FAB：浮动主操作按钮（时间线/心愿/胶囊页显示） ---- */
 :root { --tabbar-h: 56px; }
 .fab { position: fixed; right: max(14px, calc((100vw - 560px) / 2 + 14px)); bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px); width: 56px; height: 56px; border-radius: 50%; border: none; font-size: 23px; line-height: 1; background: var(--btn-grad); color: #fff; box-shadow: 0 8px 22px rgba(245,87,127,.4); z-index: 90; display: flex; align-items: center; justify-content: center; cursor: pointer; transform: translateY(6px) scale(.9); opacity: 0; pointer-events: none; transition: transform .22s cubic-bezier(.2,.9,.3,1.2), opacity .2s; }
@@ -1555,7 +1556,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 <div id="wallSelBar"><span id="wallSelTxt">已选 0 张</span><button class="wsel-del" id="wallSelDel" onclick="deleteWallSelected()" disabled>删除</button><button class="wsel-cancel" onclick="exitWallSelect()">取消</button></div>
 <div id="uploadBar"><span id="uploadTxt">上传中…</span><button type="button" onclick="cancelUpload()">取消</button></div>
 <button class="fab" id="fab" onclick="fabAction()" aria-label="写一条记录">✍️</button>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast"><span id="toastMsg"></span><button class="toast-act" id="toastAct" hidden>重试</button></div>
 <!-- 站内确认弹层：替代原生 confirm -->
 <div id="cfMask" onclick="cfCancel(event)">
   <div id="cfPanel" role="dialog" aria-modal="true" aria-label="确认操作">
@@ -1922,7 +1923,23 @@ function dpPick(key) {
 }
 
 let toastTimer;
-function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); const dur = ms || Math.min(4200, 1600 + String(msg || '').length * 45); toastTimer = setTimeout(() => t.classList.remove('show'), dur); }
+// 可选动作按钮（如「重试」）：toast(msg, ms, actLabel, actFn)；不传 actLabel 时行为与原来一致
+function toast(msg, ms, actLabel, actFn) {
+  const t = $('toast');
+  const m = $('toastMsg'), b = $('toastAct');
+  if (m) m.textContent = msg; else t.textContent = msg;
+  if (b) {
+    const useAct = !!(actLabel && typeof actFn === 'function');
+    b.hidden = !useAct;
+    if (useAct) { b.textContent = actLabel; b.onclick = (e) => { e.stopPropagation(); hideToast(); actFn(); }; }
+    else b.onclick = null;
+  }
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  const dur = ms || Math.min(4200, 1600 + String(msg || '').length * 45);
+  toastTimer = setTimeout(hideToast, dur);
+}
+function hideToast() { const t = $('toast'); if (t) t.classList.remove('show'); const b = $('toastAct'); if (b) { b.hidden = true; b.onclick = null; } }
 /* ---- 站内确认弹层（替代原生 confirm）+ 删除撤销 ---- */
 let cfCallback = null;
 function askConfirm(msg, cb, okLabel) { cfCallback = cb; cfCleanupCb = null; cfHidePreview(); $('cfMsg').textContent = msg; const b = $('cfOkBtn'); if (b) { b.textContent = okLabel || '删除'; b.className = okLabel ? 'btn small' : 'btn small danger'; } $('cfMask').classList.add('show'); ovPush('confirm'); }
@@ -3766,7 +3783,7 @@ function rememberPhotoUrl(key, blob) {
   return url;
 }
 // 下载闸门：最多 3 个并发；同一路径的并发请求复用同一个 Promise（别让一屏 20 张同时压满网络）
-const PHOTO_CONCURRENCY = 3, PHOTO_TIMEOUT_MS = 8000;
+const PHOTO_CONCURRENCY = 3, PHOTO_TIMEOUT_MS = 12000; // 12s：8s 在国内网络下经常连 api.github.com 都等不到
 let photoActive = 0;
 const photoWaiters = [], photoInflight = new Map();
 function acquirePhotoSlot() {
@@ -3792,13 +3809,16 @@ async function fetchPhotoBlob(remotePath, mime) {
   if (!c.token) throw new Error('缺少 GitHub Token');
   const url = ghUrl(c, remotePath) + '?ref=' + (c.branch || '');
   let lastErr = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) { // 2 次封顶：单张最坏等待从 ~26s 降到 ~20s，失败更快暴露
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     try {
       const opts = { headers: Object.assign(auth(c.token), { 'Accept': 'application/vnd.github.raw' }) };
       if (ctl) opts.signal = ctl.signal;
       const r = await withPhotoTimeout(netFetch(url, opts), PHOTO_TIMEOUT_MS);
-      if (r.status === 404) return null;
+      if (r.status === 404) {
+        // 404 是永久失败（照片/缩略图在云端确实不存在）：带 status 抛出，调用方据此决定是否记 NO_THUMB，且不再重试
+        const e404 = new Error('HTTP 404'); e404.status = 404; throw e404;
+      }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       // 优先 blob()；某些平台桥接的 Response 只有 arrayBuffer()，那就自己包一层
       const blob = typeof r.blob === 'function'
@@ -3810,7 +3830,8 @@ async function fetchPhotoBlob(remotePath, mime) {
     } catch (e) {
       lastErr = e;
       if (ctl) { try { ctl.abort(); } catch (e2) { /* 忽略 */ } }
-      if (attempt < 2) await new Promise(res => setTimeout(res, 400 * Math.pow(3, attempt)));
+      if (e && e.status === 404) break; // 永久性失败，不浪费重试
+      if (attempt < 1) await new Promise(res => setTimeout(res, 400 * Math.pow(3, attempt)));
     }
   }
   throw lastErr || new Error('照片下载失败');
@@ -3867,8 +3888,12 @@ async function getPhotoThumb(p) {
   if (!blob) {
     const remote = remoteThumbPath(p);
     if (remote !== p && !NO_THUMB.has(p)) {
-      try { blob = await downloadPhoto(remote, 'image/jpeg'); } catch (e) { blob = null; }
-      if (!blob) NO_THUMB.add(p);
+      try { blob = await downloadPhoto(remote, 'image/jpeg'); }
+      catch (e) {
+        blob = null;
+        // 只有云端确实没有缩略图（404）才永久跳过；超时/403/网络抖动下次还要再试
+        if (e && e.status === 404) NO_THUMB.add(p);
+      }
     }
     if (!blob) {
       let full = await photoStore.get(p);
@@ -5112,14 +5137,38 @@ async function openLightbox(items, index, originEl) {
   lbStaticCaption = '';
   lbIndex = Math.max(0, Math.min(items.length - 1, index || 0));
   const it = lbList[lbIndex];
-  const url = it._dataUrl || (it.photo ? await getPhotoCached(it.photo) : '');
-  if (!url) { toast('照片加载失败 ❌'); return; }
+  let url = it._dataUrl || '';
+  if (!url && it.photo) {
+    // 先看缩略图缓存（内存 → IndexedDB，通常秒回）：点开大图不再整屏等原图
+    const memo = photoCache.get(it.photo + THUMB_SUFFIX);
+    if (memo) url = memo;
+    else {
+      try { const tb = await photoStore.get(it.photo + THUMB_SUFFIX); if (tb) url = rememberPhotoUrl(it.photo + THUMB_SUFFIX, tb); } catch (e) { /* 降级走原图 */ }
+    }
+    if (!url) { try { url = (await getPhotoCached(it.photo)) || ''; } catch (e) { url = ''; } }
+  }
+  if (!url) {
+    // 失败可重试：toast 里挂一个「重试」按钮，点照片也行
+    toast('照片加载失败 ❌', 3200, '重试', () => { setTimeout(() => openLightbox(items, index, originEl), 60); });
+    return;
+  }
   $('lightboxImg').src = url;
   curWallId = it.wallId || null;
   lbChrome(); resetLbZoom();
   $('lightbox').classList.add('show');
   lbFlipIn(fromRect);
   ovPush('lightbox');
+  // 缩略图先顶上，原图在后台替换（不打断 FLIP/手势）
+  if (it.photo && !it._dataUrl) {
+    getPhotoCached(it.photo).then(fullUrl => {
+      if (!fullUrl || lbList[lbIndex] !== it) return;
+      const im = $('lightboxImg');
+      if (!im || !$('lightbox').classList.contains('show')) return;
+      if (im.getAttribute('src') === fullUrl) return;
+      im.src = fullUrl;
+      im.classList.add('loaded');
+    }).catch(() => {});
+  }
 }
 /* 灯箱 FLIP：从被点的缩略图位置放大进场。
    用完即弃的 WAAPI 动画，结束后自动交还 transform，不与 lightbox.js 的 pan/zoom 抢样式 */
