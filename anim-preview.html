@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>进页入场动画 · 演示</title>
+<style>
+body { margin: 0; display: flex; gap: 20px; padding: 20px; background: #f6f3f5; flex-wrap: wrap;
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+#f { width: 460px; height: 900px; border: 0; border-radius: 22px; background: #fff7f9;
+  box-shadow: 0 14px 44px rgba(233, 64, 122, .18); }
+.panel { flex: 1; min-width: 280px; max-width: 430px; padding-top: 8px; }
+h1 { font-size: 19px; color: #e9407a; margin: 0 0 10px; }
+p { font-size: 13.5px; line-height: 1.75; color: #7d7582; margin: 8px 0; }
+b { color: #e9407a; }
+.btnrow { margin: 14px 0; }
+button { cursor: pointer; border: 0; border-radius: 11px; padding: 9px 15px; font-size: 13px; font-weight: 600;
+  margin: 4px 7px 4px 0; background: #fff; color: #e9407a; box-shadow: 0 3px 12px rgba(233, 64, 122, .16); }
+button.on { background: #e9407a; color: #fff; }
+.small { font-size: 12px; color: #b3aab6; margin-top: 18px; }
+</style>
+</head>
+<body>
+<iframe id="f" src="index.html"></iframe>
+<div class="panel">
+  <h1>进页入场动画 · 内容揭示</h1>
+  <p>左边是<b>真实的应用页面</b>（和手机上同一份代码）。进入页面时，首屏内容在第一帧就隐藏，
+  整页转场滑入后<b>逐条浮现</b>——不会「先出现一下再消失」。</p>
+  <p><b>时间线</b>：前 6 张卡片逐条浮现（每条 45ms 间隔）<br>
+  <b>更多页</b>：7 个入口卡片依次上浮<br>
+  <b>心愿页</b>：前 6 张心愿卡逐条上浮<br>
+  <b>语音页</b>：整块淡入（0.18s）</p>
+  <div class="btnrow">
+    播放速度：<br>
+    <button data-s="1" class="on">1× 真实速度</button>
+    <button data-s="0.5">0.5× 慢放</button>
+    <button data-s="0.25">0.25× 很慢</button>
+  </div>
+  <div class="btnrow">
+    进入页面：<br>
+    <button id="enterTl">时间线</button>
+    <button id="enterMore">更多</button>
+    <button id="enterWishes">心愿</button>
+    <button id="enterVoice">语音</button>
+  </div>
+  <div class="btnrow"><button id="replay">↻ 重播</button></div>
+  <p class="small">慢放只放大动画时长，动画逻辑与手机完全一致。先回首页再进目标页即可重播。</p>
+</div>
+<script>
+const f = document.getElementById('f');
+let speed = 1;
+let seeded = false;
+const SEED = (() => {
+  const d = (n) => { const t = new Date(); t.setDate(t.getDate() - n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  const mk = (i) => ({ id: 'a' + i, author: i % 2 ? '巩振' : '婷婷', text: '记录第' + (i + 1) + '条：今天去看了海，风很大但心是暖的', tag: i % 5 === 0 ? '旅行' : '日常', date: d(i), time: '10:0' + (i % 10) + ':00', createdAt: '2026-11-01T02:00:00.000Z', updatedAt: '2026-11-01T02:00:0' + (i % 10) + '.000Z' });
+  const WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAAABkYXRhAAAAAA==';
+  return { dataVersion: 1, name1: '婷婷', name2: '巩振', me: 1, anniversary: '2025-05-20',
+    timeline: Array.from({ length: 40 }, (_, i) => mk(i)),
+    wishes: [
+      { id: 'w1', text: '一起看一次海', tag: '旅行', done: false, createdAt: '2026-11-01T02:00:00.000Z', updatedAt: '2026-11-01T02:00:00.000Z' },
+      { id: 'w2', text: '学会做提拉米苏', tag: '日常', done: false, createdAt: '2026-11-02T02:00:00.000Z', updatedAt: '2026-11-02T02:00:00.000Z' },
+      { id: 'w3', text: '一起跑一次 5 公里', tag: '运动', done: true, createdAt: '2026-11-03T02:00:00.000Z', updatedAt: '2026-11-03T02:00:00.000Z' },
+      { id: 'w4', text: '去一次海边看日出', tag: '旅行', done: false, createdAt: '2026-11-04T02:00:00.000Z', updatedAt: '2026-11-04T02:00:00.000Z' },
+      { id: 'w5', text: '一起养一盆花', tag: '日常', done: false, createdAt: '2026-11-05T02:00:00.000Z', updatedAt: '2026-11-05T02:00:00.000Z' },
+      { id: 'w6', text: '把客厅照片墙挂满', tag: '日常', done: false, createdAt: '2026-11-06T02:00:00.000Z', updatedAt: '2026-11-06T02:00:00.000Z' }
+    ],
+    voices: [
+      { id: 'v1', by: '巩振', audio: WAV, mime: 'audio/wav', duration: 2, createdAt: '2026-11-01T02:00:00.000Z', updatedAt: '2026-11-01T02:00:00.000Z' },
+      { id: 'v2', by: '婷婷', audio: WAV, mime: 'audio/wav', duration: 3, createdAt: '2026-11-02T02:00:00.000Z', updatedAt: '2026-11-02T02:00:00.000Z' },
+      { id: 'v3', by: '巩振', audio: WAV, mime: 'audio/wav', duration: 4, createdAt: '2026-11-03T02:00:00.000Z', updatedAt: '2026-11-03T02:00:00.000Z' }
+    ],
+    capsules: [], customDays: [], periods: [], wall: [], trash: [], reactions: [], tags: [] };
+})();
+function applySpeed() {
+  const doc = f.contentDocument;
+  if (!doc) return;
+  let st = doc.getElementById('slowmo');
+  if (!st) { st = doc.createElement('style'); st.id = 'slowmo'; doc.head.appendChild(st); }
+  st.textContent = speed === 1 ? '' : '#tlList .tl-item{transition-duration:' + (0.34 / speed).toFixed(2) + 's !important}#voiceList.voice-enter{animation-duration:' + (0.18 / speed).toFixed(2) + 's !important}';
+}
+function goPage(p) {
+  const w = f.contentWindow;
+  if (!w || typeof w.go !== 'function') return;
+  applySpeed();
+  w.go(p);
+}
+function replay() {
+  const w = f.contentWindow;
+  if (!w || typeof w.go !== 'function') return;
+  w.go('home');
+  setTimeout(() => goPage('timeline'), 500);
+}
+f.addEventListener('load', () => {
+  const w = f.contentWindow;
+  if (!seeded) {
+    seeded = true;
+    try {
+      w.localStorage.setItem('coupleStationData', JSON.stringify(SEED));
+      w.localStorage.setItem('coupleSetupDismissed', '1');
+      w.localStorage.setItem('coupleMotion', 'rich');
+    } catch (e) {}
+    w.location.reload();
+    return;
+  }
+  setTimeout(() => goPage('timeline'), 400);
+});
+document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => {
+  speed = parseFloat(b.dataset.s);
+  document.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b));
+  applySpeed();
+}));
+document.getElementById('replay').addEventListener('click', replay);
+document.getElementById('enterTl').addEventListener('click', () => goPage('timeline'));
+document.getElementById('enterMore').addEventListener('click', () => goPage('more'));
+document.getElementById('enterWishes').addEventListener('click', () => goPage('wishes'));
+document.getElementById('enterVoice').addEventListener('click', () => goPage('voice'));
+</script>
+</body>
+</html>
