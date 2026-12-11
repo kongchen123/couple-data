@@ -2671,7 +2671,12 @@ async function syncOnEnter() {
     const pushed = await flushPush();
     if (!pushed) { meta.pullState = 'error'; saveMeta(); return; } // 推送失败先不拉取，避免覆盖本机改动
   }
-  const r = await pullLatest({ silent: true });
+  // 拉取最多等 3 秒：网络慢时静默放弃等待（请求仍在后台完成，数据会照常合并），
+  // 避免弱网下启动/回前台一直卡在同步上（pullLatest 内部有 25s 超时兜底）。
+  const r = await Promise.race([
+    pullLatest({ silent: true }),
+    new Promise((res) => setTimeout(() => res({ ok: false, busy: true, timeout: true }), 3000)),
+  ]);
   if (r.ok && r.changed) toast('已同步到最新数据 🔄');
   else if (!r.ok && !r.busy) toast('当前离线，正在使用本地数据 📴');
   refreshCacheUI();
@@ -3257,8 +3262,9 @@ function renderHome() {
     : '';
   $('countList').style.transform = `translateX(-${countPage * 100}%)`;
   syncCountHeight();
-  // 每日情话：优先用当天缓存，没有就联网取一句
-  renderQuote();
+  // 每日情话：当天有缓存立即显示；没有则延后 800ms 再联网取，
+  // 避免和首屏的页面加载/数据同步抢带宽（弱网下那一句话会显著拖慢打开速度）
+  if (readQuoteCache()) renderQuote(); else setTimeout(renderQuote, 800);
   // 经期速览（首页直达）
   renderHomePeriod();
   // 照片墙
