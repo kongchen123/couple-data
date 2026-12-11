@@ -29,6 +29,14 @@ const FILES = [
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  // iOS 启动图（SHELL 预缓存，内容变了必须换版本，否则老设备不重新拉取）
+  'icons/splash-828x1792.png',
+  'icons/splash-1125x2436.png',
+  'icons/splash-1170x2532.png',
+  'icons/splash-1179x2556.png',
+  'icons/splash-1242x2688.png',
+  'icons/splash-1284x2778.png',
+  'icons/splash-1290x2796.png',
   // 按需模块（与 index.html EXAM_SCRIPTS 一致）
   'exam-data.js',
   'exam-notes.js',
