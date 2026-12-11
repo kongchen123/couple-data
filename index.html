@@ -870,10 +870,12 @@ nav.tabbar { position: relative; }
   color: #fff; background: #e9407a; border-radius: 4px; padding: 2px 4px;
   vertical-align: 1px;
 }
-/* 筛选切换时列表淡入：chip 换筛选 → 列表内容重新排布，用 0.18s 透明度过渡软化跳变 */
 @keyframes tlFadeIn { from { opacity: .4; } to { opacity: 1; } }
 #tlList.tl-fade { animation: tlFadeIn .18s ease-out; }
-#voiceList.voice-enter { animation: tlFadeIn .18s ease-out; } /* 语音页进页：整块淡入（矮卡片逐条上浮会显得抖） */
+/* 语音页进页：与时间线完全一致——渲染时预置 voice-pre（首帧即隐藏），160ms 后逐条过渡浮现。
+   过渡常驻在元素上（同 tl-item：写在 .voice-pre 里会在移除类时瞬间弹出） */
+#voiceList .voice-item { transition: opacity .34s ease, transform .34s cubic-bezier(.22,.8,.28,1); }
+#voiceList .voice-item.voice-pre { opacity: 0; transform: translateY(10px); }
 /* 进入时间线：首屏卡片由渲染时预置「待入场」态（tl-pre，首帧即隐藏），160ms 后逐条过渡浮现。
    过渡必须常驻在元素上——若写在 .tl-pre 里，移除类时过渡定义随之消失，会变成瞬间弹出 */
 #tlList .tl-item { transition: opacity .34s ease, transform .34s cubic-bezier(.22,.8,.28,1); }
@@ -3142,7 +3144,12 @@ function observeRiseIn() {
    时间线：每次进入对首屏可见的前 6 条记录逐条浮入；长列表不整表编排（滚动交给用户）。 */
 function animatePageEnter(p) {
   const box = $('page-' + p);
-  if (!box || !animOK()) return;
+  if (!box) return;
+  if (!animOK()) {
+    // 动效关闭/减弱时把预置的隐藏态清掉，否则列表会一直隐形
+    box.querySelectorAll('.tl-item.tl-pre, .voice-item.voice-pre').forEach(el => el.classList.remove('tl-pre', 'voice-pre'));
+    return;
+  }
   if (p === 'home') {
     // hero 每次进首页都起范儿（很轻，叠在整页转场上不打架）
     const hero = box.querySelector('.hero');
@@ -3192,9 +3199,19 @@ function animatePageEnter(p) {
     return;
   }
   if (p === 'voice') {
-    // 语音页：列表整块淡入（矮卡片逐条上浮会显得抖，只做一次 0.18s 淡入）
+    // 语音页：与时间线一致——首屏语音条逐条浮现（渲染时已预置 voice-pre，首帧即隐藏）。
+    // 与时间线共用 tlEnterTimers 防快速连续进页的竞争。
     const list = $('voiceList');
-    if (list) setTimeout(() => { list.classList.remove('voice-enter'); void list.offsetWidth; list.classList.add('voice-enter'); }, 160);
+    if (!list) return;
+    const token = ++tlEnterTimers;
+    setTimeout(() => {
+      if (token !== tlEnterTimers) return; // 已有更新的入场接管
+      const pres = [...list.querySelectorAll('.voice-item.voice-pre')];
+      if (!pres.length) return;
+      pres.forEach((el, i) => { el.style.transitionDelay = (i * 45) + 'ms'; el.classList.remove('voice-pre'); });
+      setTimeout(() => pres.forEach(el => { el.style.transitionDelay = ''; }), pres.length * 45 + 430);
+    }, 160);
+    return;
   }
 }
 
@@ -4082,6 +4099,7 @@ let tlFilter = '';
 let tlFadeNext = false; // 筛选切换后让列表播一次淡入（避免整块内容瞬间跳变）
 let tlEnterNext = false; // 进页入场：本次渲染把首屏卡片预置为「待入场」态（go 触发，160ms 后逐条浮现；只消费一次）
 let tlEnterTimers = 0;   // 入场动画批次号：快速连续进页时，只让最后一次的定时器生效
+let voiceEnterNext = false; // 语音页进页入场：本次渲染第一帧预置隐藏（go 触发，160ms 后淡入；只消费一次）
 function renderTlFilterBar() {
   const bar = $('tlFilterBar');
   if (!bar) return;
@@ -6505,6 +6523,7 @@ async function onRecordStop() {
 }
 let _voiceNewId = ''; // 刚录完的语音 id：入场动画播一次即清
 function renderVoices() {
+  const preEnter = voiceEnterNext; voiceEnterNext = false; // 进页入场只消费一次
   const freshVoice = _voiceNewId; _voiceNewId = ''; // 入场动画播一次即清
   const all = [...S.voices].filter(v => !v.deleted).sort((a, b) => b.createdAt - a.createdAt);
   // 快捷回放筛选：heard=听过的，fav=精选的；最新=全部（默认序）
@@ -6527,6 +6546,7 @@ function renderVoices() {
       : voiceFilter === 'fav' ? '还没有精选的语音<br>长按或点 ⭐ 收藏值得重听的'
       : '<br>录一段今晚的晚安，或者一句想说的话';
     $('voiceList').innerHTML = `<div class="empty"><i class="ico">🎙</i>${emptyMsg}</div>`;
+    if (preEnter) { $('voiceList').querySelectorAll('.voice-item').forEach(el => el.classList.add('voice-pre')); }
     return;
   }
   // 注意：列表里不再放 audio 元素，播放统一交给常驻播放器 #voiceAudio
@@ -6578,6 +6598,7 @@ function renderVoices() {
       ${prog}
     </div>`;
   }).join('');
+  if (preEnter) { $('voiceList').querySelectorAll('.voice-item').forEach(el => el.classList.add('voice-pre')); }
   // 停留在语音页时，渲染完顺手预取最近几条
   const vp = $('page-voice');
   if (vp && vp.classList.contains('active')) scheduleVoicePrefetch(1200);
@@ -7657,7 +7678,7 @@ function go(p, btn, dir, opts) {
   else { const el = activeScroller(); if (el) el.scrollTop = 0; }
   if (!opts.silent) pushHist(p);
   if (p === 'home') { syncCountHeight(); setTimeout(syncCountHeight, 60); } // 切回首页时补量高度（隐藏时量不到；rAF 在部分 WebView 会被节流，用直接调用+短延时兜底）
-  if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') { tlEnterNext = true; renderTimeline(); } else renderVoices(); } // 进页消费未读：熄红点 + 重渲染出「新」标（时间线带进页入场）
+  if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') { tlEnterNext = true; renderTimeline(); } else { voiceEnterNext = animOK(); renderVoices(); } } // 进页消费未读：熄红点 + 重渲染出「新」标（时间线/语音带进页入场）
   if (p === 'voice') { scheduleVoicePrefetch(300); }
   if (p === 'period') renderPeriods(); // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
   if (p === 'workouts') renderWorkouts(); // 进运动页刷新本週统计与月历（数据可能刚从另一台设备同步过来）
