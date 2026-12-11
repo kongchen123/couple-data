@@ -51,6 +51,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="情侣小站">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<!-- iOS 主屏冷启动图：与 manifest background_color 同色的纯色图，消除从主屏打开时的白屏闪烁 -->
+<link rel="apple-touch-startup-image" href="icons/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="icons/splash-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)">
 <!-- 提前与 GitHub API 建连，缩短首屏同步等待 -->
 <link rel="preconnect" href="https://api.github.com" crossorigin>
 <link rel="dns-prefetch" href="https://api.github.com">
@@ -2663,7 +2671,11 @@ async function pullLatest(opts) {
   }
 }
 // 进入应用 / 回到前台：先把本机改动推上去（若有），再自动拉取最新到本地
-async function syncOnEnter() {
+// 自动拉取有节流：PULL_MIN_INTERVAL_MS 内刚尝试过就跳过，避免连续开关 App 反复请求 GitHub；
+// 下拉刷新 / 「立即同步」等主动操作传 { force: true } 或走 syncNow，不受节流限制
+const PULL_MIN_INTERVAL_MS = 60 * 1000;
+async function syncOnEnter(opts) {
+  opts = opts || {};
   refreshCacheUI();
   // 没配置 Token 时不做任何网络请求，避免启动就把「没配置」记成同步异常
   if (!ghCfg().token) { renderSyncState(); return; }
@@ -2671,6 +2683,13 @@ async function syncOnEnter() {
     const pushed = await flushPush();
     if (!pushed) { meta.pullState = 'error'; saveMeta(); return; } // 推送失败先不拉取，避免覆盖本机改动
   }
+  // 拉取节流：60 秒内刚尝试过就跳过（失败也算，弱网下不反复打 GitHub）
+  if (!opts.force && Date.now() - (meta.lastPullTry || 0) < PULL_MIN_INTERVAL_MS) {
+    renderSyncState();
+    return;
+  }
+  meta.lastPullTry = Date.now();
+  saveMeta();
   // 拉取最多等 3 秒：网络慢时静默放弃等待（请求仍在后台完成，数据会照常合并），
   // 避免弱网下启动/回前台一直卡在同步上（pullLatest 内部有 25s 超时兜底）。
   const r = await Promise.race([
@@ -7655,7 +7674,7 @@ function enablePullRefresh(pageEl, scrollEl) {
       ind.classList.remove('ready'); ind.classList.add('loading');
       ind.style.height = '48px';
       txt.textContent = '刷新中…';
-      try { await syncOnEnter(); } catch (e) {}
+      try { await syncOnEnter({ force: true }); } catch (e) {}
       loading = false;
       ind.classList.remove('loading');
       txt.textContent = '下拉刷新';
