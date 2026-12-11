@@ -868,6 +868,9 @@ nav.tabbar { position: relative; }
   color: #fff; background: #e9407a; border-radius: 4px; padding: 2px 4px;
   vertical-align: 1px;
 }
+/* 筛选切换时列表淡入：chip 换筛选 → 列表内容重新排布，用 0.18s 透明度过渡软化跳变 */
+@keyframes tlFadeIn { from { opacity: .4; } to { opacity: 1; } }
+#tlList.tl-fade { animation: tlFadeIn .18s ease-out; }
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center; z-index: 115; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; touch-action: none; overflow: hidden; }
 #lightbox.show { opacity: 1; visibility: visible; }
 #lightbox img { max-width: 94vw; max-height: 84vh; border-radius: 8px; transform-origin: 50% 50%; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
@@ -3124,28 +3127,38 @@ function observeRiseIn() {
   nodes.forEach(n => riseObserver.observe(n));
 }
 /* 进页编排：整页动交给转场（.anim-l/.anim-r），这里只做「内容动」。
-   首页只播一次：hero 单独起范儿，卡片只编排首屏可见的前 4 张，其余交给 observeRiseIn。 */
+   首页：每次进入都播——hero 单独起范儿，卡片只编排首屏可见的前 6 张，其余交给 observeRiseIn。
+   时间线：每次进入对首屏可见的前 6 条记录逐条浮入；长列表不整表编排（滚动交给用户）。 */
 function animatePageEnter(p) {
   const box = $('page-' + p);
-  if (!box || !animOK() || p !== 'home') return;
-  // hero 每次进首页都起范儿（很轻，叠在整页转场上不打架）
-  const hero = box.querySelector('.hero');
-  if (hero) {
-    hero.classList.remove('hero-in');
-    void hero.offsetWidth;                 // 强制重排，保证重复进入也能重播
-    hero.classList.add('hero-in');
-    const offHero = () => hero.classList.remove('hero-in');
-    hero.addEventListener('animationend', offHero, { once: true });
-    setTimeout(offHero, 900);
+  if (!box || !animOK()) return;
+  if (p === 'home') {
+    // hero 每次进首页都起范儿（很轻，叠在整页转场上不打架）
+    const hero = box.querySelector('.hero');
+    if (hero) {
+      hero.classList.remove('hero-in');
+      void hero.offsetWidth;                 // 强制重排，保证重复进入也能重播
+      hero.classList.add('hero-in');
+      const offHero = () => hero.classList.remove('hero-in');
+      hero.addEventListener('animationend', offHero, { once: true });
+      setTimeout(offHero, 900);
+    }
+    // 卡片同样每次都重排一次：只在冷启动播，切回首页就看不见任何动静
+    box.dataset.staggerDone = '1';
+    const cards = [...box.querySelectorAll('.card')].filter(el => el.offsetParent !== null);
+    const fold = innerHeight;
+    const firstScreen = cards.filter(c => c.getBoundingClientRect().top < fold);
+    cards.forEach(c => { if (firstScreen.indexOf(c) < 0) c.dataset.pendingRise = '1'; });
+    setTimeout(() => staggerIn(firstScreen, 55, 6, true), 150);  // 让整页转场先落定再起
+    setTimeout(observeRiseIn, 700);
+    return;
   }
-  // 卡片同样每次都重排一次：只在冷启动播，切回首页就看不见任何动静
-  box.dataset.staggerDone = '1';
-  const cards = [...box.querySelectorAll('.card')].filter(el => el.offsetParent !== null);
-  const fold = innerHeight;
-  const firstScreen = cards.filter(c => c.getBoundingClientRect().top < fold);
-  cards.forEach(c => { if (firstScreen.indexOf(c) < 0) c.dataset.pendingRise = '1'; });
-  setTimeout(() => staggerIn(firstScreen, 55, 6, true), 150);  // 让整页转场先落定再起
-  setTimeout(observeRiseIn, 700);
+  if (p === 'timeline') {
+    const list = $('tlList');
+    if (!list) return;
+    const cards = [...list.querySelectorAll('.tl-item')].filter(el => el.getBoundingClientRect().top < innerHeight);
+    setTimeout(() => staggerIn(cards, 55, 6, true), 160);  // 等整页转场落定再逐条浮入
+  }
 }
 
 /* 天数翻牌：每位数字一列滚动（替代原先看不见的数字递增）。
@@ -4029,6 +4042,7 @@ function renderTlStats() {
 }
 // 时间线标签筛选（空字符串 = 全部），与心愿页的 chip 筛选同构
 let tlFilter = '';
+let tlFadeNext = false; // 筛选切换后让列表播一次淡入（避免整块内容瞬间跳变）
 function renderTlFilterBar() {
   const bar = $('tlFilterBar');
   if (!bar) return;
@@ -4040,7 +4054,7 @@ function renderTlFilterBar() {
     `<button class="chip ${tlFilter === t ? 'on' : ''}" data-tag="${esc(t)}" onclick="pickTlFilter(this.dataset.tag)">${t ? esc(t) : '全部'}</button>`
   ).join('');
 }
-function pickTlFilter(t) { tlFilter = t || ''; renderTimeline(); }
+function pickTlFilter(t) { tlFilter = t || ''; tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
 /* ===== 时间线分批渲染 + 增量渲染 =====
    500 条记录一次 innerHTML 约 34ms（手机 70~130ms），改成：
    ① 首屏只渲染 TL_PAGE 条，滚到哨兵附近再追加下一批；
@@ -4542,6 +4556,7 @@ function renderTimeline() {
   else cnt.style.display = 'none';
   if (!list.length) {
     tlUnits = []; tlRenderPos = 0; tlRenderedCount = 0; tlLastSig = '';
+    tlFadeNext = false;
     if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
     const filtered = !!kw || !!tlFilter;
     $('tlList').innerHTML = `<div class="empty"><i class="ico">${filtered ? '🔍' : '✍️'}</i>${filtered ? '没有匹配的记录<br><button class="btn small" onclick="tlResetFilter()">清除筛选</button>' : '还没有记录<br>写下第一条吧<br><button class="btn small" onclick="tlComposeOpen()">✍️ 写第一条</button>'}</div>`;
@@ -4564,11 +4579,15 @@ function renderTimeline() {
   tlRenderPos = 0; tlGroupEl = null; tlRenderedCount = 0;
   $('tlList').innerHTML = '';
   tlRenderBatch(keepCount);
+  if (tlFadeNext) {
+    tlFadeNext = false;
+    if (animOK()) { const el = $('tlList'); el.classList.remove('tl-fade'); void el.offsetWidth; el.classList.add('tl-fade'); }
+  }
   if (tlNewId) { tlNewId = ''; $('tlList').querySelector('.tl-item.new')?.addEventListener('animationend', function once() { this.classList.remove('new'); }, { once: true }); }
 }
-function tlClearSearch() { $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); renderTimeline(); }
+function tlClearSearch() { $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
 // 清掉搜索与标签筛选，回到全量视图（空状态按钮用）
-function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; renderTimeline(); }
+function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
 /* 「展开全文」校准：是否截断以实际溢出为准。
    旧逻辑只看字数 >120，而 clamp 是 6 行，120 个中文字往往不到 6 行 →
    按钮显示着但点下去毫无变化。这里临时解除 clamp 量真实高度，再决定去留。 */
@@ -7603,8 +7622,8 @@ function go(p, btn, dir, opts) {
   // 进页编排放在所有 render 之后（否则列表被上面的 renderTimeline/renderVoices 覆盖掉，动画等于没播）。
   // 双 rAF：等本帧渲染做完再逐条写 delay（受动效档位与 reduced-motion 控制）。
   const enterP = p;
-  // 切页只跑整页转场（.anim-l/.anim-r），不再叠加卡片编排，避免双重运动
-  if (enterP === 'home') requestAnimationFrame(() => requestAnimationFrame(() => animatePageEnter(enterP)));  // 首页首次进入才编排内容
+  // 首页与时间线：进入后编排内容（整页转场 + 列表浮入错开节奏；时间线只编排首屏前 6 条）
+  if (enterP === 'home' || enterP === 'timeline') requestAnimationFrame(() => requestAnimationFrame(() => animatePageEnter(enterP)));
 
 }
 /* ===== 滚动容器定位 + 按页滚动记忆（display:none 会丢滚动位置，返回时恢复） ===== */
