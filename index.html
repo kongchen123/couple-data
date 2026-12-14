@@ -1495,6 +1495,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       <div class="btn-row tight">
         <button class="btn ghost small" onclick="exportBackup()">⬇️ 导出备份</button>
         <button class="btn ghost small" onclick="pickImportFile()">⬆️ 导入备份</button>
+        <button class="btn ghost small" onclick="checkUpdate()">🔄 检查更新</button>
       </div>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="onImportFile(event)">
       <div class="sync-state">导出把文字数据存成 JSON 文件（照片不含在内，仍以云端文件为准）</div>
@@ -7985,6 +7986,24 @@ boot().catch(err => console.error('启动同步流程异常：', err));
   // 失焦时补一次，防止键盘收起但事件未完整触发导致面板悬在半空
   document.addEventListener('focusout', () => setTimeout(schedule, 120));
 })();
+
+// 手动检查更新：设置页「🔄 检查更新」。正常更新靠 SW 静默接管（controllerchange 自动刷新），
+// 这里给用户一个立即触发检查的入口（reg.update() 会绕过 http 缓存重新拉 sw.js）
+function checkUpdate() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') { toast('当前环境不支持自动更新检查'); return; }
+  navigator.serviceWorker.getRegistration().then((reg) => {
+    if (!reg) { toast('正在刷新…'); location.reload(); return; }
+    toast('正在检查更新…');
+    reg.update().then(() => {
+      if (reg.installing || reg.waiting) {
+        toast('发现新版本，正在应用…');
+        // 新 SW 装好后 controllerchange 会自动刷新页面
+      } else {
+        toast('已是最新版本 ✨');
+      }
+    }).catch(() => toast('检查更新失败，请稍后再试'));
+  }).catch(() => toast('检查更新失败，请稍后再试'));
+}
 
 // PWA：注册 Service Worker（离线可用 + 添加到主屏幕）；个别浏览器/无痕模式不支持，失败不影响使用
 // 更新策略：静默。sw.js 用 skipWaiting + clients.claim，新版本下载完直接接管，
