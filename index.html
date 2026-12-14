@@ -1099,8 +1099,9 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .tl-reply { margin-top: 8px; padding: 8px 11px; background: rgba(233,64,122,.06); border-left: 3px solid rgba(233,64,122,.45); border-radius: 0 10px 10px 0; font-size: 13px; line-height: 1.55; display: flex; gap: 6px; align-items: flex-start; }
 .tl-reply .rp-who { color: #e9407a; font-weight: 600; flex: none; }
 .tl-reply .rp-body { flex: 1; min-width: 0; word-break: break-word; }
-.tl-reply .rp-act { border: none; background: none; color: var(--text-sub); font-size: 12px; cursor: pointer; padding: 3px 6px; flex: none; line-height: 1.4; white-space: nowrap; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
-.tl-reply .rp-act:active { background: rgba(0,0,0,.06); }
+.tl-reply .rp-act { border: 1px solid transparent; background: var(--bg-soft); color: var(--text-sub); font-size: 11.5px; cursor: pointer; padding: 1px 9px; flex: none; line-height: 17px; white-space: nowrap; border-radius: 999px; -webkit-tap-highlight-color: transparent; opacity: 1; }
+.tl-reply .rp-act:active { background: rgba(0,0,0,.08); }
+.tl-reply .rp-act.rp-del { color: #d9486a; border-color: rgba(217,72,106,.3); background: rgba(217,72,106,.08); }
 .tl-reply .rp-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding-left: 4px; }
 .tl-reply.own { background: rgba(233,64,122,.03); border-left-color: rgba(233,64,122,.25); }
 .tl-reply-btn.static { cursor: default; opacity: .55; }
@@ -4282,18 +4283,7 @@ function addReply(tid, text) {
   commit('reactions', 'trash');
   return true;
 }
-// 编辑已有评论：只能改自己的，id 不变（跨设备合并稳定）
-function editReply(rid, text) {
-  const r = (S.reactions || []).find(x => x.id === rid && !x.deleted);
-  if (!r || r.author !== myName()) return false;
-  const body = String(text || '').trim().slice(0, REPLY_MAX_LEN);
-  if (!body) { toast('写点什么再发吧'); return false; }
-  r.text = body; touch(r);
-  const t = (S.timeline || []).find(x => x.id === r.tid && !x.deleted);
-  if (t && tlIncrementalUpdate(t)) tlSkipRender = 1;
-  commit('reactions', 'trash');
-  return true;
-}
+// 删除已有评论：只能删自己的（评论不支持编辑，删了重发更干脆）
 function delReply(rid) {
   const r = (S.reactions || []).find(x => x.id === rid && !x.deleted);
   if (!r || r.author !== myName()) return;
@@ -4304,9 +4294,8 @@ function delReply(rid) {
     commit('reactions', 'trash');
   }, '删除');
 }
-// 评论输入框状态：展开的记录 id / 正在编辑的评论 id（空=新增）
+// 评论输入框状态：展开的记录 id（空=收起）
 let tlReplyOpenId = '';
-let tlReplyEditRid = '';
 function tlReplyRedraw(tid) {
   const t = (S.timeline || []).find(x => x.id === tid && !x.deleted);
   if (!t) return;
@@ -4318,34 +4307,25 @@ function tlReplyRedraw(tid) {
   }, 60);
 }
 function tlReplyOpen(tid) {
-  tlReplyOpenId = tid; tlReplyEditRid = '';
-  tlReplyRedraw(tid);
-}
-// 点「编辑」：展开输入框并回填原文
-function tlReplyEditOpen(tid, rid) {
-  const r = (S.reactions || []).find(x => x.id === rid && !x.deleted);
-  if (!r) return;
-  tlReplyOpenId = tid; tlReplyEditRid = rid;
+  tlReplyOpenId = tid;
   tlReplyRedraw(tid);
 }
 function tlReplyCancel(tid) {
-  tlReplyOpenId = ''; tlReplyEditRid = '';
+  tlReplyOpenId = '';
   tlReplyRedraw(tid);
 }
 function tlReplySubmit(tid) {
   const inp = document.querySelector('.tl-reply-input');
   const txt = inp ? inp.value : '';
-  const editing = !!tlReplyEditRid;
-  const rid = tlReplyEditRid;
-  // 先收起输入框状态再写入：editReply/addReply 内部会 commit
+  // 先收起输入框状态再写入：addReply 内部会 commit
   // 若先写入再清状态，重渲染时输入框会被重新画出来（实测过：保存后框不收）
-  tlReplyOpenId = ''; tlReplyEditRid = '';
-  const ok = editing ? editReply(rid, txt) : addReply(tid, txt);
+  tlReplyOpenId = '';
+  const ok = addReply(tid, txt);
   if (ok) {
-    toast(editing ? '已更新' : '评论已送出 ❤');
+    toast('评论已送出 ❤');
   } else {
     // 写入失败（如达到上限、内容为空）：恢复输入框，避免伪装成已发出
-    tlReplyOpenId = tid; tlReplyEditRid = editing ? rid : '';
+    tlReplyOpenId = tid;
     tlReplyRedraw(tid);
   }
 }
@@ -4359,14 +4339,13 @@ function tlReactsHtml(t) {
   const allowReply = canReply(t);
   const replies = allReplies(tid);
   const cntMine = myReplies(tid).length;
-  const editing = tlReplyEditRid ? (S.reactions || []).find(x => x.id === tlReplyEditRid && !x.deleted) : null;
-  const atMax = !editing && cntMine >= REPLY_MAX_PER_USER;
+  const atMax = cntMine >= REPLY_MAX_PER_USER;
 
-  // 评论列表：自己的带「编辑 / 删除」
+  // 评论列表：自己的带「删除」（评论不支持编辑，删了重发更干脆）
   const listHtml = replies.map(r => {
     const own = r.author === me;
     const acts = own
-      ? `<span class="rp-acts"><button class="rp-act" type="button" onclick="tlReplyEditOpen('${escJs(tid)}','${escJs(r.id)}')">编辑</button><button class="rp-act" type="button" onclick="delReply('${esc(r.id)}')">删除</button></span>`
+      ? `<span class="rp-acts"><button class="rp-act rp-del" type="button" onclick="delReply('${esc(r.id)}')">删除</button></span>`
       : '';
     return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${esc(r.author)}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
   }).join('');
@@ -4399,11 +4378,10 @@ function tlReactsHtml(t) {
   // 输入框（展开时）
   let inputHtml = '';
   if (allowReply && tlReplyOpenId === tid) {
-    const prefill = editing ? editing.text : '';
     const ph = atMax ? '已达 ' + REPLY_MAX_PER_USER + ' 条上限' : '写一句…';
     inputHtml = `<div class="tl-reply-edit">`
-      + `<input class="tl-reply-input" type="text" maxlength="${REPLY_MAX_LEN}" value="${esc(prefill)}" placeholder="${ph}" aria-label="评论内容"${atMax ? ' disabled' : ''}>`
-      + `<button class="tl-reply-send" type="button" onclick="tlReplySubmit('${escJs(tid)}')"${atMax ? ' disabled' : ''}>${editing ? '保存' : '发送'}</button>`
+      + `<input class="tl-reply-input" type="text" maxlength="${REPLY_MAX_LEN}" placeholder="${ph}" aria-label="评论内容"${atMax ? ' disabled' : ''}>`
+      + `<button class="tl-reply-send" type="button" onclick="tlReplySubmit('${escJs(tid)}')"${atMax ? ' disabled' : ''}>发送</button>`
       + `<button class="tl-reply-cancel" type="button" onclick="tlReplyCancel('${escJs(tid)}')">取消</button>`
       + `</div>`;
   }
