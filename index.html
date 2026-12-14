@@ -635,6 +635,16 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .cache-row:last-child { border-bottom: none; }
 .cache-row .k { color: var(--text-sub); flex: none; }
 .cache-row .v { color: var(--text-cal); font-weight: 600; text-align: right; line-height: 1.45; }
+/* 设置页顶部同步状态条：进设置第一眼看到同步健康度 */
+.sync-summary { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 9px 14px; border-radius: 12px; background: var(--bg-card); border: 1px solid rgba(240,196,206,.6); font-size: 12.5px; color: var(--text-sub); }
+.sync-summary .ss-dot { width: 7px; height: 7px; border-radius: 50%; background: #9ac09a; flex: none; }
+.sync-summary.ok .ss-dot { background: #6fbf73; }
+.sync-summary.busy .ss-dot, .sync-summary.warn .ss-dot { background: #d9a94a; }
+.sync-summary.err .ss-dot { background: #d4596e; }
+.sync-summary.off .ss-dot { background: #c9b8bd; }
+.sync-summary.err { color: #b3243f; background: #fdecef; border-color: #ffc4cf; }
+.sync-summary.off { color: var(--text-faint); }
+.sync-sub-title { font-size: 13px; font-weight: 700; color: var(--text-main); margin: 16px 0 8px; }
 .toast { position: fixed; left: 50%; bottom: calc(190px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); background: rgba(74,59,64,.92); color: #fff; font-size: 13px; padding: 9px 18px; border-radius: 20px; z-index: 99; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast-act { pointer-events: auto; margin-left: 10px; border: none; background: transparent; color: #ffd6e0; font-size: 13px; font-weight: 600; padding: 0 2px; cursor: pointer; }
@@ -1096,13 +1106,14 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .tl-react .ic { font-size: 13px; line-height: 1; }
 .tl-reply-btn { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; color: var(--text-sub); font-size: 12px; padding: 5px 8px; border-radius: 8px; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
 .tl-reply-btn:active { background: rgba(0,0,0,.05); }
-.tl-reply { margin-top: 8px; padding: 8px 11px; background: rgba(233,64,122,.06); border-left: 3px solid rgba(233,64,122,.45); border-radius: 0 10px 10px 0; font-size: 13px; line-height: 1.55; display: flex; gap: 6px; align-items: flex-start; }
-.tl-reply .rp-who { color: #e9407a; font-weight: 600; flex: none; }
+.tl-reply { margin-top: 8px; padding: 8px 11px; background: rgba(233,64,122,.06); border-left: 3px solid rgba(233,64,122,.45); border-radius: 0 10px 10px 0; font-size: 13px; line-height: 1.55; display: flex; gap: 4px; align-items: flex-start; }
+.tl-reply .rp-who { color: #5b9bd5; font-weight: 600; flex: none; }
+.tl-reply.own .rp-who { color: #e9407a; }
 .tl-reply .rp-body { flex: 1; min-width: 0; word-break: break-word; }
-.tl-reply .rp-act { border: 1px solid transparent; background: var(--bg-soft); color: var(--text-sub); font-size: 11.5px; cursor: pointer; padding: 1px 9px; flex: none; line-height: 17px; white-space: nowrap; border-radius: 999px; -webkit-tap-highlight-color: transparent; opacity: 1; }
+.tl-reply .rp-act { border: 1px solid transparent; background: var(--bg-soft); color: var(--text-sub); font-size: 12.5px; cursor: pointer; padding: 0 6px; flex: none; min-width: 28px; min-height: 26px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; white-space: nowrap; border-radius: 999px; -webkit-tap-highlight-color: transparent; opacity: 1; }
 .tl-reply .rp-act:active { background: rgba(0,0,0,.08); }
 .tl-reply .rp-act.rp-del { color: #d9486a; border-color: rgba(217,72,106,.3); background: rgba(217,72,106,.08); }
-.tl-reply .rp-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding-left: 4px; }
+.tl-reply .rp-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding-left: 2px; }
 .tl-reply.own { background: rgba(233,64,122,.03); border-left-color: rgba(233,64,122,.25); }
 .tl-reply-btn.static { cursor: default; opacity: .55; }
 .tl-reply-btn.static:active { background: none; }
@@ -1405,6 +1416,11 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
           <span class="mi-txt"><span class="mi-name">运动记录</span><span class="mi-sub">两个人和一起动的日子</span></span>
           <span class="mi-arrow">›</span>
         </button>
+        <button class="more-item" onclick="go('days', null, 'l')">
+          <span class="mi-ico">📅</span>
+          <span class="mi-txt"><span class="mi-name">自定义纪念日</span><span class="mi-sub">倒计时里的专属日子</span></span>
+          <span class="mi-arrow">›</span>
+        </button>
         <button class="more-item" onclick="go('bin', null, 'l')">
           <span class="mi-ico">🗑</span>
           <span class="mi-txt"><span class="mi-name">回收站</span><span class="mi-sub">最近删除 · 30 天内可恢复</span></span>
@@ -1419,8 +1435,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     </div>
   </section>
 
-  <!-- ============ 设置 ============ -->
-  <section class="page" id="page-settings">
+  <!-- ============ 自定义纪念日（原设置页移除，独立子页） ============ -->
+  <section class="page" id="page-days">
     <div class="card">
       <h2>📅 自定义纪念日</h2>
       <div class="composer inline-composer mb10">
@@ -1429,6 +1445,14 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         <button class="btn small" onclick="addDay()">添加</button>
       </div>
       <div id="dayList"></div>
+      <p class="tips">这里添加的日子会出现在首页的倒计时里；每年同一天到点提醒。</p>
+    </div>
+  </section>
+
+  <!-- ============ 设置 ============ -->
+  <section class="page" id="page-settings">
+    <div class="sync-summary" id="syncSummary">
+      <span class="ss-dot" id="ssDot"></span><span id="ssText">检查同步状态…</span>
     </div>
     <div class="card">
       <h2>💑 我们是谁</h2>
@@ -1474,6 +1498,16 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       </div>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="onImportFile(event)">
       <div class="sync-state">导出把文字数据存成 JSON 文件（照片不含在内，仍以云端文件为准）</div>
+      <h3 class="sync-sub-title">🔑 GitHub 同步 Token</h3>
+      <div class="cache-badge warn" id="ghTokenBadge">Token 未配置</div>
+      <input type="password" id="ghTokenIpt" placeholder="粘贴 GitHub Token（github_pat_ 开头）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%">
+      <div class="btn-row tight">
+        <button class="btn small" onclick="saveGhToken()">保存并验证</button>
+        <button class="btn small ghost" onclick="verifyGhToken()">测试</button>
+        <button class="btn small ghost danger" onclick="askClearGhToken()">清除</button>
+      </div>
+      <div class="sync-state" id="ghTokenFp" style="word-break:break-all"></div>
+      <div class="sync-state">Token 仅保存在本机浏览器（localStorage），不会写入代码仓库；重新生成后在此更新即可</div>
       <div class="sync-state" id="syncState"></div>
     </div>
     <div class="card">
@@ -1504,16 +1538,6 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
             <button class="btn ghost small" onclick="clearPhotoCache()">清理照片缓存</button>
             <button class="btn ghost small" onclick="gcOrphans()">回收旧照片</button>
           </div>
-          <h3>🔑 GitHub 同步 Token</h3>
-          <div class="cache-badge warn" id="ghTokenBadge">Token 未配置</div>
-          <input type="password" id="ghTokenIpt" placeholder="粘贴 GitHub Token（github_pat_ 开头）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%">
-          <div class="btn-row tight">
-            <button class="btn small" onclick="saveGhToken()">保存并验证</button>
-            <button class="btn small ghost" onclick="verifyGhToken()">测试</button>
-            <button class="btn small ghost danger" onclick="askClearGhToken()">清除</button>
-          </div>
-          <div class="sync-state" id="ghTokenFp" style="word-break:break-all"></div>
-          <div class="sync-state">Token 仅保存在本机浏览器（localStorage），不会写入代码仓库；重新生成后在此更新即可</div>
         </div>
       </details>
     </div>
@@ -4341,13 +4365,13 @@ function tlReactsHtml(t) {
   const cntMine = myReplies(tid).length;
   const atMax = cntMine >= REPLY_MAX_PER_USER;
 
-  // 评论列表：自己的带「删除」（评论不支持编辑，删了重发更干脆）
+  // 评论列表：名字用「我 / TA」缩短宽度；自己的带「✕」删除（评论不支持编辑，删了重发更干脆）
   const listHtml = replies.map(r => {
     const own = r.author === me;
     const acts = own
-      ? `<span class="rp-acts"><button class="rp-act rp-del" type="button" onclick="delReply('${esc(r.id)}')">删除</button></span>`
+      ? `<span class="rp-acts"><button class="rp-act rp-del" type="button" onclick="delReply('${esc(r.id)}')" aria-label="删除评论" title="删除评论">✕</button></span>`
       : '';
-    return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${esc(r.author)}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
+    return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${own ? '我' : 'TA'}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
   }).join('');
 
   // 右下角操作条：♥ + 评论入口
@@ -7004,7 +7028,23 @@ function askClearGhToken() {
   });
 }
 function renderSettings() {
-  renderWho(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderGhTokenState(); renderRepoCfg(); renderNotifyState(); renderMotionRow();
+  renderWho(); renderSyncSummary(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderGhTokenState(); renderRepoCfg(); renderNotifyState(); renderMotionRow();
+}
+// 设置页顶部同步状态条：一眼看到「同步好没好」，不必滑到数据卡
+function renderSyncSummary() {
+  const box = $('syncSummary'); const txt = $('ssText'); const dot = $('ssDot');
+  if (!box || !txt) return;
+  let cls = 'ok', text = '本机数据就绪';
+  if (!ghCfg().token) { cls = 'off'; text = '未配置 Token · 云端同步不可用'; }
+  else if (S.syncError) { cls = 'err'; text = '同步异常 · ' + S.syncError; }
+  else if (meta.pullState === 'error') { cls = 'err'; text = '离线 · 正在使用本地数据'; }
+  else if (meta.pendingPush) { cls = 'warn'; text = '有本机改动待上传'; }
+  else if (meta.pullState === 'pulling') { cls = 'busy'; text = '正在拉取云端…'; }
+  else if (S.lastSyncAt) { cls = 'ok'; text = '已同步 · ' + (typeof fmtTimeShort === 'function' ? fmtTimeShort(S.lastSyncAt) : new Date(S.lastSyncAt).toLocaleString()); }
+  else { cls = 'ok'; text = '等待首次同步'; }
+  box.className = 'sync-summary ' + cls;
+  if (dot) dot.className = 'ss-dot ' + cls;
+  txt.textContent = text;
 }
 
 /* ================= Web Push 通知 =================
@@ -7552,10 +7592,10 @@ async function pushGh() {
 }
 /* ================= 路由 & 渲染 ================= */
 // 子页面（语音 / 经期 / 设置）在底部导航中归属「更多」页签
-const PAGE_TAB = { capsule: 'more', period: 'more', workouts: 'more', settings: 'more', exam: 'more', summary: 'more', bin: 'more' };
+const PAGE_TAB = { capsule: 'more', period: 'more', workouts: 'more', days: 'more', settings: 'more', exam: 'more', summary: 'more', bin: 'more' };
 // 各页标题 + 子页集合：子页显示返回按钮，一级页恢复默认标题
-const PAGE_TITLES = { home: '情侣小站', timeline: '时间线', wishes: '心愿', capsule: '时间胶囊', more: '更多', voice: '语音留言', period: '经期记录', workouts: '运动记录', settings: '设置', exam: '软考高项', summary: '年度小结', bin: '回收站' };
-const SUB_PAGES = { capsule: 1, period: 1, workouts: 1, settings: 1, exam: 1, summary: 1, bin: 1 };
+const PAGE_TITLES = { home: '情侣小站', timeline: '时间线', wishes: '心愿', capsule: '时间胶囊', more: '更多', voice: '语音留言', period: '经期记录', workouts: '运动记录', days: '自定义纪念日', settings: '设置', exam: '软考高项', summary: '年度小结', bin: '回收站' };
+const SUB_PAGES = { capsule: 1, period: 1, workouts: 1, days: 1, settings: 1, exam: 1, summary: 1, bin: 1 };
 const MAIN_PAGES = ['home', 'timeline', 'wishes', 'voice', 'more'];
 const currentPage = () => { const p = document.querySelector('.page.active'); return p ? p.id.replace('page-', '') : ''; };
 /* ---- 历史栈：子页与主干 tab 都入栈，物理返回键 = 回到上一页而不是退出应用 ---- */
@@ -7709,6 +7749,7 @@ function go(p, btn, dir, opts) {
   if (p === 'voice') { scheduleVoicePrefetch(300); }
   if (p === 'period') renderPeriods(); // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
   if (p === 'workouts') renderWorkouts(); // 进运动页刷新本週统计与月历（数据可能刚从另一台设备同步过来）
+  if (p === 'days') renderDayList(); // 进自定义纪念日子页刷新列表
   if (p === 'exam') ensureExamLoaded().then(ok => { if (ok && typeof examEnter === 'function') examEnter(); });
   // 软考高项：脚本按需注入，加载完成后再渲染（避免自愈式白屏）
   if (p === 'summary') renderSummary(); // 年度小结：进入时重新统计（数据可能刚同步过来）
