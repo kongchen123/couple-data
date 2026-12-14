@@ -1106,9 +1106,8 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .tl-react .ic { font-size: 13px; line-height: 1; }
 .tl-reply-btn { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; color: var(--text-sub); font-size: 12px; padding: 5px 8px; border-radius: 8px; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
 .tl-reply-btn:active { background: rgba(0,0,0,.05); }
-.tl-reply { margin-top: 8px; padding: 8px 11px; background: rgba(233,64,122,.06); border-left: 3px solid rgba(233,64,122,.45); border-radius: 0 10px 10px 0; font-size: 13px; line-height: 1.55; display: flex; gap: 4px; align-items: flex-start; }
-.tl-reply .rp-who { color: #5b9bd5; font-weight: 600; flex: none; }
-.tl-reply.own .rp-who { color: #e9407a; }
+.tl-reply { margin-top: 8px; padding: 8px 11px; background: rgba(233,64,122,.06); border-left: 3px solid rgba(233,64,122,.45); border-radius: 0 10px 10px 0; font-size: 13px; line-height: 1.55; display: flex; gap: 4px; align-items: center; }
+.tl-reply .rp-who { color: #e9407a; font-weight: 600; flex: none; }
 .tl-reply .rp-body { flex: 1; min-width: 0; word-break: break-word; }
 .tl-reply .rp-act { border: none; background: transparent; color: var(--text-faint); font-size: 12px; cursor: pointer; padding: 0; flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; white-space: nowrap; border-radius: 50%; -webkit-tap-highlight-color: transparent; opacity: .85; }
 .tl-reply .rp-act:active { background: rgba(217,72,106,.12); color: #d9486a; opacity: 1; }
@@ -1487,6 +1486,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         <div class="cache-row"><span class="k">本地缓存时间</span><span class="v" id="cacheSavedAt">—</span></div>
         <div class="cache-row"><span class="k">最近自动拉取</span><span class="v" id="cachePulledAt">—</span></div>
         <div class="cache-row"><span class="k">数据概览</span><span class="v" id="cacheCounts">—</span></div>
+        <div class="cache-row"><span class="k">构建版本</span><span class="v" id="buildVer">—</span></div>
       </div>
       <div class="btn-row">
         <button class="btn small" onclick="pullGh()">拉取最新到本地</button>
@@ -4365,13 +4365,13 @@ function tlReactsHtml(t) {
   const cntMine = myReplies(tid).length;
   const atMax = cntMine >= REPLY_MAX_PER_USER;
 
-  // 评论列表：名字用「我 / TA」缩短宽度；自己的带「✕」删除（评论不支持编辑，删了重发更干脆）
+  // 评论列表：显示作者名字（与旧版一致）；自己的带「✕」删除（评论不支持编辑，删了重发更干脆）
   const listHtml = replies.map(r => {
     const own = r.author === me;
     const acts = own
       ? `<span class="rp-acts"><button class="rp-act rp-del" type="button" onclick="delReply('${esc(r.id)}')" aria-label="删除评论" title="删除评论">✕</button></span>`
       : '';
-    return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${own ? '我' : 'TA'}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
+    return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${esc(r.author)}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
   }).join('');
 
   // 右下角操作条：♥ + 评论入口
@@ -7990,13 +7990,25 @@ boot().catch(err => console.error('启动同步流程异常：', err));
 // 更新策略：静默。sw.js 用 skipWaiting + clients.claim，新版本下载完直接接管，
 // 用户下次自然看到新页面——不再弹「有新版本」提示（弹出时更新其实已完成，
 // 信息量为零且打断操作）。数据全在 localStorage + 云端，刷新与否都不会丢。
+// 但页面壳不会自动换：新 SW 接管（controllerchange）后自动刷新一次，避免「刷新了还是旧版」。
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // 展示构建版本（设置 → 数据与备份 → 构建版本），来自 sw.js 的 VERSION
+  const setBuildVer = (v) => { const el = document.getElementById('buildVer'); if (el && v) el.textContent = v; };
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'version') setBuildVer(e.data.v);
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // 新 SW 已接管当前页：自动刷新拿到新页面壳（只触发一次，不会循环）
+    try { location.reload(); } catch (e) {}
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
       .then((reg) => {
-        // waiting worker（旧版滞留的极端场景）：skipWaiting 已在 sw.js install 时调用，
-        // 这里不需要任何提示——它激活后自然接管
-        void reg;
+        // 问当前 SW 要版本号；SW 尚未激活时等 ready
+        if (reg.active) reg.active.postMessage({ type: 'get-version' });
+        navigator.serviceWorker.ready.then((r) => {
+          if (r.active) r.active.postMessage({ type: 'get-version' });
+        }).catch(() => {});
       })
       .catch(e => console.warn('Service Worker 注册失败：', e));
   });

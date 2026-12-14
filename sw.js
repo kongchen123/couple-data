@@ -7,7 +7,7 @@
    - notificationclick：优先聚焦已打开的同源窗口，否则新开 */
 // 改 index.html 时务必同步改这里：否则老设备会继续跑缓存里的旧页面，
 // 表象是「数据不见了」（新旧版存储键不同），极易被误判成数据损坏。
-const VERSION = 'v-f3538ba198f5';
+const VERSION = 'v-2499b99e6ea9';
 const CACHE = 'couple-shell-' + VERSION;
 // 软考模块（exam-data / exam-notes / notes / exam 共约 291 KB）不入预缓存：
 // 它们由 index.html 的 ensureExamLoaded() 在进入「软考高项」时按需注入，
@@ -34,6 +34,13 @@ self.addEventListener('activate', (e) => {
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('couple-shell-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// 页面问版本号（设置 → 数据与备份 → 构建版本展示用）
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'get-version' && e.source) {
+    e.source.postMessage({ type: 'version', v: VERSION });
+  }
 });
 
 const isPage = (req, url) =>
