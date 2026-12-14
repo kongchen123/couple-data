@@ -358,7 +358,14 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .x-del:active { color: #e04545; }
 /* 文件选择：不要用 display:none —— 部分 WebView（小米浏览器网页应用 / 网页壳）只对渲染中的 input 弹选择器 */
 .file-input-off { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.tag-picker, .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.tag-picker { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+/* 筛选条：永远单行横滑（时间线 / 心愿页同构共用）；右端渐隐提示「还能滑」
+   —— 之前 flex-wrap:wrap 标签多了会换行成两排，视觉很散 */
+.filter-bar { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent); }
+.filter-bar::-webkit-scrollbar { display: none; }
+.filter-bar .chip { flex: 0 0 auto; }
 .chip { padding: 7px 12px; min-height: 34px; border-radius: 20px; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--border-chip); background: var(--bg-card); color: var(--text-quote); cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
 .chip.on { background: #ff8fa8; border-color: #ff8fa8; color: #fff; font-weight: 700; }
 .chip.tag-new { border-style: dashed; color: #c9a1ac; }
