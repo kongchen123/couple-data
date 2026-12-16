@@ -1,0 +1,835 @@
+'use strict';
+/* ================= 记录互动：♥ 轻赞 + 一句回应 =================
+   reactions 是独立列表（不进 timeline），靠 tid 关联。原因：mergeList 按 id 整条替换，
+   如果把互动内嵌在记录里，另一台设备编辑记录时会把整条连同互动一起覆盖掉——
+   实测两台设备各回应一次时，后同步的那条会被整条覆盖，只有独立列表才能保证两边都不丢。
+   结构：{ id, tid, kind:'like'|'reply', author, text?, createdAt, updatedAt, deleted } */
+// 每条记录每人最多留几条评论（写满后要先删一条再写）
+const REPLY_MAX_PER_USER = 5;
+const REPLY_MAX_LEN = 200;
+
+// 点赞用确定性 id：由 目标+类型+作者 推导，而不是随机 uid。
+// 原因：同一个人在两台设备上都点♥时，uid 各不相同，同步后 mergeList 会当成两条不同记录
+// 保留下来，♥ 就会显示 2。用确定性 id 后两边生成的是同一条，updatedAt 大的赢。
+const reactId = (tid, kind, author) => 'r-' + kind + '-' + tid + '-' + String(author || '').replace(/\s+/g, '_');
+// 评论允许同一人写多条，所以 id 必须带创建时间，否则同一个人的第 2 条会覆盖第 1 条。
+// 后缀 = 时间戳(36进制) + 随机尾巴：
+//   1) 同一毫秒内连写两条，时间戳相同，靠随机尾巴分开（实测过：只靠 Date.now() 会碰撞）
+//   2) 两台设备同一毫秒各写一条，计数器方案也会撞，随机尾巴才能覆盖
+// 编辑不改 id，因此跨设备合并仍然稳定。
+const replyId = (tid, author, ts) =>
+  reactId(tid, 'reply', author) + '-' + Number(ts).toString(36)
+  + Math.random().toString(36).slice(2, 6);
+
+function itemReactions(tid) {
+  return (S.reactions || []).filter(r => r && r.tid === tid && !r.deleted);
+}
+// 全部评论，按时间正序（先写的在上）
+function allReplies(tid) {
+  return itemReactions(tid).filter(r => r.kind === 'reply')
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+// 我自己的评论（用于判断是否到上限）
+function myReplies(tid) {
+  const me = myName();
+  return allReplies(tid).filter(r => r.author === me);
+}
+function myLike(tid) {
+  const me = myName();
+  return itemReactions(tid).find(r => r.kind === 'like' && r.author === me) || null;
+}
+function likeCount(tid) {
+  // 按作者去重：即使历史数据里因旧逻辑产生过重复，也不会把♥数量算成 2
+  const set = new Set(itemReactions(tid).filter(r => r.kind === 'like').map(r => r.author));
+  return set.size;
+}
+// 点赞只给自己的记录之外（自己给自己点赞没有意义）
+function canLike(t) { return !!t && t.author !== myName(); }
+// 评论不限作者：自己的记录也能补充说明，对方的记录可以回应
+function canReply(t) { return !!t; }
+// 切换♥：同一人同一条只能有一个 like，再点就是取消
+function toggleLike(tid) {
+  const t = (S.timeline || []).find(x => x.id === tid && !x.deleted);
+  if (!t) { toast('这条记录不存在了'); return; }
+  if (!canLike(t)) { toast('这是你自己写的，等 TA 来点吧 ❤'); return; }
+  const me = myName();
+  if (!Array.isArray(S.reactions)) S.reactions = [];
+  // 必须只找未删除的那条：否则取消后再点赞会命中墓碑，导致永远点不上
+  const live = S.reactions.find(r => r.tid === tid && r.kind === 'like' && r.author === me && !r.deleted);
+  if (live) {
+    // 取消点赞：标墓碑而不是物理删除，否则另一台设备会把♥又合并回来
+    touch(live); live.deleted = true;
+  } else {
+    const rid = reactId(tid, 'like', me);
+    const tomb = S.reactions.find(r => r.id === rid);
+    if (tomb) { tomb.deleted = false; touch(tomb); }  // 复活旧记录，不另起一条
+    else S.reactions.push({ id: rid, tid, kind: 'like', author: me, createdAt: Date.now(), updatedAt: Date.now() });
+  }
+  if (tlIncrementalUpdate(t)) tlSkipRender = 1;
+  if (!live) { buzz(18); likeBurstFx(tid); } // 只有点赞震+爆心，取消不震
+  commit('reactions', 'trash');
+}
+// 点赞爆心动画：给刚变 .on 的 ♥ 按钮加 .burst 类，动画播完移除（可重复触发）
+// 连点彩蛋：1.2 秒内点满 3 次 → 从 ♥ 位置迸出 8 片小心片（DOM + WAAPI，700ms 内自清）
+const BURST_SEQ = new Map();
+function heartConfetti(anchor) {
+  if (!anchor || !animOK()) return;
+  const box = anchor.getBoundingClientRect();
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span');
+    s.className = 'burst-bit';
+    s.textContent = i % 4 === 3 ? '✨' : '💗';
+    s.style.left = Math.round(cx) + 'px';
+    s.style.top = Math.round(cy) + 'px';
+    document.body.appendChild(s);
+    const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.5;
+    const dist = 30 + Math.random() * 44;
+    const fly = Math.cos(ang) * dist, rise = Math.sin(ang) * dist - 12;
+    const anim = s.animate([
+      { transform: 'translate(-50%,-50%) scale(.35)', opacity: 0.95 },
+      { transform: 'translate(calc(-50% + ' + Math.round(fly) + 'px), calc(-50% + ' + Math.round(rise) + 'px)) scale(' + (1 + Math.random() * 0.35).toFixed(2) + ')', opacity: 0 }
+    ], { duration: 520 + Math.random() * 160, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    // 页面被切到后台时动画会被浏览器取消，oncancel/兜底超时都要清掉，避免 body 里留孤儿节点
+    anim.onfinish = () => s.remove();
+    anim.oncancel = () => s.remove();
+    setTimeout(() => s.remove(), 900);
+  }
+}
+function likeBurstFx(tid) {
+  const btn = document.querySelector(`.tl-like[onclick*="'${tid}'"]`);
+  if (!btn) return;
+  btn.classList.add('burst');
+  setTimeout(() => btn.classList.remove('burst'), 500);
+  const now = Date.now();
+  const seq = (BURST_SEQ.get(tid) || []).filter(t => now - t < 1200);
+  seq.push(now);
+  if (seq.length < 3) { BURST_SEQ.set(tid, seq); return; }
+  BURST_SEQ.delete(tid);
+  heartConfetti(btn);
+}
+// 新增一条评论：每人每条记录最多 REPLY_MAX_PER_USER 条
+function addReply(tid, text) {
+  const t = (S.timeline || []).find(x => x.id === tid && !x.deleted);
+  if (!t) { toast('这条记录不存在了'); return false; }
+  if (!canReply(t)) { toast('这条记录不能评论'); return false; }
+  const body = String(text || '').trim().slice(0, REPLY_MAX_LEN);
+  if (!body) { toast('写点什么再发吧'); return false; }
+  if (myReplies(tid).length >= REPLY_MAX_PER_USER) {
+    toast('最多 ' + REPLY_MAX_PER_USER + ' 条，先删一条再写吧');
+    return false;
+  }
+  const me = myName();
+  if (!Array.isArray(S.reactions)) S.reactions = [];
+  const ts = Date.now();
+  S.reactions.push({ id: replyId(tid, me, ts), tid, kind: 'reply', author: me, text: body, createdAt: ts, updatedAt: ts });
+  if (tlIncrementalUpdate(t)) tlSkipRender = 1;
+  commit('reactions', 'trash');
+  return true;
+}
+// 删除已有评论：只能删自己的（评论不支持编辑，删了重发更干脆）
+function delReply(rid) {
+  const r = (S.reactions || []).find(x => x.id === rid && !x.deleted);
+  if (!r || r.author !== myName()) return;
+  askConfirm('删掉这条评论？', () => {
+    touch(r); r.deleted = true;
+    const t = (S.timeline || []).find(x => x.id === r.tid && !x.deleted);
+    if (t && tlIncrementalUpdate(t)) tlSkipRender = 1;
+    commit('reactions', 'trash');
+  }, '删除');
+}
+// 评论输入框状态：展开的记录 id（空=收起）
+let tlReplyOpenId = '';
+function tlReplyRedraw(tid) {
+  const t = (S.timeline || []).find(x => x.id === tid && !x.deleted);
+  if (!t) return;
+  if (tlIncrementalUpdate(t)) tlSkipRender = 1;
+  commit('reactions');
+  setTimeout(() => {
+    const inp = document.querySelector('.tl-reply-input');
+    if (inp) { try { inp.focus(); } catch (e) {} }
+  }, 60);
+}
+function tlReplyOpen(tid) {
+  tlReplyOpenId = tid;
+  tlReplyRedraw(tid);
+}
+function tlReplyCancel(tid) {
+  tlReplyOpenId = '';
+  tlReplyRedraw(tid);
+}
+function tlReplySubmit(tid) {
+  const inp = document.querySelector('.tl-reply-input');
+  const txt = inp ? inp.value : '';
+  // 先收起输入框状态再写入：addReply 内部会 commit
+  // 若先写入再清状态，重渲染时输入框会被重新画出来（实测过：保存后框不收）
+  tlReplyOpenId = '';
+  const ok = addReply(tid, txt);
+  if (ok) {
+    toast('评论已送出 ❤');
+  } else {
+    // 写入失败（如达到上限、内容为空）：恢复输入框，避免伪装成已发出
+    tlReplyOpenId = tid;
+    tlReplyRedraw(tid);
+  }
+}
+// 渲染互动区（拼在 tlItemHtml 末尾）：评论列表 → 右下角操作条 → 输入框
+function tlReactsHtml(t) {
+  const tid = t.id;
+  const me = myName();
+  const mine = !!myLike(tid);
+  const cnt = likeCount(tid);
+  const allowLike = canLike(t);
+  const allowReply = canReply(t);
+  const replies = allReplies(tid);
+  const cntMine = myReplies(tid).length;
+  const atMax = cntMine >= REPLY_MAX_PER_USER;
+
+  // 评论列表：显示作者名字（与旧版一致）；自己的带「✕」删除（评论不支持编辑，删了重发更干脆）
+  const listHtml = replies.map(r => {
+    const own = r.author === me;
+    const acts = own
+      ? `<span class="rp-acts"><button class="rp-act rp-del" type="button" onclick="delReply('${esc(r.id)}')" aria-label="删除评论" title="删除评论">✕</button></span>`
+      : '';
+    return `<div class="tl-reply${own ? ' own' : ''}"><span class="rp-who">${esc(r.author)}</span><span class="rp-body">${linkify(r.text)}</span>${acts}</div>`;
+  }).join('');
+
+  // 右下角操作条：♥ + 评论入口
+  let likeHtml = '';
+  if (allowLike) {
+    likeHtml = `<button class="tl-like${mine ? ' on' : ''}" type="button" onclick="toggleLike('${escJs(tid)}')" aria-label="${mine ? '取消点赞' : '点赞'}"><span class="ic">${mine ? '❤' : '♡'}</span>${cnt ? cnt : ''}</button>`;
+  } else if (cnt) {
+    likeHtml = `<span class="tl-like on static"><span class="ic">❤</span>${cnt}</span>`;
+  }
+  let replyBtn = '';
+  if (allowReply && tlReplyOpenId !== tid) {
+    replyBtn = atMax
+      ? `<span class="tl-reply-btn static" title="每人最多 ${REPLY_MAX_PER_USER} 条"><span class="ic">💬</span>${cntMine} 条</span>`
+      : `<button class="tl-reply-btn" type="button" onclick="tlReplyOpen('${escJs(tid)}')"><span class="ic">💬</span>${cnt ? (cntMine ? '再评一句' : '评论') : '评论'}</button>`;
+  }
+  const bar = (likeHtml || replyBtn) ? `<div class="tl-react">${likeHtml}${replyBtn}</div>` : '';
+  // 地点并入互动操作条同一行（左地点右按钮）；无互动条时地点独占一行（solo 保持间距）
+  const placeBar = t.place
+    ? `<div class="tl-place-bar${bar ? '' : ' solo'}"><span class="p-ico">📍</span><span class="p-txt">${esc(t.place)}</span></div>`
+    : '';
+  let reactHtml = '';
+  if (bar) {
+    reactHtml = `<div class="tl-react">${placeBar}${likeHtml}${replyBtn}</div>`;
+  } else if (placeBar) {
+    reactHtml = placeBar;
+  }
+
+  // 输入框（展开时）
+  let inputHtml = '';
+  if (allowReply && tlReplyOpenId === tid) {
+    const ph = atMax ? '已达 ' + REPLY_MAX_PER_USER + ' 条上限' : '写一句…';
+    inputHtml = `<div class="tl-reply-edit">`
+      + `<input class="tl-reply-input" type="text" maxlength="${REPLY_MAX_LEN}" placeholder="${ph}" aria-label="评论内容"${atMax ? ' disabled' : ''}>`
+      + `<button class="tl-reply-send" type="button" onclick="tlReplySubmit('${escJs(tid)}')"${atMax ? ' disabled' : ''}>发送</button>`
+      + `<button class="tl-reply-cancel" type="button" onclick="tlReplyCancel('${escJs(tid)}')">取消</button>`
+      + `</div>`;
+  }
+
+  if (!reactHtml && !listHtml && !inputHtml) return '';
+  return `${listHtml}${reactHtml}${inputHtml}`;
+}
+
+// 单条记录模板：meta → del → text → photo，位置由 DOM 顺序决定
+function tlItemHtml(t) {
+  const who2 = S.name2 && t.author === S.name2;
+  const long = (t.text || '').length > 120; // 约 6 行以上才给折叠按钮（实际由 calibrateTlClamp 按真实溢出校准）
+  const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
+  const isTheirNew = theirFreshIds.includes(t.id); // 对方发的、本机还没看过：标「新」
+  const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${escJs(t.id)}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
+}
+
+function tlFindItemEl(root, id) {
+  if (!root) return null;
+  const els = root.querySelectorAll('.tl-item');
+  for (let i = 0; i < els.length; i++) if (els[i].getAttribute('data-id') === id) return els[i];
+  return null;
+}
+
+function tlStdNode(t) {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = tlItemHtml(t);
+  return tmp.firstElementChild;
+}
+
+// 照片惰性加载：优先命中内存 LRU（同步上屏，避免重复搜索时反复 await）
+function tlLoadPhotos(nodes) {
+  (nodes || []).forEach(node => observePhotos(node));
+}
+
+// 渲染接下来的 n 项（首次调用传较大值以保持上次的展开量）
+function tlRenderBatch(n) {
+  const root = $('tlList');
+  if (!root) return;
+  const oldWrap = root.querySelector('.tl-sentinel-wrap');
+  if (oldWrap) oldWrap.remove();
+  if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
+  const end = Math.min(tlRenderPos + (n || TL_PAGE), tlUnits.length);
+  const frag = document.createDocumentFragment();
+  const newNodes = [];
+  for (; tlRenderPos < end; tlRenderPos++) {
+    const u = tlUnits[tlRenderPos];
+    if (u.m !== undefined) {
+      tlGroupEl = document.createElement('div');
+      tlGroupEl.className = 'tl-group';
+      tlGroupEl.innerHTML = '<div class="group-month">🗓 ' + esc(tlMonthLabel(u.m)) + '</div>';
+      frag.appendChild(tlGroupEl);
+    } else {
+      const node = tlStdNode(u.t);
+      if (!node) continue;
+      if (!tlGroupEl) { tlGroupEl = document.createElement('div'); tlGroupEl.className = 'tl-group'; frag.appendChild(tlGroupEl); }
+      tlGroupEl.appendChild(node);
+      newNodes.push(node);
+    }
+  }
+  root.appendChild(frag);
+  tlRenderedCount = tlRenderPos;
+  calibrateTlClamp(newNodes); // 只校准本批新节点，不全表重扫
+  tlLoadPhotos(newNodes);
+  // 还有未渲染的：挂哨兵，滚到附近自动追加（避免一次性建完 4000+ 节点）
+  if (tlRenderPos < tlUnits.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'tl-sentinel-wrap';
+    wrap.innerHTML = '<div class="tl-more-tip">下滑加载更多…</div><div class="tl-sentinel"></div>';
+    root.appendChild(wrap);
+    if ('IntersectionObserver' in window) {
+      tlObserver = new IntersectionObserver(es => {
+        if (!es.some(e => e.isIntersecting)) return;
+        if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
+        tlRenderBatch();
+      }, { root: root.closest('.scroll-area') || null, rootMargin: '400px 0px' });
+      tlObserver.observe(wrap.querySelector('.tl-sentinel'));
+    } else { tlRenderBatch(); }
+  }
+}
+
+/* 增量插入：命中当前视图时只造一个节点，避免整表重建（500 条时 30ms → 约 1ms） */
+function tlIncrementalInsert(t) {
+  const root = $('tlList');
+  if (!root || !tlUnits.length) return false;
+  if (tlFilter || ($('tlSearch').value || '').trim()) return false; // 有筛选：交给全量渲染保证正确
+  const key = tlKeyOf(t);
+  const m = (t.date || '').slice(0, 7) || '未知时间';
+  let groupPos = -1;
+  for (let i = 0; i < tlUnits.length; i++) { if (tlUnits[i].m === m) { groupPos = i; break; } }
+  if (groupPos >= 0) {
+    // 同月分组已存在：在组内按时间倒序找插入点
+    let at = groupPos + 1;
+    while (at < tlUnits.length && tlUnits[at].t && tlKeyOf(tlUnits[at].t) > key) at++;
+    if (at >= tlRenderPos) { tlUnits.splice(at, 0, { t }); return true; } // 未渲染区：只改数组
+    const monthIdx = tlUnits.slice(0, groupPos).filter(u => u.m !== undefined).length;
+    const groupEl = root.querySelectorAll('.tl-group')[monthIdx];
+    if (!groupEl) return false;
+    const nextUnit = tlUnits[at];
+    const ref = nextUnit && nextUnit.t ? tlFindItemEl(groupEl, nextUnit.t.id) : null;
+    tlUnits.splice(at, 0, { t });
+    tlRenderPos++;
+    const node = tlStdNode(t);
+    if (!node) return false;
+    groupEl.insertBefore(node, ref);
+    tlRenderedCount = tlRenderPos; // 与已渲染量保持一致（跨筛选切回时按此恢复展开量）
+    calibrateTlClamp([node]); tlLoadPhotos([node]);
+    return true;
+  }
+  // 新月份：需要连月份头一起建组
+  let at = 0;
+  for (let i = 0; i < tlUnits.length; i++) { if (tlUnits[i].m !== undefined && tlUnits[i].m < m) { at = i; break; } at = i + 1; }
+  if (at >= tlRenderPos) { tlUnits.splice(at, 0, { m }, { t }); return true; }
+  const monthIdx = tlUnits.slice(0, at).filter(u => u.m !== undefined).length;
+  const node = tlStdNode(t);
+  if (!node) return false;
+  const g = document.createElement('div');
+  g.className = 'tl-group';
+  g.innerHTML = '<div class="group-month">🗓 ' + esc(tlMonthLabel(m)) + '</div>';
+  g.appendChild(node);
+  tlUnits.splice(at, 0, { m }, { t });
+  tlRenderPos += 2;
+  const groups = root.querySelectorAll('.tl-group');
+  root.insertBefore(g, groups[monthIdx] || null);
+  tlRenderedCount = tlRenderPos;
+  calibrateTlClamp([node]); tlLoadPhotos([node]);
+  return true;
+}
+
+/* 增量删除：只摘掉对应节点；该月空了连月份头一起删 */
+function tlIncrementalRemove(it) {
+  const root = $('tlList');
+  if (!root) return false;
+  const idx = tlUnits.findIndex(u => u.t && u.t.id === it.id);
+  if (idx < 0) return false; // 不在当前视图：交给全量渲染
+  const el = idx < tlRenderPos ? tlFindItemEl(root, it.id) : null;
+  const groupEl = el ? el.closest('.tl-group') : null;
+  const gIdx = groupEl ? Array.prototype.indexOf.call(root.querySelectorAll('.tl-group'), groupEl) : -1;
+  tlUnits.splice(idx, 1);
+  if (idx < tlRenderPos) {
+    tlRenderPos--;
+    if (el) el.remove();
+    if (groupEl && !groupEl.querySelector('.tl-item')) {
+      groupEl.remove();
+      let mi = -1, seen = -1;
+      for (let i = 0; i < tlUnits.length; i++) { if (tlUnits[i].m !== undefined) { seen++; if (seen === gIdx) { mi = i; break; } } }
+      if (mi >= 0 && mi < tlRenderPos) { tlUnits.splice(mi, 1); tlRenderPos--; }
+    }
+    tlRenderedCount = tlRenderPos;
+  }
+  return true;
+}
+
+/* 增量更新：只换这一条的内容（日期变了会改变排序，由调用方回退到全量） */
+function tlIncrementalUpdate(it) {
+  const root = $('tlList');
+  if (!root) return false;
+  const el = tlFindItemEl(root, it.id);
+  if (!el) return false;
+  const node = tlStdNode(it);
+  if (!node) return false;
+  el.replaceWith(node);
+  calibrateTlClamp([node]); tlLoadPhotos([node]);
+  return true;
+}
+
+/* 增量刷新：导入合并（5 分钟 pull）后条目顺序通常没变，只有少数几条 updatedAt 变了。
+   这时整表重建纯属浪费 —— 结构一致就只替换变化的那几条，返回 true。 */
+function tlTryPatch(list) {
+  const root = $('tlList');
+  if (!root || !tlUnits.length || !tlRenderedCount) return false;
+  if (tlFilter || ($('tlSearch').value || '').trim()) return false;
+  const next = [];
+  let curM = null;
+  list.forEach(t => {
+    const m = (t.date || '').slice(0, 7) || '未知时间';
+    if (m !== curM) { next.push({ m }); curM = m; }
+    next.push({ t });
+  });
+  // 结构必须完全一致：月份头位置相同、条目 id 顺序相同，否则交给全量渲染
+  if (next.length !== tlUnits.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const a = next[i], b = tlUnits[i];
+    if ((a.m === undefined) !== (b.m === undefined)) return false;
+    if (a.m !== undefined) { if (a.m !== b.m) return false; }
+    else if (!b.t || a.t.id !== b.t.id) return false;
+  }
+  // 找出真正变化的条目（一切改动都会 touch()，updatedAt 是权威判据）
+  const changed = [];
+  for (let i = 0; i < next.length; i++) {
+    const u = next[i];
+    if (u.m !== undefined) continue;
+    if (tlUnits[i].t.updatedAt === u.t.updatedAt) continue;
+    if (tlUnits[i].t.date !== u.t.date) return false; // 换月会改变分组，回退全量
+    changed.push(i);
+  }
+  if (!changed.length) { tlUnits = next; return true; } // 数据有变动但展示等价（如标量同步）
+  if (changed.length > 40 || changed.length * 3 > next.length) return false; // 变化太多，全量更快
+  // 先把所有目标节点找到再动手，避免替换一半失败留下半新半旧的列表
+  const targets = changed.map(i => tlFindItemEl(root, tlUnits[i].t.id));
+  if (targets.some(el => !el)) return false;
+  const newNodes = [];
+  changed.forEach((i, k) => {
+    const node = tlStdNode(next[i].t);
+    if (node) { targets[k].replaceWith(node); newNodes.push(node); }
+  });
+  tlUnits = next;
+  tlRenderedCount = tlRenderPos;
+  calibrateTlClamp(newNodes);
+  tlLoadPhotos(newNodes);
+  return true;
+}
+
+function renderTimeline() {
+  // 增量渲染已改好 DOM：统计卡仍需刷新（它算的是全量数据），列表则不重建
+  if (tlSkipRender) { tlSkipRender = 0; tlEnterNext = false; renderTlStats(); return; }
+  const enterAnim = tlEnterNext; tlEnterNext = false; // 进页入场：强制全量重建一次，首屏卡片预置待入场态
+  renderTlStats(); // 统计卡不受搜索影响，始终展示全量数据
+  renderTlFilterBar();
+  const kw = $('tlSearch').value.trim().toLowerCase();
+  $('tlSearchClear').classList.toggle('show', !!kw); // 有内容才显示✕
+  const list = [...S.timeline].filter(t => !t.deleted)
+    .filter(t => !tlFilter || (t.tag || '') === tlFilter)
+    .filter(t => !kw || (t.text || '').toLowerCase().includes(kw) || (t.author || '').toLowerCase().includes(kw) || (t.tag || '').toLowerCase().includes(kw) || (t.place || '').toLowerCase().includes(kw) || (t.date || '').includes(kw) || tlDateSearchText(t.date).includes(kw))
+    .sort((a, b) => ((b.date || '') + (tlTimeOf(b) || '00:00') + b.id).localeCompare((a.date || '') + (tlTimeOf(a) || '00:00') + a.id));
+  // 搜索命中计数：有搜索词或筛选时显示，避免「到底筛没筛到」的困惑
+  const cnt = $('tlCount');
+  if (kw || tlFilter) {
+    cnt.style.display = 'block';
+    cnt.textContent = `${tlFilter ? '「' + tlFilter + '」' : ''}共 ${list.length} 条记录`;
+  }
+  else cnt.style.display = 'none';
+  if (!list.length) {
+    tlUnits = []; tlRenderPos = 0; tlRenderedCount = 0; tlLastSig = '';
+    tlFadeNext = false;
+    if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
+    const filtered = !!kw || !!tlFilter;
+    $('tlList').innerHTML = `<div class="empty"><i class="ico">${filtered ? '🔍' : '✍️'}</i>${filtered ? '没有匹配的记录<br><button class="btn small" onclick="tlResetFilter()">清除筛选</button>' : '还没有记录<br>写下第一条吧<br><button class="btn small" onclick="tlComposeOpen()">✍️ 写第一条</button>'}</div>`;
+    return;
+  }
+  // 列表已按日期倒序，同月记录必然相邻，直接顺序分组
+  // 拼成 tlUnits（月份头 + 记录交错的线性序列），分批渲染与增量插入共用这一份结构
+  const sig = (kw || '') + '\u0001' + (tlFilter || '');
+  // 同一视图下（导入合并、定时拉取）通常只有个别条目变化：能局部换就绝不整表重建
+  if (!enterAnim && sig === tlLastSig && tlRenderedCount > 0 && !kw && !tlFilter && tlTryPatch(list)) return;
+  const keepCount = (sig === tlLastSig && tlRenderedCount > 0) ? tlRenderedCount : TL_PAGE; // 筛选未变则保持已展开量
+  tlLastSig = sig;
+  tlUnits = [];
+  let curM = null;
+  list.forEach(t => {
+    const m = (t.date || '').slice(0, 7) || '未知时间';
+    if (m !== curM) { tlUnits.push({ m }); curM = m; }
+    tlUnits.push({ t });
+  });
+  tlRenderPos = 0; tlGroupEl = null; tlRenderedCount = 0;
+  $('tlList').innerHTML = '';
+  tlRenderBatch(keepCount);
+  // 进页入场：首屏卡片瞬时置为「待入场」态（先屏蔽 transition，避免加类时先播一遍淡出），
+  // 160ms 后由 animatePageEnter 逐条浮现；只取视口内最多 6 张，长列表不整表入场
+  if (enterAnim) {
+    const pre = [...$('tlList').querySelectorAll('.tl-item')].filter(el => el.getBoundingClientRect().top < innerHeight).slice(0, 6);
+    pre.forEach(el => { el.style.transition = 'none'; el.classList.add('tl-pre'); });
+    void $('tlList').offsetWidth; // 强制 reflow：让隐藏立即生效
+    pre.forEach(el => { el.style.transition = ''; });
+  }
+  if (tlFadeNext) {
+    tlFadeNext = false;
+    if (animOK()) { const el = $('tlList'); el.classList.remove('tl-fade'); void el.offsetWidth; el.classList.add('tl-fade'); }
+  }
+  if (tlNewId) { tlNewId = ''; $('tlList').querySelector('.tl-item.new')?.addEventListener('animationend', function once() { this.classList.remove('new'); }, { once: true }); }
+}
+function tlClearSearch() { $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
+// 清掉搜索与标签筛选，回到全量视图（空状态按钮用）
+function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
+/* 「展开全文」校准：是否截断以实际溢出为准。
+   旧逻辑只看字数 >120，而 clamp 是 6 行，120 个中文字往往不到 6 行 →
+   按钮显示着但点下去毫无变化。这里临时解除 clamp 量真实高度，再决定去留。 */
+function calibrateTlClamp(scope) {
+  // scope：只校准指定节点（分批渲染/增量插入传新节点，避免全表扫描）；不传则扫全部
+  const root = scope ? null : $('tlList');
+  const nodes = scope || (root ? root.querySelectorAll('.tl-item') : []);
+  nodes.forEach(item => {
+    const text = item.querySelector('.text');
+    if (!text) return;
+    let btn = item.querySelector('.text-toggle');
+    const wasClamped = text.classList.contains('clamp');
+    text.classList.remove('clamp'); // 解除后 scrollHeight 即全文高度
+    const lh = parseFloat(getComputedStyle(text).lineHeight) || 20;
+    const needClamp = text.scrollHeight > lh * 6 + 2; // 真实超过 6 行才需要折叠
+    if (!needClamp) {
+      if (btn) btn.remove(); // 实际不超行 → 按钮多余，去掉
+    } else {
+      text.classList.add('clamp');
+      if (!btn) { // 字数少但实际超行（多换行/长英文）→ 补一个按钮
+        btn = document.createElement('button');
+        btn.className = 'text-toggle';
+        btn.textContent = '展开全文';
+        btn.onclick = function () { tlToggleText(this); };
+        text.after(btn);
+      } else if (!wasClamped && btn.textContent.trim() === '收起') {
+        btn.textContent = '展开全文';
+      }
+    }
+  });
+}
+function tlToggleText(btn) {
+  const text = btn.previousElementSibling;
+  const clamped = text.classList.toggle('clamp');
+  btn.textContent = clamped ? '展开全文' : '收起';
+}
+// 月份头中文显示：2026-11 → 2026年11月
+function tlMonthLabel(m) { return /^\d{4}-\d{2}$/.test(m) ? `${m.slice(0, 4)}年${Number(m.slice(5))}月` : m; }
+// 搜索用：把 2026-11-18 拆成多种可匹配形态（2026-11 / 2026年11月 / 11-18 / 11月18日）
+function tlDateSearchText(d) {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  const y = d.slice(0, 4), m = Number(d.slice(5, 7)), dd = Number(d.slice(8, 10));
+  return [d, y + '年' + m + '月', m + '月' + dd + '日', y + '-' + m, m + '-' + dd].join(' ');
+}
+// 时间戳的相对时间：几分钟前 / x 小时前；超过 1 天交回 tlDayLabel
+function tlRelTime(dateStr, tm) {
+  if (!dateStr || !tm) return '';
+  const now = new Date();
+  const ts = new Date(`${dateStr}T${tm}:00`).getTime();
+  if (isNaN(ts)) return '';
+  const diff = now.getTime() - ts;
+  if (diff < 0 || diff >= 864e5) return ''; // 未来时间或超过 1 天不处理
+  if (diff < 6e4) return '刚刚';
+  if (diff < 36e5) return `${Math.floor(diff / 6e4)} 分钟前`;
+  return `${Math.floor(diff / 36e5)} 小时前`;
+}
+// when 列统一出口：相对时间优先，其次 今天/昨天 + 时刻，再退回 MM-DD
+function tlWhenLabel(t) {
+  const tm = tlTimeOf(t);
+  const rel = tlRelTime(t.date, tm);
+  if (rel) return rel;
+  return tlDayLabel(t.date) + (tm ? ' ' + tm : '');
+}
+/* 长按（500ms）呼出动作面板：事件委托到 #tlList，重渲染后无需重新绑定；
+   触摸卡片时短暂显示 ⋯ 按钮（show-del 3 秒），并锁定本次滑屏手势避免与切页竞争 */
+let tlSwipeLock = false; // 长按进行中：置 true 让 onSwipe 放弃本次手势
+let tlNewId = ''; // 刚发布记录的 id：渲染时加 new 类做入场动画
+(() => {
+  const list = $('tlList');
+  const itemOf = (e) => e.target.closest('.tl-item');
+  const showDel = (el) => { el.classList.add('show-del'); clearTimeout(el._delTimer); el._delTimer = setTimeout(() => el.classList.remove('show-del'), 3000); };
+  let lpStartX = null, lpStartY = null;
+  list.addEventListener('touchstart', e => {
+    lpStartX = e.touches[0].clientX; lpStartY = e.touches[0].clientY;
+    const el = itemOf(e); if (!el) return;
+    lpFired = false;
+    // 注意：长按尚未发生时不能上锁（touchstart 早于 main 滑屏 guard 执行），
+    // 否则列表上任何左右滑动都会被 tlSwipeLock 挡掉，导致切页失效
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      lpFired = true; tlSwipeLock = true; // 长按真正触发时才锁滑屏
+      if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) { /* 忽略 */ } }
+      showDel(el);
+      openActionSheet(el.dataset.id);
+    }, 500);
+  }, { passive: true });
+  list.addEventListener('touchmove', e => {
+    // 位移超过 12px（任一方向）提前取消长按，把手势让给滚动/滑屏切页
+    if (lpStartX === null) return;
+    const dx = Math.abs(e.touches[0].clientX - lpStartX), dy = Math.abs(e.touches[0].clientY - lpStartY);
+    if (dx > 12 || dy > 12) { clearTimeout(lpTimer); lpFired = false; }
+  }, { passive: true });
+  list.addEventListener('touchcancel', () => { clearTimeout(lpTimer); tlSwipeLock = false; lpStartX = null; lpStartY = null; }, { passive: true });
+  list.addEventListener('touchend', e => {
+    clearTimeout(lpTimer);
+    // 长按已触发时把锁延迟到事件流结束后释放，避免同一手势的 touchend 误触发切页
+    if (lpFired) setTimeout(() => { tlSwipeLock = false; }, 0);
+    else tlSwipeLock = false;
+    lpStartX = null; lpStartY = null;
+    if (lpFired) e.preventDefault();
+  }, { passive: false });
+  list.addEventListener('contextmenu', e => { const el = itemOf(e); if (el) { e.preventDefault(); openActionSheet(el.dataset.id); } });
+})();
+function renderPendingPhotos() {
+  const box = $('tlPreview'); if (!box) return;
+  box.classList.toggle('show', pendingPhotos.length > 0);
+  box.innerHTML = pendingPhotos.map((p, i) =>
+    `<div class="thumb" draggable="true" data-idx="${i}" onclick="openPendingPreview(${i})">` +
+      `<img src="${p.dataUrl}" alt="待上传照片 ${i + 1}">` +
+      `<span class="ord">${i + 1}</span>` +
+      `<button class="x" onclick="event.stopPropagation();removePendingPhoto(${i})" aria-label="移除这张">✕</button>` +
+    `</div>`
+  ).join('');
+  bindThumbDrag(box, pendingPhotos, renderPendingPhotos);
+}
+// 拖动排序：桌面用 drag，手机用长按后拖动（HTML5 drag 在移动端不可靠，这里只做桌面 + 点击序号互换的兜底）
+function bindThumbDrag(box, arr, rerender) {
+  if (!box || box.dataset.dragBound === '1') return;
+  box.dataset.dragBound = '1';
+  let from = -1;
+  box.addEventListener('dragstart', e => {
+    const t = e.target.closest('.thumb'); if (!t) return;
+    from = Number(t.dataset.idx);
+    t.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from)); } catch (err) {}
+  });
+  box.addEventListener('dragend', e => {
+    const t = e.target.closest('.thumb'); if (t) t.classList.remove('dragging');
+  });
+  box.addEventListener('dragover', e => {
+    e.preventDefault();
+    const t = e.target.closest('.thumb'); if (!t) return;
+    box.querySelectorAll('.thumb').forEach(x => x.classList.remove('over'));
+    if (Number(t.dataset.idx) !== from) t.classList.add('over');
+  });
+  box.addEventListener('drop', e => {
+    e.preventDefault();
+    const t = e.target.closest('.thumb'); if (!t) return;
+    const to = Number(t.dataset.idx);
+    if (from < 0 || to < 0 || from === to) return;
+    const moved = arr.splice(from, 1)[0];
+    arr.splice(to, 0, moved);
+    from = -1;
+    rerender();
+  });
+}
+// 点预览图看大图（原来点了没反应，只能看到小方块）
+// 待上传照片是 data URL，还没有云端路径，这里直接开一个大图浮层
+function openPendingPreview(i) {
+  const p = pendingPhotos[i]; if (!p) return;
+  openDataUrlPreview(p.dataUrl, '待上传照片 ' + (i + 1) + ' / ' + pendingPhotos.length);
+}
+let lbStaticCaption = '';
+function openDataUrlPreview(dataUrl, caption) {
+  if (!dataUrl) return;
+  $('lightboxImg').src = dataUrl;
+  curWallId = null;
+  lbList = []; lbIndex = 0;
+  lbStaticCaption = caption || '';
+  lbChrome(); resetLbZoom();
+  $('lightbox').classList.add('show');
+  ovPush('lightbox');
+}
+async function onPhotoChange(e) {
+  const files = [...(e.target.files || [])]; e.target.value = '';
+  if (!files.length) return;
+  const room = Math.max(0, 9 - pendingPhotos.length);
+  if (!room) { toast('一次最多 9 张照片'); return; }
+  if (files.length > room) toast('最多 9 张，多的先不处理');
+  for (const file of files.slice(0, room)) {
+    try {
+      const out = await compressToTarget(file, { maxSide: 1600, targetBytes: 320 * 1024 });
+      pendingPhotos.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
+      renderPendingPhotos();
+    } catch (err) { console.warn('照片处理失败：', err); toast('有照片读取失败，换一张试试'); }
+  }
+}
+function removePendingPhoto(i) { pendingPhotos.splice(i, 1); renderPendingPhotos(); }
+function clearPhoto() { pendingPhotos = []; renderPendingPhotos(); }
+async function addTimeline() {
+  if (uploading) return;
+  const text = $('tlText').value.trim();
+  if (!text && !pendingPhotos.length) { toast('写点什么或加张照片吧～'); return; }
+  const id = uid();
+  const paths = [];
+  // 点击反馈先行：先把面板收起来，上传在后台跑。
+  // 串行上传 3 张要 3~9 秒，让界面干等着会像卡死。
+  const draftTag = tlTag;
+  const draftDate = $('tlDate').value;
+  const photoCount = pendingPhotos.length;
+  if (photoCount) {
+    tlComposeClose(); // 先关面板（内部会存草稿，失败时重新打开能恢复文字）
+    uploading = true; $('tlAdd').disabled = true;
+    showUpload(`正在上传 1/${photoCount}…`);
+    try {
+      const slots = pendingPhotos.map((ph, i) => ({ ph, i, path: `photos/${id}${i === 0 ? '' : '-' + i}.jpg` }));
+      const slotPaths = new Array(slots.length).fill('');
+      const res = await uploadManyWithProgress(slots, async (s) => {
+        await ghPutBinary(s.path, s.ph.dataUrl);
+        cachePhotoFromUpload(s.path, s.ph.dataUrl);
+        // 顺手存缩略图：对方列表只拉 _s.jpg，不再为一条笔记拖几十上百 KB 原图
+        try {
+          const th = await thumbDataUrl(s.ph.dataUrl, 720, 0.72);
+          if (th) { const tp = remoteThumbPath(s.path); await ghPutBinary(tp, th); cachePhotoFromUpload(tp, th, true); }
+        } catch (e) { console.warn('缩略图上传失败，跳过：', e); }
+        slotPaths[s.i] = s.path;   // 按下标落位，并发完成顺序不影响结果
+      }, '正在上传');
+      // 有失败就不半途发布：让用户重试，避免照片被默丢失
+      if (res && res.fail) {
+        // 已成功的几张先回收，避免占着仓库空间成为孤儿文件
+        slotPaths.forEach(p => { if (p && Array.isArray(S.trash) && !S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); });
+        if (S.trash.length) commit('trash');
+        toast(`有 ${res.fail} 张照片上传失败，请重试 ❌`);
+        tlComposeOpen(); // 重新打开面板：文字从草稿恢复，待传照片仍在内存
+        return;
+      }
+      // 按上传前的选择顺序收集（理论上不会有空位了，保留兼容）
+      slotPaths.forEach(v => { if (v) paths.push(v); });
+    } catch (e) {
+      hideUpload();
+      toast('照片上传失败，请检查网络 ❌');
+      tlComposeOpen();
+      return;
+    } finally {
+      uploading = false; $('tlAdd').disabled = false; hideUpload();
+    }
+    if (uploadCancelled) {
+      paths.forEach(p => { if (Array.isArray(S.trash) && !S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); });
+      commit('trash');
+      toast('已取消发布');
+      return;
+    }
+  } else {
+    tlComposeClose();
+  }
+  const first = pendingPhotos[0] || {};
+  tlNewId = id;
+  const place = ($('tlPlace').value || '').trim().slice(0, 50);
+  if (place) rememberPlace(place); // 进常用地点记忆，下次点 📍 直接选
+  const rec = { id, author: myName(), text: text || `📷 分享了 ${paths.length} 张照片`, tag: draftTag, photo: paths[0] || '', photos: paths, date: draftDate, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 };
+  if (place) rec.place = place; // 空地点不写字段，保持旧数据结构干净
+  addListItem('timeline', rec);
+  $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); buzz(20); toast('已记录 ❤');
+  heartFly(); // 一颗 ❤ 飞行动画：从发布面板飞向时间线顶部
+  // 日期回到今天：否则连续写第二条时会沿用上一条的日期（不报错，但记错时间）
+  $('tlDate').value = fmtDay(new Date());
+  tlDateChipSync(); // 日期回今天 → chip 自动隐藏
+}
+// 一条记录的照片列表：新数据用 photos 数组，旧数据回落到单张 photo
+function itemPhotos(t) { return Array.isArray(t.photos) && t.photos.length ? t.photos.filter(Boolean) : (t.photo ? [t.photo] : []); }
+/* ---- 发布成功 ❤ 飞行动画：从发布按钮位置飞向时间线列表顶部 ----
+   生成一个固定定位的 ❤ 元素，贝塞尔曲线位移 + 缩小淡出，400ms 后自移除。
+   找不到参考元素（面板已关）时静默跳过——动画是锦上添花，永不阻塞主流程。 */
+function heartFly() {
+  try {
+    const from = $('tlAdd') || $('fab');
+    const to = $('tlList');
+    if (!from || !to || typeof from.getBoundingClientRect !== 'function') return;
+    const fr = from.getBoundingClientRect();
+    const tr = to.getBoundingClientRect();
+    if (!fr.width || !tr.height) return;
+    const h = document.createElement('div');
+    h.textContent = '❤';
+    h.style.cssText = `position:fixed;left:${fr.left + fr.width / 2}px;top:${fr.top + fr.height / 2}px;font-size:22px;z-index:200;pointer-events:none;transform:translate(-50%,-50%);will-change:transform,opacity;`;
+    document.body.appendChild(h);
+    const dx = (tr.left + tr.width / 2) - (fr.left + fr.width / 2);
+    const dy = (tr.top + 30) - (fr.top + fr.height / 2);
+    const t0 = performance.now();
+    const DUR = 480;
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / DUR);
+      const ease = 1 - Math.pow(1 - p, 2);
+      h.style.transform = `translate(calc(-50% + ${dx * ease}px), calc(-50% + ${dy * ease - 40 * Math.sin(Math.PI * p)}px)) scale(${1 - 0.4 * p})`;
+      h.style.opacity = String(1 - 0.6 * p);
+      if (p < 1) requestAnimationFrame(step);
+      else h.remove();
+    };
+    requestAnimationFrame(step);
+  } catch (e) { /* 动画失败不影响发布 */ }
+}
+// 时间线照片区：单张保持原比例大图；多张排成网格，最后一张可显示 +N
+function tlPhotosHtml(t) {
+  const photos = itemPhotos(t);
+  if (!photos.length) return '';
+  if (photos.length === 1) {
+    return `<div class="photo-wrap${t.pw && t.ph ? '' : ' fit-contain'}" style="${t.pw && t.ph ? `aspect-ratio:${t.pw}/${t.ph}` : ''}" onclick="previewPostPhoto('${escJs(t.id)}',0,this)"><img class="photo" src="" data-photo="${esc(photos[0])}" alt="${esc(t.author)}的照片" loading="lazy" decoding="async"></div>`;
+  }
+  const show = photos.slice(0, 9);
+  const more = photos.length - show.length;
+  return '<div class="tl-photos' + (show.length >= 3 && show.length !== 4 ? ' n3' : '') + '">' + show.map((p, i) =>
+    `<div class="ph${i === show.length - 1 && more > 0 ? ' more' : ''}"${i === show.length - 1 && more > 0 ? ` data-more="${more}"` : ''} onclick="previewPostPhoto('${escJs(t.id)}',${i},this)"><img data-photo="${esc(p)}" alt="照片 ${i + 1}" loading="lazy" decoding="async"></div>`
+  ).join('') + '</div>';
+}
+/* 发布草稿：输入即存，误关或刷新后能恢复 */
+let draftTimer = null;
+function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem('coupleTlDraft'); return; } localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: Date.now() })); } catch (e) {} }
+function scheduleSaveTlDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300); }
+function loadTlDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem('coupleTlDraft') || 'null');
+    if (!d || !(d.text || '').trim()) return false;
+    $('tlText').value = d.text;
+    if (d.date) $('tlDate').value = d.date;
+    if (d.tag && allTags().includes(d.tag)) { tlTag = d.tag; renderTlTagPicker(); }
+    if (d.place && $('tlPlace')) $('tlPlace').value = d.place;
+    return true;
+  } catch (e) { return false; }
+}
+function clearTlDraft() { try { localStorage.removeItem('coupleTlDraft'); } catch (e) {} }
+/* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
+function tlComposeOpen() {
+  if (!$('tlText').value) loadTlDraft();
+  // 日期残留守卫：面板日期在上次发布后重置为「当时的今天」，跨天后再次打开面板
+  // 仍会显示昨天的日期——用户没注意就发布出去，记录落到昨天，列表顶部找不到
+  // （2026-12-01 实测踩坑）。开面板时发现残留日期早于今天就重置为今天；
+  // 有意补记旧事的人会在这里手动改日期，不受影响。
+  const todayStr = fmtDay(new Date());
+  if ($('tlDate').value && $('tlDate').value < todayStr && !$('tlText').value) {
+    $('tlDate').value = todayStr;
+  }
+  tlDateChipSync(); // 日期 chip 跟随（≠今天才显示并高亮）
+  // 草稿/预填带了地点就顺手出 chips 行，方便改选别的地方
+  if ($('tlPlace') && $('tlPlace').value) renderPlaceChips('tlPlace');
+  $('tlComposeMask').classList.add('show');
+  $('tlComposePanel').classList.add('show');
+  // 等面板滑入完成再聚焦：避开 transition 期间的 --kb 抖动，也避免键盘推起时面板还在动画中
+  setTimeout(() => { $('tlText').focus(); ensureVisibleInPanel('tlComposePanel'); }, 280);
+  ovPush('compose');
+}
+/* 面板内输入框聚焦后，若被键盘挡住则把面板内容滚到可见处。
+   --kb 抬高已处理大部分场景，这里兜底「面板本身高于可视区」的情况（小屏 + 多行输入）。 */

@@ -7,7 +7,7 @@
    - notificationclick：优先聚焦已打开的同源窗口，否则新开 */
 // 改 index.html 时务必同步改这里：否则老设备会继续跑缓存里的旧页面，
 // 表象是「数据不见了」（新旧版存储键不同），极易被误判成数据损坏。
-const VERSION = 'v-1078c14ee822';
+const VERSION = 'v-07d3acca464b';
 const CACHE = 'couple-shell-' + VERSION;
 // 软考模块（exam-data / exam-notes / notes / exam 共约 291 KB）不入预缓存：
 // 它们由 index.html 的 ensureExamLoaded() 在进入「软考高项」时按需注入，
@@ -15,8 +15,10 @@ const CACHE = 'couple-shell-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   // 2026-11 拆分出的外部脚本： lunar.js 阻塞加载（缺了会白屏）；lightbox/period 同为页面必需，一并入预缓存
   './schema.js', './lunar.js', './lightbox.js', './period.js',
-  // 2026-12 重构：三个内联脚本块外置（core/more/boot，顺序 loading 与内联时一致）
-  './js/core.js', './js/more.js', './js/boot.js',
+  // 2026-12 重构：内联脚本外置并按页面切分（加载顺序与 index.html 一致；core 在 lightbox 前，tl-actions 在 period 前）
+  './js/core.js', './js/sync.js', './js/home.js', './js/timeline.js', './js/interact.js', './js/place.js',
+  './js/tl-actions.js', './js/summary-bin.js', './js/wishes.js', './js/voice.js', './js/workouts.js',
+  './js/settings.js', './js/push.js', './js/routes.js', './js/keyboard.js',
   // iOS 冷启动图：install 时预缓存，从主屏打开时直接命中，避免启动白屏
   './icons/splash-1170x2532.png', './icons/splash-1179x2556.png', './icons/splash-1284x2778.png',
   './icons/splash-1290x2796.png', './icons/splash-1125x2436.png', './icons/splash-828x1792.png',

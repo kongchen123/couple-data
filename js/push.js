@@ -1,0 +1,476 @@
+/* ================= Web Push 通知 =================
+   分工：
+     - iOS(TT)：Web Push（主）+ Bark（备），两条都开
+     - Android：ntfy
+   订阅信息统一存私有仓库的 push-subs.json，由 Actions 读取后逐个发送。
+   注意：该文件不在 workflow 的 paths 过滤里，写它不会误触发通知。 */
+
+// VAPID 公钥（可公开；私钥只存在 GitHub Secrets：VAPID_PRIVATE_KEY）
+const VAPID_PUBLIC_KEY = 'BHc-EjNxRisonTjbylv7eiSIPh6I5wCMzEMh08J2WdYuQ54__79BoFxOUzArfFgHCKFK_29NU9jZGAQn77IWypw';
+const SUBS_PATH = 'push-subs.json';
+
+// base64url → Uint8Array（applicationServerKey 需要二进制）
+function urlB64ToUint8Array(base64String) {
+  const pad = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+// iOS 判断：必须在「添加到主屏幕」后的 standalone 模式下才有 Push API
+const isStandalone = () =>
+  window.navigator.standalone === true ||
+  (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+
+const pushSupported = () =>
+  'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+// PushSubscription 上没有 .keys 属性（那是 toJSON() 里的结构）。
+// 必须用 getKey()/toJSON() 显式取，否则采到空串，发送端加密会直接失败。
+function subKeyB64u(sub, name) {
+  try {
+    if (typeof sub.getKey === 'function') {
+      const buf = sub.getKey(name);
+      if (buf) {
+        let s = '';
+        const bytes = new Uint8Array(buf);
+        for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
+function readSubKeys(sub) {
+  let p256dh = '';
+  let auth = '';
+  try {
+    if (typeof sub.toJSON === 'function') {
+      const j = sub.toJSON();
+      if (j && j.keys) { p256dh = j.keys.p256dh || ''; auth = j.keys.auth || ''; }
+    }
+  } catch (e) {}
+  if (!p256dh) p256dh = subKeyB64u(sub, 'p256dh');
+  if (!auth) auth = subKeyB64u(sub, 'auth');
+  return { p256dh, auth };
+}
+
+// 读取云端已有订阅，按 endpoint 去重后 upsert 本机这一条
+async function upsertSubscription(sub) {
+  let list = [];
+  let sha = null;
+  try {
+    const r = await ghGet(SUBS_PATH);
+    sha = r.sha;
+    if (r.data && Array.isArray(r.data.subs)) list = r.data.subs;
+  } catch (e) {
+    console.warn('读取 push-subs.json 失败（首次可忽略）', e);
+  }
+  const k = readSubKeys(sub);
+  if (!k.p256dh || !k.auth) {
+    // 拿不到密钥就没法加密推送，直接报错而不是静默存空值
+    throw new Error('无法读取订阅密钥（p256dh/auth 为空），请关闭通知后重新开启');
+  }
+  const item = {
+    endpoint: sub.endpoint,
+    keys: { p256dh: k.p256dh, auth: k.auth },
+    who: S.me,
+    device: isAndroid() ? 'android' : 'ios',
+    ua: navigator.userAgent.slice(0, 120),
+    updatedAt: Date.now(),
+  };
+  const idx = list.findIndex((x) => x && x.endpoint === sub.endpoint);
+  if (idx >= 0) list[idx] = item; else list.push(item);
+  // 只保留最近 10 条，防止无效订阅无限堆积
+  if (list.length > 10) list = list.slice(-10);
+  const newSha = await ghPut(SUBS_PATH, { subs: list }, sha);
+  return newSha;
+}
+
+async function enablePush() {
+  if (!pushSupported()) {
+    toast('这台设备的浏览器不支持通知（iPhone 需先「添加到主屏幕」）');
+    renderNotifyState();
+    return;
+  }
+  if (!isStandalone() && !isAndroid()) {
+    toast('iPhone 请先点「分享 → 添加到主屏幕」，再从主屏幕图标打开本页');
+    renderNotifyState();
+    return;
+  }
+  if (needToken()) return;
+
+  // 权限必须由用户手势触发，这里同步调用
+  let perm;
+  try {
+    perm = await Notification.requestPermission();
+  } catch (e) {
+    toast('请求通知权限失败：' + e.message);
+    return;
+  }
+  if (perm !== 'granted') {
+    toast(perm === 'denied' ? '通知权限被拒绝，请到系统设置里允许' : '未授予通知权限');
+    renderNotifyState();
+    return;
+  }
+
+  const badge = $('notifyBadge');
+  if (badge) { badge.className = 'cache-badge busy'; badge.textContent = '正在订阅…'; }
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+    }
+    await upsertSubscription(sub);
+    toast('✅ 已开启通知，TA 更新时会提醒你');
+  } catch (e) {
+    toast('订阅失败：' + e.message);
+    console.warn('push subscribe 失败', e);
+  }
+  renderNotifyState();
+}
+
+// 自愈：本机已有订阅，但云端那条记录缺 p256dh/auth（旧版本 bug 留下的脏数据），
+// 就重新登记一次。页面每次打开自动跑，用户无需手动关闭再开启。
+async function healSubscription() {
+  if (!pushSupported()) return;
+  if (!ghCfg().token) return;
+  if (!isStandalone()) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    let list = [];
+    try {
+      const r = await ghGet(SUBS_PATH);
+      if (r.data && Array.isArray(r.data.subs)) list = r.data.subs;
+    } catch (e) { return; }
+    const cur = list.find((x) => x && x.endpoint === sub.endpoint);
+    if (cur && cur.keys && cur.keys.p256dh && cur.keys.auth) return; // 正常，无需处理
+    await upsertSubscription(sub);
+    console.log('[notify] 已补全云端订阅密钥', cur ? '(修复旧记录)' : '(新增记录)');
+    toast('通知已就绪 ✅');
+  } catch (e) {
+    console.warn('[notify] 订阅自愈失败', e);
+  }
+}
+
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) { toast('本机未订阅'); renderNotifyState(); return; }
+    const endpoint = sub.endpoint;
+    await sub.unsubscribe();
+    // 从云端列表里移除这一条
+    if (ghCfg().token) {
+      try {
+        const r = await ghGet(SUBS_PATH);
+        if (r.data && Array.isArray(r.data.subs)) {
+          const list = r.data.subs.filter((x) => x && x.endpoint !== endpoint);
+          await ghPut(SUBS_PATH, { subs: list }, r.sha);
+        }
+      } catch (e) { console.warn('清理云端订阅失败', e); }
+    }
+    toast('已关闭通知');
+  } catch (e) {
+    toast('关闭失败：' + e.message);
+  }
+  renderNotifyState();
+}
+
+// 通知诊断：直接调用真实 API，逐步输出结果。
+// 用途：判断这台设备（尤其国行安卓）能否真的订阅 Web Push。
+async function diagnosePush() {
+  const box = $('notifyDiag');
+  const lines = [];
+  const ok = (k, v) => lines.push('✅ ' + k + '：' + v);
+  const no = (k, v) => lines.push('❌ ' + k + '：' + v);
+  const info = (k, v) => lines.push('・' + k + '：' + v);
+
+  const show = () => {
+    if (!box) return;
+    box.style.display = 'block';
+    box.textContent = lines.join('\n');
+  };
+
+  lines.push('===== 通知诊断 =====');
+  info('UA', navigator.userAgent);
+  info('独立窗口(standalone)', isStandalone() ? '是' : '否');
+  info('判定平台', isAndroid() ? '安卓' : 'iOS');
+
+  if (!('Notification' in window)) { no('Notification API', '不存在'); show(); return; }
+  ok('Notification API', '存在');
+  info('权限状态', Notification.permission);
+
+  if (!('serviceWorker' in navigator)) { no('ServiceWorker', '不支持'); show(); return; }
+  ok('ServiceWorker', '支持');
+
+  if (!('PushManager' in window)) {
+    no('PushManager', '不支持（此浏览器无法收 Web Push）');
+    show(); return;
+  }
+  ok('PushManager', '支持');
+
+  lines.push('');
+  lines.push('--- 检查 Service Worker ---');
+  let reg = null;
+  try {
+    reg = await navigator.serviceWorker.getRegistration();
+    if (reg) ok('SW 已注册', reg.scope);
+    else info('SW 未注册', '等待 ready…');
+    reg = await navigator.serviceWorker.ready;
+    ok('SW 已就绪', reg.scope);
+  } catch (e) {
+    no('SW 就绪失败', e.name + ': ' + e.message);
+    show(); return;
+  }
+
+  lines.push('');
+  lines.push('--- 检查已有订阅 ---');
+  let sub = null;
+  try {
+    sub = await reg.pushManager.getSubscription();
+    if (sub) ok('已有订阅', sub.endpoint.slice(0, 60) + '…');
+    else info('暂无订阅', '将尝试新建');
+  } catch (e) {
+    no('读取订阅失败', e.name + ': ' + e.message);
+  }
+
+  if (!sub) {
+    lines.push('');
+    lines.push('--- 尝试真实订阅（关键步骤）---');
+    if (Notification.permission !== 'granted') {
+      info('权限未授予', '先点「开启浏览器通知」再诊断');
+      show(); return;
+    }
+    try {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+      ok('订阅成功', '你的设备**可以**接收 Web Push 通知');
+    } catch (e) {
+      no('订阅失败', e.name + ': ' + e.message);
+      lines.push('');
+      lines.push('--- 失败含义 ---');
+      const m = (e.message || '').toLowerCase();
+      if (m.indexOf('push service') >= 0 || m.indexOf('registration failed') >= 0 || m.indexOf('abort') >= 0) {
+        lines.push('这通常意味着推送服务（FCM）不可达。');
+        lines.push('国行安卓没有 Google 服务时必然如此，这是平台限制。');
+        lines.push('解决：改用 ntfy App 接收通知（本页下方有说明）。');
+      } else if (m.indexOf('denied') >= 0 || m.indexOf('permission') >= 0) {
+        lines.push('权限被拒绝。请到「设置 → 应用 → 浏览器 → 通知」里允许。');
+      } else {
+        lines.push('请把上面这行错误发给开发者排查。');
+      }
+      show(); return;
+    }
+  }
+
+  lines.push('');
+  lines.push('--- 订阅详情 ---');
+  const ep = sub.endpoint || '';
+  info('endpoint', ep.slice(0, 80) + (ep.length > 80 ? '…' : ''));
+  if (ep.indexOf('fcm.googleapis.com') >= 0) info('推送服务', 'FCM（Google）');
+  else if (ep.indexOf('mozilla.com') >= 0) info('推送服务', 'Mozilla autopush');
+  else if (ep.indexOf('windows.com') >= 0) info('推送服务', 'WNS（微软）');
+  else if (ep.indexOf('apple.com') >= 0) info('推送服务', 'APNs（苹果）');
+  else info('推送服务', '未知');
+
+  const k = readSubKeys(sub);
+  if (k && k.p256dh && k.auth) {
+    ok('密钥 p256dh', k.p256dh.length + ' 字符');
+    ok('密钥 auth', k.auth.length + ' 字符');
+  } else {
+    no('密钥', '缺失（无法加密，收不到通知）');
+  }
+
+  lines.push('');
+  lines.push('结论：本机可以接收 Web Push 通知。');
+  lines.push('若仍收不到，请检查系统「电池优化 / 自启动」是否限制了浏览器。');
+  show();
+}
+
+// 渲染通知卡片状态
+function renderNotifyState() {
+  const badge = $('notifyBadge');
+  const whoEl = $('notifyWho');
+  const chEl = $('notifyChannel');
+  const btn = $('notifyBtn');
+  const tips = $('notifyTips');
+
+  if (whoEl) whoEl.textContent = myName() + (isAndroid() ? '（安卓）' : '（iOS）');
+
+  const android = isAndroid();
+  if (chEl) chEl.textContent = android
+    ? '浏览器通知（Web Push）· 点通知直接进 App'
+    : '浏览器通知（Web Push）+ Bark 备份';
+
+  if (!badge) return;
+
+  if (btn) btn.style.display = '';
+
+  if (!pushSupported()) {
+    badge.className = 'cache-badge warn';
+    badge.textContent = '此环境不支持浏览器通知';
+    if (tips) tips.textContent = android
+      ? '当前浏览器不支持通知。请用 Chrome 打开本站，或安装 ntfy App 订阅提醒作为替代。'
+      : 'iPhone 需先「分享 → 添加到主屏幕」，再从主屏幕图标打开本页，才能开启通知。';
+    return;
+  }
+  // 安卓也必须从桌面图标打开，点通知才会进 App 而不是浏览器
+  if (!isStandalone()) {
+    badge.className = 'cache-badge warn';
+    badge.textContent = '请先添加到主屏幕';
+    if (tips) tips.textContent = android
+      ? '请把本站「添加到主屏幕」，之后从桌面图标打开再开启通知。这样点通知会直接进 App，不会跳浏览器。'
+      : 'iPhone 上请点 Safari 的「分享 → 添加到主屏幕」，之后从桌面图标打开本页再开启通知。';
+    return;
+  }
+  const perm = Notification.permission;
+  if (perm === 'granted') {
+    badge.className = 'cache-badge ok';
+    badge.textContent = '✅ 通知已开启';
+    if (tips) tips.textContent = android
+      ? 'TA 更新内容时，这台设备会收到系统通知；点通知会直接打开桌面上的小站 App。'
+      : 'TA 更新内容时，这台设备会收到系统通知；点通知可直接打开小站。';
+  } else if (perm === 'denied') {
+    badge.className = 'cache-badge warn';
+    badge.textContent = '通知权限被拒绝';
+    if (tips) tips.textContent = android
+      ? '请到「设置 → 应用 → 情侣小站 → 通知」里允许，再回来点开启。'
+      : '请到 iPhone「设置 → 通知 → 情侣小站」里手动允许，再回来点开启。';
+  } else {
+    badge.className = 'cache-badge';
+    badge.textContent = '尚未开启';
+  }
+}
+/* ---- 「我们是谁」编辑：名字 / 在一起的日子 / 农历生日 / 本机身份 ---- */
+// 输入框回填时避开正在输入的控件，避免后台同步刷新打断编辑
+function renderWho() {
+  const set = (id, v) => { const el = $(id); if (el && document.activeElement !== el) el.value = v == null ? '' : v; };
+  set('whoName1', S.name1); set('whoName2', S.name2); set('whoAnn', S.anniversary);
+  // 生日输入框预填「下一次农历生日」的公历日期，保存时再换算回农历（往返一致）
+  const bdRef = (bd) => { const nx = bd && nextLunarBirthday(bd); return nx ? fmtDay(nx) : ''; };
+  set('whoBd1', bdRef(S.birthday1)); set('whoBd2', bdRef(S.birthday2));
+  updateBdCur('whoBd1'); updateBdCur('whoBd2');
+  $('whoMePicker').innerHTML = [1, 2].map(n => {
+    const nm = (n === 1 ? S.name1 : S.name2) || (n === 1 ? '名字 1' : '名字 2');
+    return `<button class="chip ${S.me === n ? 'on' : ''}" onclick="pickWhoMe(${n})">${esc(nm)}</button>`;
+  }).join('');
+}
+function updateBdCur(id) {
+  const el = $(id + 'Cur'); if (!el) return;
+  const v = $(id).value;
+  if (!v) { el.textContent = '未设置（清空后保存即删除）'; return; }
+  const l = solarToLunar(parseDay(v));
+  el.textContent = l ? '保存为：' + birthdayLabel(l) : '';
+}
+function pickWhoMe(n) { if (S.me === n) return; S.me = n; commit(); toast('本机身份：' + myName()); }
+function saveWho() {
+  S.name1 = $('whoName1').value.trim();
+  S.name2 = $('whoName2').value.trim();
+  S.anniversary = $('whoAnn').value || '';
+  const cvt = (id) => { const v = $(id).value; if (!v) return null; const l = solarToLunar(parseDay(v)); return l ? { m: l.month, d: l.day, leap: l.isLeap } : null; };
+  S.birthday1 = cvt('whoBd1');
+  S.birthday2 = cvt('whoBd2');
+  commit(); // 全量重渲染：首页倒计时 / 时间线作者标色都依赖这些字段
+  toast('已保存 💑');
+}
+// 设置页「照片缓存」行：张数 / 占用（IndexedDB 不可用时显示不可用）
+async function renderPhotoCacheRow() {
+  const el = $('photoCacheInfo'); if (!el) return;
+  const st = await photoCacheStats();
+  el.textContent = st
+    ? `${st.count} 张原图 · ${st.thumbCount} 张缩略图 · ${((st.bytes + st.thumbBytes) / 1024 / 1024).toFixed(1)} MB`
+    : '不可用（仅内存缓存）';
+  const od = $('orphanInfo');
+  if (od) {
+    const n = orphanPending();
+    od.textContent = n ? `${n} 张（删除后满 3 天自动清理）` : '无';
+  }
+}
+function renderSyncState() {
+  const el = $('syncState'); if (!el) return;
+  // 未配置 Token 时优先提示缺凭证，避免把「没配 Token」误报成「网络离线」
+  if (!ghCfg().token) { el.textContent = '未配置 Token，云端同步不可用'; renderSyncBar(); renderSetupHint(); return; }
+  if (S.syncError) {
+    // 完整错误只在这里展示（header 只放一句概括），并带上「怎么修」的建议
+    const hint = S.syncError.indexOf('Token') >= 0 ? '——请在上方 Token 栏重新保存一次'
+      : (S.syncError.indexOf('权限') >= 0 ? '——请确认 Token 对该仓库有 Contents 读写权限'
+      : '——点上方「上传本机数据」可手动重试');
+    el.textContent = '同步异常：' + S.syncError + hint;
+    el.classList.add('err');
+    renderSyncBar(); renderSetupHint(); return;
+  }
+  el.classList.remove('err');
+  const parts = [];
+  if (S.lastSyncAt) parts.push('上次上传：' + new Date(S.lastSyncAt).toLocaleString());
+  if (meta.lastPullAt) parts.push('上次拉取：' + new Date(meta.lastPullAt).toLocaleString());
+  el.textContent = parts.length ? parts.join(' · ') : 'Token 已配置，等待首次同步';
+  renderSyncBar();
+  renderSetupHint();
+}
+// 同步状态条：待上传 / 异常常驻在页头下方；用户点 × 关掉后，同一条提示不再自动弹
+let syncBarDismissed = '';
+function dismissSyncBar() {
+  const t = $('syncBarTxt');
+  syncBarDismissed = t ? t.textContent : '';
+  const bar = $('syncBar'); if (bar) bar.classList.remove('show');
+}
+function renderSyncBar() {
+  const bar = $('syncBar'); if (!bar) return;
+  const txt = $('syncBarTxt'), act = $('syncBarAct');
+  let show = false, err = false, msg = '', label = '立即同步';
+  if (ghCfg().token) {
+    if (meta.pendingPush) { show = true; msg = '有改动待上传'; }
+    else if (S.syncError) {
+      show = true; err = true;
+      // 横幅只给一句话概括 + 动作，完整原因放在「设置 → 数据与备份」里，
+      // 避免同一条错误在页头和设置页各显示一遍（更不会撑满整条横幅）
+      const auth = S.syncError.indexOf('Token') >= 0;
+      msg = auth ? '云端鉴权失败，同步已暂停' : '上次同步失败';
+      label = auth ? '去设置' : '重试';
+    }
+    else if (navigator.onLine === false) { show = true; msg = '当前离线，正在使用本机数据'; label = '知道了'; }
+  }
+  // 手动关掉的提示：内容没变就不再打扰；内容变了（换了错误 / 新状态）自然重新出现
+  if (show && msg) {
+    if (syncBarDismissed && syncBarDismissed === msg) show = false;
+    else syncBarDismissed = '';
+  }
+  bar.classList.toggle('show', show);
+  bar.classList.toggle('err', err);
+  // 横幅在的时候它就是状态说明，顶部进度线让位；同时一级页少补一段安全区，避免双重留白
+  document.body.classList.toggle('sync-banner', show);
+  if (!show) return;
+  txt.textContent = msg;
+  act.textContent = label;
+  act.onclick = label === '去设置' ? () => go('settings', null, 'l') : (label === '知道了' ? () => dismissSyncBar() : () => syncNow());
+}
+async function syncNow() {
+  if (!ghCfg().token) { toast('先到「设置」填 Token 再同步 🔑'); go('settings', null, 'l'); return; }
+  if (syncing || pulling) { toast('正在同步，稍等一下…'); return; }
+  if (meta.pendingPush) { const ok = await flushPush(); if (!ok) { renderSyncBar(); return; } }
+  const r = await pullLatest({ silent: false });
+  renderSyncBar();
+  return r;
+}
+// 首次配置引导：没 Token 时在首页给一个明确入口
+function renderSetupHint() {
+  const el = $('setupHint'); if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('coupleSetupDismissed') === '1'; } catch (e) {}
+  el.style.display = (ghCfg().token || dismissed) ? 'none' : 'flex';
+}
+function dismissSetupHint() { try { localStorage.setItem('coupleSetupDismissed', '1'); } catch (e) {} renderSetupHint(); }
+
