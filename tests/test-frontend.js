@@ -19,7 +19,10 @@ const { execFileSync } = require('child_process');
 const ROOT = path.dirname(__dirname);
 // 脚本已外置到 js/：断言按「index.html + 全部本地脚本」统一检索，文件归属不再重要
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const LOCAL_JS = ['schema.js', 'lunar.js', 'lightbox.js', 'period.js', 'js/core.js', 'js/more.js', 'js/boot.js'];
+const LOCAL_JS = ['schema.js', 'lunar.js', 'lightbox.js', 'period.js',
+  'js/core.js', 'js/sync.js', 'js/home.js', 'js/timeline.js', 'js/interact.js', 'js/place.js',
+  'js/tl-actions.js', 'js/summary-bin.js', 'js/wishes.js', 'js/voice.js', 'js/workouts.js',
+  'js/settings.js', 'js/push.js', 'js/routes.js', 'js/keyboard.js'];
 const jsSources = LOCAL_JS.map(f => {
   try { return { file: f, code: fs.readFileSync(path.join(ROOT, f), 'utf8') }; }
   catch (e) { return { file: f, code: '' }; }
