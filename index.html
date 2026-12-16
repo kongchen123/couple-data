@@ -223,6 +223,15 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 }
 .count-item .label { font-size: 12px; color: var(--text-sub); }
 .count-item .num { font-size: 16px; font-weight: 700; color: var(--primary); margin-top: 2px; }
+/* 临近分级：今天高亮 / 明天脉冲 / ≤7 天暖色 +「快了」，让「值得期待」有倒计时紧迫感 */
+.count-item.soon-soon { background: #fff3e8; }
+.count-item.soon-soon .num { color: #ee7a3a; }
+.count-item.soon-soon .label::after { content: ' · 快了'; font-size: 10.5px; color: #ee7a3a; font-weight: 600; }
+.count-item.soon-tomorrow { background: #ffe9ef; }
+.count-item.soon-tomorrow .num { color: #e9407a; animation: soonPulse 1.6s ease-in-out infinite; }
+.count-item.soon-today { background: linear-gradient(135deg, #ffe3ea, #ffd1dd); }
+.count-item.soon-today .num { color: #d6336c; }
+@keyframes soonPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 .quote { font-size: 13px; color: var(--text-quote); line-height: 1.7; font-style: italic; }
 .quote-refresh { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #f3d6de; background: var(--bg-quote-btn); color: var(--primary); font-size: 15px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background .2s; }
 .quote-refresh:hover, .quote-refresh:active { background: var(--bg-quote-btn-hover); }
@@ -938,6 +947,9 @@ nav.tabbar { position: relative; }
   .badge.lock { background: #34304a; }
   .badge.open { background: #1f3a2a; }
   .count-dots i { background: #5a454e; }
+  .count-item.soon-soon { background: #3a2a22; }
+  .count-item.soon-tomorrow { background: #3d2530; }
+  .count-item.soon-today { background: #47202e; }
   .cache-badge { background: #26302a; color: #8fbf8f; }
   .cache-badge.busy { background: #33291a; color: #d0a45c; }
   .cache-badge.warn { background: #331f24; color: #d98a99; }
@@ -3375,7 +3387,9 @@ function renderHome() {
   const push = (label, nx, icon, sub) => {
     if (!nx) return;
     const d = daysTo(nx);
-    items.push({ label, num: d === 0 ? `${icon}今天` : `${d} 天`, sub: sub || '', day: fmtDay(nx) });
+    // 临近分级：今天高亮 / 明天脉冲 / 7 天内暖色「快了」，其余保持原样
+    const soon = d === 0 ? 'today' : d === 1 ? 'tomorrow' : (d <= 7 ? 'soon' : '');
+    items.push({ label, num: d === 0 ? `${icon}今天` : d === 1 ? '明天！' : `${d} 天`, sub: sub || '', day: fmtDay(nx), soon, nx });
   };
   push('恋爱周年', nextOf(S.anniversary), '🎉');
   // 生日按农历推算每年对应的公历日期（加载/导入时已统一 normalize 过）
@@ -3385,12 +3399,14 @@ function renderHome() {
   push(`${S.name1 || '我'}的生日`, nextLunarBirthday(bd1), '🎂', shortBd(bd1));
   push(`${S.name2 || 'TA'}的生日`, nextLunarBirthday(bd2), '🎂', shortBd(bd2));
   S.customDays.filter(c => !c.deleted && c.name && c.date).map(c => ({ c, nx: nextOf(c.date) })).filter(x => x.nx).sort((a, b) => a.nx - b.nx).forEach(x => push(x.c.name, x.nx, '🎉'));
+  // 按日期升序：最近的日子排最前，离得远的沉底
+  items.sort((a, b) => a.nx - b.nx);
   // 每页 4 个（两行两列），更多则左右滑动翻页
   const PER_PAGE = 4;
   const pages = [];
   for (let i = 0; i < items.length; i += PER_PAGE) pages.push(items.slice(i, i + PER_PAGE));
   $('countList').innerHTML = pages.length
-    ? pages.map(pg => '<div class="count-page">' + pg.map(i => `<div class="count-item"><div class="label">${esc(i.label)}</div><div class="num">${i.num}</div><div class="date">${i.sub ? `<span class="lbl">${esc(i.sub)} ·</span> ` : ''}<span class="ymd">${esc(i.day)}</span></div></div>`).join('') + '</div>').join('')
+    ? pages.map(pg => '<div class="count-page">' + pg.map(i => `<div class="count-item${i.soon ? ' soon-' + i.soon : ''}"><div class="label">${esc(i.label)}</div><div class="num">${i.num}</div><div class="date">${i.sub ? `<span class="lbl">${esc(i.sub)} ·</span> ` : ''}<span class="ymd">${esc(i.day)}</span></div></div>`).join('') + '</div>').join('')
     : '<div class="count-page"><div class="empty"><i class="ico">📅</i>在「设置」里填写农历生日或纪念日<br>就会出现在这里</div></div>';
   countPage = Math.min(countPage, Math.max(0, pages.length - 1));
   $('countDots').innerHTML = pages.length > 1
