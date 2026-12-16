@@ -7619,11 +7619,30 @@ async function pushGh() {
   toast(ok ? '上传成功，已同步到 GitHub ☁️' : '上传失败，请检查网络或配置 ❌');
 }
 /* ================= 路由 & 渲染 ================= */
-// 子页面（语音 / 经期 / 设置）在底部导航中归属「更多」页签
-const PAGE_TAB = { capsule: 'more', period: 'more', workouts: 'more', days: 'more', settings: 'more', exam: 'more', summary: 'more', bin: 'more' };
-// 各页标题 + 子页集合：子页显示返回按钮，一级页恢复默认标题
-const PAGE_TITLES = { home: '情侣小站', timeline: '时间线', wishes: '心愿', capsule: '时间胶囊', more: '更多', voice: '语音留言', period: '经期记录', workouts: '运动记录', days: '自定义纪念日', settings: '设置', exam: '软考高项', summary: '年度小结', bin: '回收站' };
-const SUB_PAGES = { capsule: 1, period: 1, workouts: 1, days: 1, settings: 1, exam: 1, summary: 1, bin: 1 };
+// 页面注册表（唯一来源）：加页面只改这里一处，PAGE_TAB/PAGE_TITLES/SUB_PAGES/FAB_CFG 自动派生
+// title=标题；tab=归属的一级 tab（自身即 tab 时省略）；sub=子页（显示返回）；fab=主操作按钮
+const PAGES = {
+  home:     { title: '情侣小站', tab: 'home', sub: false },
+  timeline: { title: '时间线', tab: 'timeline', sub: false, fab: { ico: '✍️', label: '写一条记录', act: () => tlComposeOpen() } },
+  wishes:   { title: '心愿', tab: 'wishes', sub: false, fab: { ico: '✨', label: '许个心愿', act: () => $('wishText').focus() } },
+  voice:    { title: '语音留言', tab: 'voice', sub: false },
+  more:     { title: '更多', tab: 'more', sub: false },
+  capsule:  { title: '时间胶囊', tab: 'more', sub: true, fab: { ico: '💌', label: '写一封信', act: () => $('capText').focus() } },
+  period:   { title: '经期记录', tab: 'more', sub: true },
+  workouts: { title: '运动记录', tab: 'more', sub: true },
+  days:     { title: '自定义纪念日', tab: 'more', sub: true },
+  settings: { title: '设置', tab: 'more', sub: true },
+  exam:     { title: '软考高项', tab: 'more', sub: true },
+  summary:  { title: '年度小结', tab: 'more', sub: true },
+  bin:      { title: '回收站', tab: 'more', sub: true },
+};
+// 派生旧变量名（后续代码全部零改动）
+const PAGE_TAB = {};
+Object.keys(PAGES).forEach(k => { if (PAGES[k].tab !== k) PAGE_TAB[k] = PAGES[k].tab; });
+const PAGE_TITLES = {};
+Object.keys(PAGES).forEach(k => { PAGE_TITLES[k] = PAGES[k].title; });
+const SUB_PAGES = {};
+Object.keys(PAGES).forEach(k => { if (PAGES[k].sub) SUB_PAGES[k] = 1; });
 const MAIN_PAGES = ['home', 'timeline', 'wishes', 'voice', 'more'];
 const currentPage = () => { const p = document.querySelector('.page.active'); return p ? p.id.replace('page-', '') : ''; };
 /* ---- 历史栈：子页与主干 tab 都入栈，物理返回键 = 回到上一页而不是退出应用 ---- */
@@ -7644,12 +7663,9 @@ window.addEventListener('popstate', e => {
   histDepth = Math.max(1, histDepth - 1);
   go((e.state && e.state.p) || 'timeline', null, '', { silent: true, restore: true });
 });
-/* ---- FAB：各页主操作（无配置的页不显示；弹层/键盘出现时由 CSS 自动隐藏） ---- */
-const FAB_CFG = {
-  timeline: { ico: '✍️', label: '写一条记录', act: () => tlComposeOpen() },
-  wishes: { ico: '✨', label: '许个心愿', act: () => $('wishText').focus() },
-  capsule: { ico: '💌', label: '写一封信', act: () => $('capText').focus() },
-};
+/* ---- FAB：各页主操作（派生自 PAGES[k].fab；弹层/键盘出现时由 CSS 自动隐藏） ---- */
+const FAB_CFG = {};
+Object.keys(PAGES).forEach(k => { if (PAGES[k].fab) FAB_CFG[k] = PAGES[k].fab; });
 function updateFab(p) {
   const fab = $('fab'); if (!fab) return;
   const cfg = FAB_CFG[p];

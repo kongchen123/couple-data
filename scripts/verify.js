@@ -72,6 +72,13 @@ setTimeout(function(){
     const tl=document.querySelector('#tlList');
     if(!tl){r.ok=false;r.msgs.push('no #tlList')}
     else if(!(tl.querySelectorAll('.tl-item,.empty').length)){r.ok=false;r.msgs.push('timeline empty')}
+    // 路由注册表派生校验（PAGES 单一来源）
+    if(typeof PAGE_TAB!=='object'||PAGE_TAB.workouts!=='more'){r.ok=false;r.msgs.push('PAGE_TAB wrong')}
+    if(SUB_PAGES.settings!==1||SUB_PAGES.timeline){r.ok=false;r.msgs.push('SUB_PAGES wrong')}
+    if(PAGE_TITLES.capsule!=='时间胶囊'){r.ok=false;r.msgs.push('PAGE_TITLES wrong')}
+    if(!FAB_CFG.timeline||FAB_CFG.timeline.ico!=='✍️'){r.ok=false;r.msgs.push('FAB_CFG wrong')}
+    const fabEl=document.querySelector('#fab');
+    if(!fabEl||!fabEl.classList.contains('show')){r.ok=false;r.msgs.push('fab not shown on timeline')}
   }catch(e){r.ok=false;r.msgs.push('probe:'+e.message)}
   r.errs=(window.__errs||[]).slice(0,6);
   if(r.errs.length){r.ok=false;r.msgs.push('console errors')}
