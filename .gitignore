@@ -14,3 +14,6 @@ _syn*.js
 
 # 误提交兜底
 undefined
+
+# verify 一键验证产物（探针结果/截图/chrome 临时 profile）
+.verify/

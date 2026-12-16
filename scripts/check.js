@@ -1,0 +1,72 @@
+// 语法自检：内联 script 块编译、CSS 花括号、内联 handler 引用、关键符号
+// 仓库版（相对路径），由 scripts/verify.js 调用；工作区的 check.cjs 是历史副本，保留不动
+const fs = require('fs');
+const path = require('path');
+const SRC = path.join(__dirname, '..', 'index.html');
+const html = fs.readFileSync(SRC, 'utf8');
+
+let ok = true;
+
+// 1) 内联 script 块（排除 src 引用的外部脚本）
+const blocks = [];
+const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g;
+let m;
+while ((m = re.exec(html))) blocks.push(m[1]);
+blocks.forEach((code, i) => {
+  try { new Function(code); console.log(`block ${i + 1}: OK (${code.split('\n').length} 行)`); }
+  catch (e) { ok = false; console.log(`block ${i + 1}: FAIL ${e.message}`); }
+});
+
+// 2) CSS 花括号平衡（只看第一个 <style> 块）
+const st = html.match(/<style[^>]*>([\s\S]*?)<\/style>/);
+if (st) {
+  const css = st[1];
+  let depth = 0, bad = -1;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}') { depth--; if (depth < 0 && bad < 0) bad = i; }
+  }
+  if (depth === 0 && bad < 0) console.log('css braces: OK');
+  else { ok = false; console.log('css braces: FAIL depth=' + depth + ' firstExtraClose=' + bad); }
+}
+
+// 3) 内联 handler 引用的函数是否存在（全局 function 声明 + 箭头函数 + 外部 js 全局函数白名单）
+const js = blocks.join('\n');
+const names = new Set();
+for (const mm of js.matchAll(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm)) names.add(mm[1]);
+for (const mm of js.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/g)) names.add(mm[1]);
+const missing = [];
+const seen = new Set();
+for (const mm of html.matchAll(/on(?:click|change|input|submit|load|error)="([^"]*)"/g)) {
+  for (const cm of mm[1].matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)) {
+    const fn = cm[1];
+    if (seen.has(fn)) continue;
+    seen.add(fn);
+    // 外部 js（period.js/lightbox.js/exam.js/notes.js）里的全局函数 + 事件对象方法，属已知误报
+    if (['if', 'for', 'while', 'switch', 'return', 'function', 'typeof', 'catch', 'this', 'stopPropagation'].includes(fn)) continue;
+    if (['calShift', 'calConfirmSave', 'calCancelPick', 'closeLightbox', 'lbStep', 'examPanelClose', 'ntTocOpen', 'ntTocClose', 'startPeriodToday', 'claimPeriodRecorder'].includes(fn)) continue;
+    if (!names.has(fn)) missing.push(fn);
+  }
+}
+if (missing.length) { ok = false; console.log('inline handlers: 缺失 ' + [...new Set(missing)].join(', ')); }
+else console.log('inline handlers: ' + seen.size + ' 个引用, 缺失 0');
+
+// 4) 关键符号存在性（新增/改动的守卫，每次重构阶段可增删）
+const need = ['moveTabIndicator', 'heartConfetti', 'startPetals', 'stopPetals', 'petalTick', 'initMotion', 'setMotion', 'renderMotionRow', 'escJs', 'tlTryPatch',
+  'getPhotoCached', 'getPhotoThumb', 'observePhotos', 'prefetchTheirPhotos', 'fetchPhotoBlob', 'makeThumbBlob', 'renderSyncSummary', 'checkUpdate'];
+const lacks = need.filter(n => !js.includes(n));
+if (lacks.length) ok = false;
+console.log(lacks.length ? 'missing symbols: ' + lacks.join(', ') : 'symbols: OK');
+
+// 5) SHELL 与磁盘文件对照：sw.js 的 SHELL 里每个本地文件必须存在（防离线白屏）
+const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+const shellM = sw.match(/const SHELL = \[([\s\S]*?)\];/);
+if (shellM) {
+  const files = [...shellM[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  const absent = files.filter(f => !fs.existsSync(path.join(__dirname, '..', f)));
+  if (absent.length) { ok = false; console.log('SHELL 文件缺失: ' + absent.join(', ')); }
+  else console.log('SHELL 文件: ' + files.length + ' 个, 全部存在');
+}
+
+console.log(ok ? 'ALL CHECKS OK' : 'CHECKS FAILED');
+process.exit(ok ? 0 : 1);
