@@ -1735,6 +1735,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 <!-- 常驻语音播放器：不随列表重渲染销毁，避免「停不下来 / 播不了」 -->
 <audio id="voiceAudio" preload="none" playsinline></audio>
 
+<!-- 数据契约（schema.js）：LIST_FIELDS / defaultData / 迁移 / 自检，必须最先加载 -->
+<script src="schema.js"></script>
 <!-- ======== 农历算法模块（外部 lunar.js，阻塞加载，保证数据层可用 lunar 函数） ======== -->
 <script src="lunar.js"></script>
 <script>
@@ -1742,8 +1744,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 const KEY = 'coupleStationData', GH_KEY = 'coupleGithubConfig', SHA_KEY = 'coupleRemoteSha';
 const TAGS = ['日常', '美食', '碎碎念'];
-// 列表型数据字段：buildPayload / importData / hasUserData 统一引用，新增字段只改这里（tags 因需 normalize 单独处理）
-const LIST_FIELDS = ['timeline', 'wishes', 'capsules', 'voices', 'customDays', 'periods', 'workouts', 'wall', 'reactions', 'trash'];
+// 列表型数据字段：buildPayload / importData / hasUserData 统一引用，新增字段只改 schema.js（tags 因需 normalize 单独处理）
+const LIST_FIELDS = SCHEMA.LIST_FIELDS;
 const QUOTES = ['喜欢是乍见之欢，爱是久处不厌。','我见过很多风景，但都不及你眼里的星光。','愿我们的故事，细水长流，来日方长。','你是我平淡日子里的星辰大海。','世界上有很多美好的词语，但都不如"我们"好听。','往后余生，风雪是你，平淡是你。','和你在一起的每一天，都值得被记住。','爱不是彼此凝视，而是一起望向同一个方向。','慢慢来，我们有一辈子的时间。','想把所有的温柔，都留给你一个人。'];
 const MAX_SECONDS = 60;
 
@@ -1751,10 +1753,8 @@ const MAX_SECONDS = 60;
 const isAndroid = () => /android/i.test(navigator.userAgent);
 const defaultMe = () => isAndroid() ? 1 : 2;
 function defaultData() {
-  // birthday1 / birthday2 为农历对象：{ m: 月(1-12), d: 日(1-30), leap: 是否闰月 }
-  return { name1:'', name2:'', anniversary:'', birthday1:null, birthday2:null, me: defaultMe(),
-    timeline:[], wishes:[], capsules:[], voices:[], customDays:[], tags:[], periods:[], workouts:[], wall:[], reactions:[], trash:[],
-    periodCfg:{ cycle: 28, len: 5 }, lastSyncAt:0, syncError:'' };
+  // 数据契约在 schema.js：字段默认值 + 迁移 + 自检都在那里，这里只做委托
+  return SCHEMA.defaultData();
 }
 // 自定义标签统一成对象结构，复用其他数据的「updatedAt + 墓碑」合并逻辑
 function normalizeTags(arr) {
@@ -1777,6 +1777,8 @@ S.birthday1 = normalizeBirthday(S.birthday1);
 S.birthday2 = normalizeBirthday(S.birthday2);
 // 旧版本标签是字符串数组，这里统一升级为对象（带 id / 删除标记）
 S.tags = normalizeTags(S.tags);
+// 数据契约自检：补缺失字段 / 剔除坏条目 / 跑 schema 迁移（坏值会备份到 coupleStationDataBad）
+S = SCHEMA.migrate(SCHEMA.validate(S).value);
 /* ---------- 本地缓存层：localStorage 为主 + 无思私有存储镜像备份 ---------- */
 const MIRROR_KEY = 'coupleStationCache';
 const META_KEY = 'coupleStationMeta';
@@ -2604,6 +2606,8 @@ function importData(d) {
   const prevLists = {};
   THEIR_KINDS.forEach(([k]) => { prevLists[k] = (S[k] || []).filter(x => x && !x.deleted); });
   LIST_FIELDS.forEach(k => { S[k] = mergeList(S[k] || [], d[k]); });
+  // 远端可能来自旧版本：合并后跑一次 schema 迁移（补 __v / 新字段，幂等）
+  S = SCHEMA.migrate(S);
   if (d.periodCfg && d.periodCfg.cycle) S.periodCfg = { cycle: d.periodCfg.cycle, len: d.periodCfg.len || 5 };
   ['name1','name2','anniversary'].forEach(k => { if (d[k]) S[k] = d[k]; });
   // 自定义标签也是按 id 合并（带墓碑），避免初始化拉取把刚加的标签冲掉

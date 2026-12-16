@@ -43,6 +43,7 @@ const FILES = [
   'notes.js',
   'exam.js',
   // 本次新拆出的按需模块
+  'schema.js',
   'lunar.js',
   'lightbox.js',
   'period.js',
