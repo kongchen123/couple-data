@@ -13,8 +13,22 @@ const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g;
 let m;
 while ((m = re.exec(html))) blocks.push(m[1]);
 blocks.forEach((code, i) => {
-  try { new Function(code); console.log(`block ${i + 1}: OK (${code.split('\n').length} 行)`); }
-  catch (e) { ok = false; console.log(`block ${i + 1}: FAIL ${e.message}`); }
+  try { new Function(code); console.log(`inline block ${i + 1}: OK (${code.split('\n').length} 行)`); }
+  catch (e) { ok = false; console.log(`inline block ${i + 1}: FAIL ${e.message}`); }
+});
+
+// 1b) 外部 js 文件编译检查（js/ 目录 + index.html 引用的本地脚本）
+const extJs = new Set();
+for (const mm of html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)) {
+  const src = mm[1];
+  if (!/^(https?:)?\/\//.test(src) && fs.existsSync(path.join(__dirname, '..', src))) extJs.add(src);
+}
+const jsDir = path.join(__dirname, '..', 'js');
+if (fs.existsSync(jsDir)) fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).forEach(f => extJs.add('js/' + f));
+extJs.forEach(src => {
+  const code = fs.readFileSync(path.join(__dirname, '..', src), 'utf8');
+  try { new Function(code); console.log(`ext ${src}: OK (${code.split('\n').length} 行)`); }
+  catch (e) { ok = false; console.log(`ext ${src}: FAIL ${e.message}`); }
 });
 
 // 2) CSS 花括号平衡（只看第一个 <style> 块）
@@ -31,7 +45,7 @@ if (st) {
 }
 
 // 3) 内联 handler 引用的函数是否存在（全局 function 声明 + 箭头函数 + 外部 js 全局函数白名单）
-const js = blocks.join('\n');
+const js = blocks.join('\n') + '\n' + [...extJs].map(src => fs.readFileSync(path.join(__dirname, '..', src), 'utf8')).join('\n');
 const names = new Set();
 for (const mm of js.matchAll(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm)) names.add(mm[1]);
 for (const mm of js.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/g)) names.add(mm[1]);

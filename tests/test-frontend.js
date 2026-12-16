@@ -17,7 +17,14 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.dirname(__dirname);
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// 脚本已外置到 js/：断言按「index.html + 全部本地脚本」统一检索，文件归属不再重要
+const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const LOCAL_JS = ['schema.js', 'lunar.js', 'lightbox.js', 'period.js', 'js/core.js', 'js/more.js', 'js/boot.js'];
+const jsSources = LOCAL_JS.map(f => {
+  try { return { file: f, code: fs.readFileSync(path.join(ROOT, f), 'utf8') }; }
+  catch (e) { return { file: f, code: '' }; }
+});
+const html = indexHtml + '\n' + jsSources.map(x => x.code).join('\n');
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const sender = fs.readFileSync(path.join(ROOT, 'scripts/send-push.js'), 'utf8');
 // vapid-keys.json 不随仓库分发（私钥绝不能进仓库），没有它时跳过「密钥一致性」类断言，
@@ -60,10 +67,14 @@ console.log('Node:', process.version);
 
 /* ---------- 1. 语法 ---------- */
 console.log('\n--- 1) 语法 ---');
-const blocks = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+const inlineBlocks = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 let allOk = true;
-blocks.forEach((b) => { if (!syntaxOk(b)) allOk = false; });
-check(`index.html 的 ${blocks.length} 个 script 块语法正确`, allOk);
+inlineBlocks.forEach((b) => { if (!syntaxOk(b)) allOk = false; });
+check(`index.html 内联 script 块（${inlineBlocks.length} 个）语法正确`, allOk);
+const missing = jsSources.filter(x => !x.code).map(x => x.file);
+const jsOk = jsSources.every(x => x.code && syntaxOk(x.code));
+check(`外部脚本全部语法正确（${jsSources.filter(x => x.code).length} 个）`, jsOk);
+if (missing.length) check('外部脚本文件齐全', false, '缺失：' + missing.join(', '));
 check('sw.js 语法正确', syntaxOk(sw));
 check('scripts/send-push.js 语法正确', syntaxOk(sender));
 

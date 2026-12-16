@@ -44,6 +44,9 @@ const FILES = [
   'exam.js',
   // 本次新拆出的按需模块
   'schema.js',
+  'js/core.js',
+  'js/more.js',
+  'js/boot.js',
   'lunar.js',
   'lightbox.js',
   'period.js',
