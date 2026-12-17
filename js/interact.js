@@ -822,14 +822,53 @@ function tlComposeOpen() {
   if ($('tlDate').value && $('tlDate').value < todayStr && !$('tlText').value) {
     $('tlDate').value = todayStr;
   }
-  tlDateChipSync(); // 日期 chip 跟随（≠今天才显示并高亮）
-  // 草稿/预填带了地点就顺手出 chips 行，方便改选别的地方
-  if ($('tlPlace') && $('tlPlace').value) renderPlaceChips('tlPlace');
+  tlSheetReset(); bindSheetGrab();
+  tlDateChipSync(); // 日期 chip 跟随（≠今天才显示并高亮）+ 工具条日期按钮
+  // 草稿/预填带了地点就顺手出 chips 行，方便改选别的地方（展开地点字段）
+  if ($('tlPlace') && $('tlPlace').value) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
   $('tlComposeMask').classList.add('show');
   $('tlComposePanel').classList.add('show');
   // 等面板滑入完成再聚焦：避开 transition 期间的 --kb 抖动，也避免键盘推起时面板还在动画中
   setTimeout(() => { $('tlText').focus(); ensureVisibleInPanel('tlComposePanel'); }, 280);
   ovPush('compose');
+}
+/* 记录此刻 sheet：默认半屏 + 标签行展开；拖柄或点拖柄可上拉全屏（桌面可点） */
+function tlSheetReset() {
+  const p = $('tlComposePanel'); if (p) p.classList.remove('full');
+  const tag = $('tlOptTag'), place = $('tlOptPlace');
+  if (tag) tag.classList.add('on');
+  if (place) place.classList.remove('on');
+  const bt = $('tlToolTag'), bp = $('tlToolPlace');
+  if (bt) bt.classList.add('on');
+  if (bp) bp.classList.remove('on');
+}
+function tlSheetTool(kind, noFocus) {
+  const tag = $('tlOptTag'), place = $('tlOptPlace');
+  if (!tag || !place) return;
+  const cur = tag.classList.contains('on') ? 'tag' : (place.classList.contains('on') ? 'place' : '');
+  const next = cur === kind ? '' : kind; // 再点同一按钮收起
+  tag.classList.toggle('on', next === 'tag');
+  place.classList.toggle('on', next === 'place');
+  const bt = $('tlToolTag'), bp = $('tlToolPlace');
+  if (bt) bt.classList.toggle('on', next === 'tag');
+  if (bp) bp.classList.toggle('on', next === 'place');
+  if (next === 'place' && !noFocus) setTimeout(() => { const i = $('tlPlace'); if (i) i.focus(); }, 30);
+}
+function tlPickPhoto() { const i = $('tlPhoto'); if (i) i.click(); }
+function bindSheetGrab() {
+  const grab = document.querySelector('#tlComposePanel .tl-sheet-grab'), panel = $('tlComposePanel');
+  if (!grab || !panel || grab.dataset.bound === '1') return;
+  grab.dataset.bound = '1';
+  let sy = 0;
+  grab.addEventListener('touchstart', e => { sy = e.touches[0].clientY; }, { passive: true });
+  grab.addEventListener('touchmove', e => {
+    const dy = e.touches[0].clientY - sy;
+    if (Math.abs(dy) < 26) return;
+    if (dy < 0) panel.classList.add('full');           // 上拉 → 全屏
+    else if (panel.classList.contains('full')) panel.classList.remove('full'); // 下拉 → 回半屏
+    sy = e.touches[0].clientY;
+  }, { passive: true });
+  grab.addEventListener('click', () => panel.classList.toggle('full'));
 }
 /* 面板内输入框聚焦后，若被键盘挡住则把面板内容滚到可见处。
    --kb 抬高已处理大部分场景，这里兜底「面板本身高于可视区」的情况（小屏 + 多行输入）。 */

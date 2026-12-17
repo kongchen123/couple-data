@@ -80,6 +80,7 @@ function tlComposeClose(e) {
   saveTlDraft();
   $('tlComposeMask').classList.remove('show');
   $('tlComposePanel').classList.remove('show');
+  $('tlComposePanel').classList.remove('full');
   const chipRow = $('tlDateChipRow'); if (chipRow) chipRow.style.display = 'none'; // 收面板时连 chip 一起收
   ovPop('compose');
 }
@@ -95,6 +96,10 @@ function tlDateChipSync() {
     chip.textContent = `🗓 记录于 ${md} · 点可改`;
     chip.classList.toggle('off-today', v < todayStr); // 过去日期橙色警示；未来日期普通高亮
   }
+  // 底部工具条的日期按钮：今天显示「今天」，否则显示 MM/DD 并高亮
+  const lbl = $('tlToolDateLabel'), tool = $('tlToolDate');
+  if (lbl) lbl.textContent = off ? v.slice(5).replace('-', '/') : '今天';
+  if (tool) tool.classList.toggle('on', off);
 }
 // 列表删除：直接删 + 5 秒撤销，替代「二次确认 → 撤销」的双重步骤
 function quickDel(key, id) {

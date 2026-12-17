@@ -1193,6 +1193,24 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 /* 设置页：动效档位三选一 */
 .motion-row { display: flex; gap: 8px; margin: 4px 0 8px; }
 .motion-row .chip { flex: 1; justify-content: center; }
+/* 记录此刻：可伸缩 sheet（默认半屏，内容多自动长高，拖柄上拉全屏；顶栏 + 底部固定工具条） */
+#tlComposePanel { padding: 0; display: flex; flex-direction: column; min-height: 54vh; max-height: 92vh; overflow: hidden; }
+@supports (height: 100dvh) { #tlComposePanel { min-height: 54dvh; max-height: calc(92dvh - var(--kb, 0px)); } }
+#tlComposePanel.full { height: calc(100vh - var(--kb, 0px)); max-height: none; border-radius: 0; }
+@supports (height: 100dvh) { #tlComposePanel.full { height: calc(100dvh - var(--kb, 0px)); } }
+.tl-sheet-grab { flex: none; height: 18px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
+.tl-sheet-grab::before { content: ''; width: 40px; height: 4px; border-radius: 2px; background: var(--border-input); }
+.tl-sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.tl-sheet-head h2 { flex: 1; text-align: center; font-size: 15px; margin: 0; }
+.tl-sheet-cancel { background: none; border: 0; color: var(--text-sub); font-size: 14px; padding: 6px 2px; cursor: pointer; }
+.tl-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 10px; }
+.tl-sheet-body #tlText { min-height: 84px; }
+.tl-sheet-opts { margin-top: 8px; }
+.tl-opt { display: none; flex-direction: column; gap: 6px; }
+.tl-opt.on { display: flex; }
+.tl-sheet-tools { flex: none; display: flex; gap: 6px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-input); background: var(--bg-card); }
+.tl-tool { flex: 1 1 0; min-width: 0; border: 1.5px solid var(--border-input); background: var(--bg-soft); color: var(--text-sub); border-radius: 11px; padding: 8px 4px; font-size: 12.5px; line-height: 1.2; cursor: pointer; touch-action: manipulation; }
+.tl-tool.on { border-color: var(--primary-light); color: var(--primary); background: var(--bg-active); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -1624,28 +1642,43 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 <!-- 时间线发布面板：FAB 唤起，写完收起（原顶部常驻输入区搬到这里） -->
 <div id="tlComposeMask" onclick="tlComposeClose(event)"></div>
 <div id="tlComposePanel" role="dialog" aria-modal="true" aria-label="写一条记录">
-  <h2>📖 记录此刻</h2>
-  <textarea id="tlText" placeholder="记录你们的点点滴滴…"></textarea>
-  <div class="tag-picker" id="tlTagPicker"></div>
-  <div class="tag-editor" id="tlTagEditor" style="display:none">
-    <input type="text" id="tlTagInput" maxlength="6" placeholder="标签名，最多 6 个字">
-    <button class="btn small" onclick="confirmAddTlTag()">添加</button>
-    <button class="btn small ghost" onclick="toggleTlTagEditor(false)">取消</button>
-  </div>
-  <div class="place-chips" id="tlPlaceChips" style="display:none"></div>
-  <div class="place-row">
-    <input type="text" id="tlPlace" class="place-ipt" maxlength="50" placeholder="📍 在哪儿（可空，输入时联想常用地点）" autocomplete="off">
-  </div>
-  <div class="composer-row">
-    <label class="btn small ghost" style="display:inline-block">📷 照片<input type="file" id="tlPhoto" accept="image/*" multiple class="file-input-off"></label>
+  <div class="tl-sheet-grab" aria-hidden="true"></div>
+  <div class="tl-sheet-head">
+    <button type="button" class="tl-sheet-cancel" onclick="tlComposeClose()">取消</button>
+    <h2>📖 记录此刻</h2>
     <button class="btn small" id="tlAdd" onclick="addTimeline()">发布</button>
   </div>
-  <!-- 日期降级为角落小 chip：默认=今天不显示（面板清爽），≠今天时高亮提示「这条会记到别的日子」 -->
-  <input type="date" id="tlDate" readonly class="file-input-off" onclick="openDatePicker('tlDate')" onchange="tlDateChipSync()">
-  <div class="tl-date-chip-row" id="tlDateChipRow" style="display:none">
-    <button class="tl-date-chip" id="tlDateChip" onclick="openDatePicker('tlDate')">🗓 记录于今天 · 点可改</button>
+  <div class="tl-sheet-body">
+    <textarea id="tlText" placeholder="记录你们的点点滴滴…"></textarea>
+    <input type="date" id="tlDate" readonly class="file-input-off" onclick="openDatePicker('tlDate')" onchange="tlDateChipSync()">
+    <div class="tl-date-chip-row" id="tlDateChipRow" style="display:none">
+      <button class="tl-date-chip" id="tlDateChip" onclick="openDatePicker('tlDate')">🗓 记录于今天 · 点可改</button>
+    </div>
+    <div class="tl-sheet-opts">
+      <div class="tl-opt tl-opt-tag on" id="tlOptTag">
+        <div class="tag-picker" id="tlTagPicker"></div>
+        <div class="tag-editor" id="tlTagEditor" style="display:none">
+          <input type="text" id="tlTagInput" maxlength="6" placeholder="标签名，最多 6 个字">
+          <button class="btn small" onclick="confirmAddTlTag()">添加</button>
+          <button class="btn small ghost" onclick="toggleTlTagEditor(false)">取消</button>
+        </div>
+      </div>
+      <div class="tl-opt tl-opt-place" id="tlOptPlace">
+        <div class="place-chips" id="tlPlaceChips" style="display:none"></div>
+        <div class="place-row">
+          <input type="text" id="tlPlace" class="place-ipt" maxlength="50" placeholder="📍 在哪儿（可空，输入时联想常用地点）" autocomplete="off">
+        </div>
+      </div>
+    </div>
+    <div class="photo-preview multi" id="tlPreview"></div>
   </div>
-  <div class="photo-preview multi" id="tlPreview"></div>
+  <div class="tl-sheet-tools">
+    <button type="button" class="tl-tool" onclick="tlPickPhoto()">📷 照片</button>
+    <input type="file" id="tlPhoto" accept="image/*" multiple class="file-input-off">
+    <button type="button" class="tl-tool on" id="tlToolTag" onclick="tlSheetTool('tag')">🏷 标签</button>
+    <button type="button" class="tl-tool" id="tlToolPlace" onclick="tlSheetTool('place')">📍 地点</button>
+    <button type="button" class="tl-tool" id="tlToolDate" onclick="openDatePicker('tlDate')">🗓 <span id="tlToolDateLabel">今天</span></button>
+  </div>
 </div>
 <!-- 时间线编辑面板：修改文字与日期 -->
 <div id="tlEditMask" onclick="tlEditClose(event)"></div>
