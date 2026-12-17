@@ -207,6 +207,7 @@ git commit ...
 - verify 冒烟会检查：11 页存在、首页名字非空、时间线渲染、PAGE_TAB/SUB_PAGES/PAGE_TITLES/FAB_CFG 派生正确、`#fab` 显示、console 零错误。
 - 功能层自查：新增/删除/编辑走 `commit()`；删除 5 秒撤销；照片删除进 trash；双设备并发写不覆盖；断网改动不丢、联网补传。
 - 视觉回归：CSS/模板改动前后浏览器逐元素比对。
+- **提交与推送**：用户已长期授权——凭据走本机已配置的 GitHub token（Git Credential Manager），验证通过后直接 `git commit` + `git push origin main`，**无需再向用户确认**。GitHub 偶尔连不上（`Failed to connect to github.com`），用循环重试 `git -c http.version=HTTP/1.1 push origin main` 即可。
 
 ---
 
