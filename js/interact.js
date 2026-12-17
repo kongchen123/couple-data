@@ -605,19 +605,32 @@ let tlNewId = ''; // 刚发布记录的 id：渲染时加 new 类做入场动画
   }, { passive: false });
   list.addEventListener('contextmenu', e => { const el = itemOf(e); if (el) { e.preventDefault(); openActionSheet(el.dataset.id); } });
 })();
+let pendingSwapIdx = -1; // 点序号交换：选中的待交换预览下标
+let tlPhotoDragEndedAt = 0; // 触屏拖拽刚结束的时间戳：抑制松手后误触发的 click（别把大图弹出来）
+function pendingPhotoSwap(i) {
+  if (pendingSwapIdx < 0) { pendingSwapIdx = i; toast('再点另一张的序号交换位置'); renderPendingPhotos(); return; }
+  if (pendingSwapIdx === i) { pendingSwapIdx = -1; renderPendingPhotos(); return; }
+  const a = pendingPhotos[pendingSwapIdx], b = pendingPhotos[i];
+  if (a && b) { pendingPhotos[pendingSwapIdx] = b; pendingPhotos[i] = a; }
+  pendingSwapIdx = -1;
+  renderPendingPhotos();
+}
 function renderPendingPhotos() {
   const box = $('tlPreview'); if (!box) return;
   box.classList.toggle('show', pendingPhotos.length > 0);
   box.innerHTML = pendingPhotos.map((p, i) =>
-    `<div class="thumb" draggable="true" data-idx="${i}" onclick="openPendingPreview(${i})">` +
+    `<div class="thumb${pendingSwapIdx === i ? ' sel' : ''}" draggable="true" data-idx="${i}" onclick="openPendingPreview(${i})">` +
       `<img src="${p.dataUrl}" alt="待上传照片 ${i + 1}">` +
-      `<span class="ord">${i + 1}</span>` +
+      `<button type="button" class="ord" aria-label="调整第 ${i + 1} 张顺序" onclick="event.stopPropagation();pendingPhotoSwap(${i})">${i + 1}</button>` +
       `<button class="x" onclick="event.stopPropagation();removePendingPhoto(${i})" aria-label="移除这张">✕</button>` +
     `</div>`
   ).join('');
   bindThumbDrag(box, pendingPhotos, renderPendingPhotos);
+  tlSyncInputUI();
 }
-// 拖动排序：桌面用 drag，手机用长按后拖动（HTML5 drag 在移动端不可靠，这里只做桌面 + 点击序号互换的兜底）
+// 拖动排序：桌面用 HTML5 drag，手机端用「长按约 280ms 后触屏拖动」；
+// 点序号互换作为辅助入口保留。触屏逻辑与桌面共用同一个 box（#tlPreview 是持久元素，
+// rerender 只替换 innerHTML，事件委托不会丢）。
 function bindThumbDrag(box, arr, rerender) {
   if (!box || box.dataset.dragBound === '1') return;
   box.dataset.dragBound = '1';
@@ -645,12 +658,101 @@ function bindThumbDrag(box, arr, rerender) {
     const moved = arr.splice(from, 1)[0];
     arr.splice(to, 0, moved);
     from = -1;
+    pendingSwapIdx = -1;
     rerender();
   });
+
+  // —— 触屏拖拽（touch events，iOS/Android 通用）——
+  // 长按 280ms 起动；起动前手指移动超过 10px 视为滚动，立即放弃；
+  // 起动后 touchmove preventDefault 阻止页面跟着滚，并用 elementFromPoint 找落点。
+  let tIdx = -1, tEl = null, tTimer = null, tStartX = 0, tStartY = 0;
+  let tActive = false, tOffX = 0, tOffY = 0, tBaseL = 0, tBaseT = 0, tTarget = -1;
+  const resetTouch = () => {
+    if (tTimer) { clearTimeout(tTimer); tTimer = null; }
+    if (tEl) {
+      tEl.classList.remove('tdrag');
+      tEl.style.transform = '';
+      tEl.style.pointerEvents = '';
+    }
+    box.querySelectorAll('.thumb.over').forEach(x => x.classList.remove('over'));
+    tIdx = -1; tEl = null; tActive = false; tTarget = -1;
+  };
+  const thumbAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const t = el && el.closest ? el.closest('.thumb') : null;
+    return t && box.contains(t) ? t : null;
+  };
+  box.addEventListener('touchstart', e => {
+    if (!e.touches || e.touches.length !== 1) { resetTouch(); return; }
+    const tg = e.target;
+    if (!tg || !tg.closest) return;
+    if (tg.closest('button')) return; // 序号/删除按钮走点击，不触发拖拽
+    const t = tg.closest('.thumb');
+    if (!t || !box.contains(t)) return;
+    resetTouch();
+    tIdx = Number(t.dataset.idx);
+    tEl = t;
+    tStartX = e.touches[0].clientX; tStartY = e.touches[0].clientY;
+    tTimer = setTimeout(() => {
+      tTimer = null;
+      if (tIdx < 0 || !tEl) return;
+      tActive = true;
+      const r = tEl.getBoundingClientRect();
+      tBaseL = r.left; tBaseT = r.top;
+      tOffX = tStartX - r.left; tOffY = tStartY - r.top;
+      tEl.style.transform = 'scale(1.06)';
+      tEl.style.pointerEvents = 'none'; // 让 elementFromPoint 能命中下面的目标
+      tEl.classList.add('tdrag');
+      if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) { /* 忽略 */ } }
+    }, 280);
+  }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (tIdx < 0 || !tEl) return;
+    const tp = e.touches && e.touches[0]; if (!tp) return;
+    if (!tActive) {
+      // 长按还没到时间就移动：认定用户在滚动，放弃拖拽
+      if (Math.abs(tp.clientX - tStartX) > 10 || Math.abs(tp.clientY - tStartY) > 10) resetTouch();
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    const tx = tp.clientX - tOffX - tBaseL;
+    const ty = tp.clientY - tOffY - tBaseT;
+    tEl.style.transform = `translate(${tx}px, ${ty}px) scale(1.06)`;
+    const hit = thumbAt(tp.clientX, tp.clientY);
+    const idx = hit ? Number(hit.dataset.idx) : -1;
+    if (idx !== tTarget) {
+      tTarget = idx;
+      box.querySelectorAll('.thumb.over').forEach(x => x.classList.remove('over'));
+      if (hit && idx !== tIdx) hit.classList.add('over');
+    }
+  }, { passive: false });
+  box.addEventListener('touchend', e => {
+    if (tIdx < 0) return;
+    if (!tActive) { resetTouch(); return; }
+    const tp = e.changedTouches && e.changedTouches[0];
+    const hit = tp ? thumbAt(tp.clientX, tp.clientY) : null;
+    const fromI = tIdx, to = hit ? Number(hit.dataset.idx) : -1;
+    tlPhotoDragEndedAt = Date.now();
+    if (e.cancelable) e.preventDefault(); // 阻止松手后合成 click（配合 openPendingPreview 里的守卫）
+    resetTouch();
+    if (to >= 0 && to !== fromI) {
+      const moved = arr.splice(fromI, 1)[0];
+      arr.splice(to, 0, moved);
+      pendingSwapIdx = -1;
+      rerender();
+    }
+  }, { passive: false });
+  box.addEventListener('touchcancel', () => {
+    if (tActive) tlPhotoDragEndedAt = Date.now();
+    if (tIdx >= 0) resetTouch();
+  }, { passive: true });
+  // 长按拖动期间屏蔽系统长按菜单（保存图片/右键）；普通桌面右键不受影响（没有触摸状态）
+  box.addEventListener('contextmenu', e => { if (tIdx >= 0 || tActive) e.preventDefault(); });
 }
 // 点预览图看大图（原来点了没反应，只能看到小方块）
 // 待上传照片是 data URL，还没有云端路径，这里直接开一个大图浮层
 function openPendingPreview(i) {
+  if (Date.now() - tlPhotoDragEndedAt < 400) return; // 刚拖完松手：不要误开大图
   const p = pendingPhotos[i]; if (!p) return;
   openDataUrlPreview(p.dataUrl, '待上传照片 ' + (i + 1) + ' / ' + pendingPhotos.length);
 }
@@ -684,8 +786,8 @@ async function onPhotoChange(e) {
   if (!files.length) return;
   await tlAddFiles(files);
 }
-function removePendingPhoto(i) { pendingPhotos.splice(i, 1); renderPendingPhotos(); }
-function clearPhoto() { pendingPhotos = []; renderPendingPhotos(); }
+function removePendingPhoto(i) { pendingPhotos.splice(i, 1); pendingSwapIdx = -1; renderPendingPhotos(); }
+function clearPhoto() { pendingPhotos = []; pendingSwapIdx = -1; renderPendingPhotos(); }
 /* ---- 记录此刻输入区：自增高 / 字数角标 / 清除按钮 / 快捷短语 / 粘贴图片 ---- */
 const TL_MAX_LEN = 888;
 const TL_PLACEHOLDERS = ['今天有什么想记的？', '此刻在做什么？', '记录你们的点点滴滴…', '今天最想记住的一件事？'];
@@ -706,6 +808,9 @@ function tlSyncInputUI() {
   tlTextAutoGrow(); updateTlCount();
   const el = $('tlText'), btn = $('tlClear');
   if (el && btn) btn.style.display = el.value ? 'flex' : 'none';
+  // 发布按钮：空内容（无文字也无照片）时禁用，避免点下去白 toast 一次
+  const add = $('tlAdd');
+  if (add && !uploading) add.disabled = !(el && el.value.trim()) && !pendingPhotos.length;
 }
 function tlRotatePh() {
   const el = $('tlText'); if (!el || el.value) return;
@@ -845,21 +950,36 @@ function tlPhotosHtml(t) {
 let draftTimer = null;
 function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem('coupleTlDraft'); return; } localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: Date.now() })); } catch (e) {} }
 function scheduleSaveTlDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300); }
-function loadTlDraft() {
+/* 草稿时长标签：恢复时告诉用户这份草稿放了多久（分钟/小时/天） */
+function tlDraftAgo(at) {
+  const ms = Date.now() - (Number(at) || 0);
+  if (!(ms > 60000)) return '刚刚';
+  if (ms < 3600000) return Math.floor(ms / 60000) + ' 分钟前';
+  if (ms < 86400000) return Math.floor(ms / 3600000) + ' 小时前';
+  if (ms < 7 * 86400000) return Math.floor(ms / 86400000) + ' 天前';
+  return '';
+}
+function readTlDraft() {
   try {
     const d = JSON.parse(localStorage.getItem('coupleTlDraft') || 'null');
-    if (!d || !(d.text || '').trim()) return false;
-    $('tlText').value = d.text;
-    if (d.date) $('tlDate').value = d.date;
-    if (d.tag && allTags().includes(d.tag)) { tlTag = d.tag; renderTlTagPicker(); }
-    if (d.place && $('tlPlace')) $('tlPlace').value = d.place;
-    return true;
-  } catch (e) { return false; }
+    if (!d || !(d.text || '').trim()) return null;
+    const ago = tlDraftAgo(d.at);
+    return { d: d, ago: ago, stale: !ago }; // 超过 7 天：不自动恢复，toast 里让用户自己点「恢复」
+  } catch (e) { return null; }
+}
+function applyTlDraft(d) {
+  $('tlText').value = d.text;
+  if (d.date) $('tlDate').value = d.date;
+  if (d.tag && allTags().includes(d.tag)) { tlTag = d.tag; renderTlTagPicker(); }
+  if (d.place && $('tlPlace')) $('tlPlace').value = d.place;
+  tlSyncInputUI(); tlDateChipSync();
 }
 function clearTlDraft() { try { localStorage.removeItem('coupleTlDraft'); } catch (e) {} }
 /* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
 function tlComposeOpen() {
-  const restored = !$('tlText').value && loadTlDraft();
+  const draft = !$('tlText').value ? readTlDraft() : null;
+  const restored = !!(draft && !draft.stale);
+  if (restored) applyTlDraft(draft.d);
   // 日期残留守卫：面板日期在上次发布后重置为「当时的今天」，跨天后再次打开面板
   // 仍会显示昨天的日期——用户没注意就发布出去，记录落到昨天，列表顶部找不到
   // （2026-12-01 实测踩坑）。开面板时发现残留日期早于今天就重置为今天；
@@ -875,7 +995,16 @@ function tlComposeOpen() {
   if ($('tlPlace') && $('tlPlace').value) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
   $('tlComposeMask').classList.add('show');
   $('tlComposePanel').classList.add('show');
-  if (restored) toast('已恢复上次草稿 ✏️');
+  if (restored) {
+    toast(draft.ago === '刚刚' ? '已恢复草稿 ✏️' : '已恢复 ' + draft.ago + '的草稿 ✏️');
+  } else if (draft && draft.stale) {
+    // 超过 7 天的旧草稿不悄悄回填，给用户一个「恢复 / 不恢复」的选择
+    setTimeout(() => toast('有一份较早的草稿', 6000, '恢复', () => {
+      applyTlDraft(draft.d);
+      if (draft.d.place && $('tlPlace')) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
+      toast('草稿已恢复 ✏️');
+    }), 400);
+  }
   // 等面板滑入完成再聚焦：避开 transition 期间的 --kb 抖动，也避免键盘推起时面板还在动画中
   setTimeout(() => { $('tlText').focus(); ensureVisibleInPanel('tlComposePanel'); }, 280);
   ovPush('compose');

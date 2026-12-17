@@ -507,15 +507,23 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 #tlPreview .thumb, #tlEditPreview .thumb {
   position: relative; width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
   background: var(--bg-soft); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 #tlPreview .thumb:active, #tlEditPreview .thumb:active { transform: scale(.97); }
 #tlPreview .thumb.dragging, #tlEditPreview .thumb.dragging { opacity: .45; }
+/* 触屏拖拽：长按后缩略图跟手浮起（去掉过渡，否则跟手会延迟） */
+#tlPreview .thumb.tdrag { opacity: .95; z-index: 5; box-shadow: 0 8px 22px rgba(0,0,0,.28); transition: none; }
 #tlPreview .thumb.over, #tlEditPreview .thumb.over { box-shadow: inset 0 0 0 2px #ff8fa8; }
 #tlPreview .thumb .ord, #tlEditPreview .thumb .ord {
   position: absolute; left: 4px; bottom: 4px; min-width: 17px; height: 17px; padding: 0 4px;
   border-radius: 9px; background: rgba(0,0,0,.55); color: #fff; font-size: 10.5px; font-weight: 700;
   line-height: 17px; text-align: center; pointer-events: none;
 }
+/* 记录此刻的待传照片：点序号可交换顺序（手机端没有 HTML5 drag，给一个可点的入口） */
+#tlPreview .thumb .ord { pointer-events: auto; border: none; cursor: pointer; touch-action: manipulation; }
+#tlPreview .thumb .ord:active { background: var(--primary); }
+#tlPreview .thumb.sel { box-shadow: 0 0 0 2px var(--primary); }
+#tlPreview .thumb.sel .ord { background: var(--primary); }
 /* 删除钮：热区 44x44 完全留在容器内（父级 overflow:hidden 不裁剪），视觉圆仍为 20px */
 #tlPreview .thumb .x, #tlEditPreview .thumb .x {
   position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: none;
@@ -1655,7 +1663,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
   <div class="tl-sheet-head">
     <button type="button" class="tl-sheet-cancel" onclick="tlComposeClose()">取消</button>
     <h2>📖 记录此刻</h2>
-    <button class="btn small" id="tlAdd" onclick="addTimeline()">发布</button>
+    <button class="btn small" id="tlAdd" onclick="addTimeline()" disabled>发布</button>
   </div>
   <div class="tl-sheet-body">
     <div class="tl-text-wrap">
