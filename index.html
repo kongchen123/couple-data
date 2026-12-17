@@ -1218,10 +1218,11 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .tl-sheet-cancel { background: none; border: 0; color: var(--text-sub); font-size: 14px; padding: 6px 2px; cursor: pointer; }
 .tl-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 10px; }
 .tl-sheet-body #tlText { min-height: 84px; }
-/* 全屏放大后：正文输入框跟着撑满剩余高度（其余项保持自然高度），避免面板下方留一大块空白 */
+/* 全屏放大后：正文输入框跟着撑高，但下方预留约「9 张照片预览」的高度（面板太高时别把整屏都占了） */
 #tlComposePanel.full .tl-sheet-body { display: flex; flex-direction: column; }
 #tlComposePanel.full .tl-sheet-body > :not(.tl-text-wrap) { flex: none; }
-#tlComposePanel.full .tl-text-wrap { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+#tlComposePanel.full .tl-text-wrap { flex: 1 1 auto; min-height: 140px; max-height: calc(100vh - var(--kb, 0px) - 530px); display: flex; flex-direction: column; }
+@supports (height: 100dvh) { #tlComposePanel.full .tl-text-wrap { max-height: calc(100dvh - var(--kb, 0px) - 530px); } }
 #tlComposePanel.full .tl-text-wrap #tlText { flex: 1 1 auto; height: auto !important; min-height: 140px; resize: none; }
 .tl-sheet-opts { margin-top: 8px; }
 .tl-opt { display: none; flex-direction: column; gap: 6px; }
