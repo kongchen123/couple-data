@@ -665,13 +665,13 @@ function openDataUrlPreview(dataUrl, caption) {
   $('lightbox').classList.add('show');
   ovPush('lightbox');
 }
-async function onPhotoChange(e) {
-  const files = [...(e.target.files || [])]; e.target.value = '';
-  if (!files.length) return;
+async function tlAddFiles(files) {
+  const list = [...files].filter(f => f && f.type && f.type.indexOf('image/') === 0);
+  if (!list.length) return;
   const room = Math.max(0, 9 - pendingPhotos.length);
   if (!room) { toast('一次最多 9 张照片'); return; }
-  if (files.length > room) toast('最多 9 张，多的先不处理');
-  for (const file of files.slice(0, room)) {
+  if (list.length > room) toast('最多 9 张，多的先不处理');
+  for (const file of list.slice(0, room)) {
     try {
       const out = await compressToTarget(file, { maxSide: 1600, targetBytes: 320 * 1024 });
       pendingPhotos.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
@@ -679,8 +679,54 @@ async function onPhotoChange(e) {
     } catch (err) { console.warn('照片处理失败：', err); toast('有照片读取失败，换一张试试'); }
   }
 }
+async function onPhotoChange(e) {
+  const files = [...(e.target.files || [])]; e.target.value = '';
+  if (!files.length) return;
+  await tlAddFiles(files);
+}
 function removePendingPhoto(i) { pendingPhotos.splice(i, 1); renderPendingPhotos(); }
 function clearPhoto() { pendingPhotos = []; renderPendingPhotos(); }
+/* ---- 记录此刻输入区：自增高 / 字数角标 / 清除按钮 / 快捷短语 / 粘贴图片 ---- */
+const TL_MAX_LEN = 888;
+const TL_PLACEHOLDERS = ['今天有什么想记的？', '此刻在做什么？', '记录你们的点点滴滴…', '今天最想记住的一件事？'];
+function tlTextAutoGrow() {
+  const el = $('tlText'); if (!el) return;
+  el.style.height = 'auto';
+  const cap = Math.round(Math.min(window.innerHeight * 0.34, 260));
+  el.style.height = Math.min(el.scrollHeight, cap) + 'px';
+  el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden';
+}
+function updateTlCount() {
+  const el = $('tlText'), cnt = $('tlCount'); if (!el || !cnt) return;
+  const n = el.value.length;
+  cnt.textContent = n + '/' + TL_MAX_LEN;
+  cnt.classList.toggle('over', n >= TL_MAX_LEN - 20);
+}
+function tlSyncInputUI() {
+  tlTextAutoGrow(); updateTlCount();
+  const el = $('tlText'), btn = $('tlClear');
+  if (el && btn) btn.style.display = el.value ? 'flex' : 'none';
+}
+function tlRotatePh() {
+  const el = $('tlText'); if (!el || el.value) return;
+  el.placeholder = TL_PLACEHOLDERS[Math.floor(Math.random() * TL_PLACEHOLDERS.length)];
+}
+function tlClearText() {
+  const el = $('tlText'); if (!el) return;
+  el.value = ''; clearTlDraft(); clearPhoto();
+  tlSyncInputUI(); el.focus();
+}
+function tlInsertText(txt) {
+  const el = $('tlText'); if (!el) return;
+  const v = el.value;
+  const p = el.selectionStart == null ? v.length : el.selectionStart;
+  const e = el.selectionEnd == null ? p : el.selectionEnd;
+  el.value = v.slice(0, p) + txt + v.slice(e);
+  el.focus();
+  const np = Math.min(p + txt.length, el.value.length);
+  try { el.setSelectionRange(np, np); } catch (err) {}
+  tlSyncInputUI(); scheduleSaveTlDraft();
+}
 async function addTimeline() {
   if (uploading) return;
   const text = $('tlText').value.trim();
@@ -744,7 +790,7 @@ async function addTimeline() {
   const rec = { id, author: myName(), text: text || `📷 分享了 ${paths.length} 张照片`, tag: draftTag, photo: paths[0] || '', photos: paths, date: draftDate, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 };
   if (place) rec.place = place; // 空地点不写字段，保持旧数据结构干净
   addListItem('timeline', rec);
-  $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); buzz(20); toast('已记录 ❤');
+  $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); tlSyncInputUI(); buzz(20); toast('已记录 ❤');
   heartFly(); // 一颗 ❤ 飞行动画：从发布面板飞向时间线顶部
   // 日期回到今天：否则连续写第二条时会沿用上一条的日期（不报错，但记错时间）
   $('tlDate').value = fmtDay(new Date());
@@ -813,7 +859,7 @@ function loadTlDraft() {
 function clearTlDraft() { try { localStorage.removeItem('coupleTlDraft'); } catch (e) {} }
 /* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
 function tlComposeOpen() {
-  if (!$('tlText').value) loadTlDraft();
+  const restored = !$('tlText').value && loadTlDraft();
   // 日期残留守卫：面板日期在上次发布后重置为「当时的今天」，跨天后再次打开面板
   // 仍会显示昨天的日期——用户没注意就发布出去，记录落到昨天，列表顶部找不到
   // （2026-12-01 实测踩坑）。开面板时发现残留日期早于今天就重置为今天；
@@ -823,11 +869,13 @@ function tlComposeOpen() {
     $('tlDate').value = todayStr;
   }
   tlSheetReset(); bindSheetGrab();
+  tlRotatePh(); tlSyncInputUI();
   tlDateChipSync(); // 日期 chip 跟随（≠今天才显示并高亮）+ 工具条日期按钮
   // 草稿/预填带了地点就顺手出 chips 行，方便改选别的地方（展开地点字段）
   if ($('tlPlace') && $('tlPlace').value) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
   $('tlComposeMask').classList.add('show');
   $('tlComposePanel').classList.add('show');
+  if (restored) toast('已恢复上次草稿 ✏️');
   // 等面板滑入完成再聚焦：避开 transition 期间的 --kb 抖动，也避免键盘推起时面板还在动画中
   setTimeout(() => { $('tlText').focus(); ensureVisibleInPanel('tlComposePanel'); }, 280);
   ovPush('compose');

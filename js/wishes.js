@@ -269,7 +269,9 @@ function toggleWish(id) {
     showUndo('🎉 ' + (w.text || '').slice(0, 18) + (w.text && w.text.length > 18 ? '…' : ''), () => {
       // 预填进发布面板：用户可改文字/加照片/加地点，点发布才真正入库
       tlComposeOpen();
+      clearTlDraft(); // 预填内容即当前草稿，不进「恢复草稿」提示
       $('tlText').value = text;
+      tlSyncInputUI(); // 预填后同步输入区 UI（高度/字数/清除按钮）
       $('tlPlace').value = w.place || ''; // 心愿无地点字段，占位留空
       // 覆盖草稿：预填内容即视为当前草稿，避免关闭面板时旧草稿把预填顶掉
       try { localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: fmtDay(new Date()), place: '', at: Date.now() })); } catch (e) {}

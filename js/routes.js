@@ -317,7 +317,7 @@ function renderAll() {
 
 $('tlPhoto').addEventListener('change', onPhotoChange);
 $('tlEditPhoto').addEventListener('change', onTlEditPhotoChange);
-$('tlText').addEventListener('input', scheduleSaveTlDraft);
+$('tlText').addEventListener('input', () => { scheduleSaveTlDraft(); tlSyncInputUI(); });
 $('tlDate').addEventListener('change', scheduleSaveTlDraft);
 // 地点输入联想：打字实时过滤历史地点 chips；聚焦空框弹全量历史
 $('tlPlace').addEventListener('input', () => { scheduleSaveTlDraft(); filterPlaceChips('tlPlace'); });
@@ -338,6 +338,21 @@ $('tlSearch').addEventListener('keydown', e => {
 $('tlText').addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addTimeline(); }
+});
+// 粘贴 / 拖拽图片进输入框：直接进待上传队列（复用 9 张上限与压缩逻辑）
+$('tlText').addEventListener('paste', e => {
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  const files = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.kind === 'file' && it.type && it.type.indexOf('image/') === 0) { const f = it.getAsFile(); if (f) files.push(f); }
+  }
+  if (files.length) { e.preventDefault(); tlAddFiles(files); }
+});
+$('tlText').addEventListener('dragover', e => { e.preventDefault(); });
+$('tlText').addEventListener('drop', e => {
+  const fs = (e.dataTransfer && e.dataTransfer.files) ? Array.prototype.slice.call(e.dataTransfer.files) : [];
+  if (fs.length) { e.preventDefault(); tlAddFiles(fs); }
 });
 // 编辑面板：同上方规则，Enter 换行、Ctrl/Cmd+Enter 保存
 document.addEventListener('keydown', e => {

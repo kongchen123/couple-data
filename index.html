@@ -661,7 +661,7 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .sync-summary.err { color: #b3243f; background: #fdecef; border-color: #ffc4cf; }
 .sync-summary.off { color: var(--text-faint); }
 .sync-sub-title { font-size: 13px; font-weight: 700; color: var(--text-main); margin: 16px 0 8px; }
-.toast { position: fixed; left: 50%; bottom: calc(190px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); background: rgba(74,59,64,.92); color: #fff; font-size: 13px; padding: 9px 18px; border-radius: 20px; z-index: 99; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+.toast { position: fixed; left: 50%; bottom: calc(190px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); background: rgba(74,59,64,.92); color: #fff; font-size: 13px; padding: 9px 18px; border-radius: 20px; z-index: 130; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast-act { pointer-events: auto; margin-left: 10px; border: none; background: transparent; color: #ffd6e0; font-size: 13px; font-weight: 600; padding: 0 2px; cursor: pointer; }
 /* ---- FAB：浮动主操作按钮（时间线/心愿/胶囊页显示） ---- */
@@ -1194,8 +1194,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .motion-row { display: flex; gap: 8px; margin: 4px 0 8px; }
 .motion-row .chip { flex: 1; justify-content: center; }
 /* 记录此刻：可伸缩 sheet（默认半屏，内容多自动长高，拖柄上拉全屏；顶栏 + 底部固定工具条） */
-#tlComposePanel { padding: 0; display: flex; flex-direction: column; min-height: 54vh; max-height: 92vh; overflow: hidden; }
-@supports (height: 100dvh) { #tlComposePanel { min-height: 54dvh; max-height: calc(92dvh - var(--kb, 0px)); } }
+#tlComposePanel { padding: 0; display: flex; flex-direction: column; min-height: 46vh; max-height: 92vh; overflow: hidden; }
+@supports (height: 100dvh) { #tlComposePanel { min-height: 46dvh; max-height: calc(92dvh - var(--kb, 0px)); } }
 #tlComposePanel.full { height: calc(100vh - var(--kb, 0px)); max-height: none; border-radius: 0; }
 @supports (height: 100dvh) { #tlComposePanel.full { height: calc(100dvh - var(--kb, 0px)); } }
 .tl-sheet-grab { flex: none; height: 18px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
@@ -1211,6 +1211,15 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .tl-sheet-tools { flex: none; display: flex; gap: 6px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-input); background: var(--bg-card); }
 .tl-tool { flex: 1 1 0; min-width: 0; border: 1.5px solid var(--border-input); background: var(--bg-soft); color: var(--text-sub); border-radius: 11px; padding: 8px 4px; font-size: 12.5px; line-height: 1.2; cursor: pointer; touch-action: manipulation; }
 .tl-tool.on { border-color: var(--primary-light); color: var(--primary); background: var(--bg-active); font-weight: 600; }
+/* 记录此刻输入区：自增高输入框 + 清除按钮 + 字数角标 + 快捷短语行 */
+.tl-text-wrap { position: relative; }
+.tl-text-wrap #tlText { display: block; width: 100%; box-sizing: border-box; padding-right: 34px; padding-bottom: 20px; }
+.tl-clear { display: none; position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg-soft); color: var(--text-faint); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; }
+.tl-count { position: absolute; right: 10px; bottom: 6px; font-size: 10.5px; color: var(--text-faint); pointer-events: none; }
+.tl-count.over { color: var(--primary); }
+.tl-emojis { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; -webkit-overflow-scrolling: touch; }
+.tl-emojis::-webkit-scrollbar { display: none; }
+.tl-emoji { flex: 0 0 auto; width: 36px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-input); background: var(--bg-soft); border-radius: 10px; font-size: 16px; line-height: 1; cursor: pointer; padding: 0; touch-action: manipulation; }
 </style>
 </head>
 <body>
@@ -1649,7 +1658,23 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     <button class="btn small" id="tlAdd" onclick="addTimeline()">发布</button>
   </div>
   <div class="tl-sheet-body">
-    <textarea id="tlText" placeholder="记录你们的点点滴滴…"></textarea>
+    <div class="tl-text-wrap">
+      <textarea id="tlText" placeholder="记录你们的点点滴滴…" maxlength="888"></textarea>
+      <button type="button" class="tl-clear" id="tlClear" aria-label="清空" onclick="tlClearText()">✕</button>
+      <div class="tl-count" id="tlCount">0/888</div>
+    </div>
+    <div class="tl-emojis">
+      <button type="button" class="tl-emoji" onclick="tlInsertText('🥰')" aria-label="🥰">🥰</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('😘')" aria-label="😘">😘</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('😂')" aria-label="😂">😂</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('😭')" aria-label="😭">😭</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('😋')" aria-label="😋">😋</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('🤔')" aria-label="🤔">🤔</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('😴')" aria-label="😴">😴</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('🎉')" aria-label="🎉">🎉</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('❤️')" aria-label="❤️">❤️</button>
+      <button type="button" class="tl-emoji" onclick="tlInsertText('✨')" aria-label="✨">✨</button>
+    </div>
     <input type="date" id="tlDate" readonly class="file-input-off" onclick="openDatePicker('tlDate')" onchange="tlDateChipSync()">
     <div class="tl-date-chip-row" id="tlDateChipRow" style="display:none">
       <button class="tl-date-chip" id="tlDateChip" onclick="openDatePicker('tlDate')">🗓 记录于今天 · 点可改</button>
