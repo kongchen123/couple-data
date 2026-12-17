@@ -620,7 +620,7 @@ function renderPendingPhotos() {
   box.classList.toggle('show', pendingPhotos.length > 0);
   box.innerHTML = pendingPhotos.map((p, i) =>
     `<div class="thumb${pendingSwapIdx === i ? ' sel' : ''}" draggable="true" data-idx="${i}" onclick="openPendingPreview(${i})">` +
-      `<img src="${p.dataUrl}" alt="待上传照片 ${i + 1}">` +
+      `<img src="${p.dataUrl}" alt="待上传照片 ${i + 1}" draggable="false">` +
       `<button type="button" class="ord" aria-label="调整第 ${i + 1} 张顺序" onclick="event.stopPropagation();pendingPhotoSwap(${i})">${i + 1}</button>` +
       `<button class="x" onclick="event.stopPropagation();removePendingPhoto(${i})" aria-label="移除这张">✕</button>` +
     `</div>`
@@ -635,8 +635,19 @@ function bindThumbDrag(box, arr, rerender) {
   if (!box || box.dataset.dragBound === '1') return;
   box.dataset.dragBound = '1';
   let from = -1;
+  // 触屏按住期间始终禁用原生 HTML5 drag（含按到序号/删除按钮、滚动、多指等未进入自定义拖拽的情况）：
+  // 否则手指停住够久会被浏览器拉起原生拖拽虚影（照片变灰像被「选中」）
+  let touchDown = false;
+  const restoreDraggable = () => box.querySelectorAll('.thumb').forEach(x => { x.draggable = true; });
+  box.addEventListener('touchstart', () => { touchDown = true; }, { capture: true, passive: true });
+  box.addEventListener('touchend', e => {
+    if (!e.touches || e.touches.length === 0) { touchDown = false; restoreDraggable(); }
+  }, { capture: true, passive: true });
+  box.addEventListener('touchcancel', e => {
+    if (!e.touches || e.touches.length === 0) { touchDown = false; restoreDraggable(); }
+  }, { capture: true, passive: true });
   box.addEventListener('dragstart', e => {
-    if (tIdx >= 0 || tActive) { e.preventDefault(); return; } // 触屏长按拖拽期间屏蔽原生 HTML5 drag
+    if (touchDown || tIdx >= 0 || tActive) { e.preventDefault(); return; } // 触屏期间屏蔽原生 HTML5 drag
     const t = e.target.closest('.thumb'); if (!t) return;
     from = Number(t.dataset.idx);
     t.classList.add('dragging');
@@ -674,7 +685,6 @@ function bindThumbDrag(box, arr, rerender) {
       tEl.classList.remove('tdrag');
       tEl.style.transform = '';
       tEl.style.pointerEvents = '';
-      tEl.draggable = true;
     }
     box.querySelectorAll('.thumb.over').forEach(x => x.classList.remove('over'));
     tIdx = -1; tEl = null; tActive = false; tTarget = -1;
@@ -688,13 +698,13 @@ function bindThumbDrag(box, arr, rerender) {
     if (!e.touches || e.touches.length !== 1) { resetTouch(); return; }
     const tg = e.target;
     if (!tg || !tg.closest) return;
-    if (tg.closest('button')) return; // 序号/删除按钮走点击，不触发拖拽
     const t = tg.closest('.thumb');
     if (!t || !box.contains(t)) return;
+    t.draggable = false; // 按住就禁用原生 drag（按在序号/删除按钮上也一样），松手统一恢复
+    if (tg.closest('button')) return; // 序号/删除按钮走点击，不触发拖拽
     resetTouch();
     tIdx = Number(t.dataset.idx);
     tEl = t;
-    t.draggable = false; // 触屏上关掉原生 HTML5 拖拽，避免长按选中文字/拉起系统拖拽
     tStartX = e.touches[0].clientX; tStartY = e.touches[0].clientY;
     tTimer = setTimeout(() => {
       tTimer = null;
