@@ -536,6 +536,9 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
   font-size: 11px; line-height: 20px; text-align: center; font-weight: 400;
 }
 #tlPreview .thumb img, #tlEditPreview .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 长按拖拽待传照片时别被浏览器「选字/原生图片拖拽」抢走：图片不接收指针事件（拖动由 .thumb 承载），关掉点击高亮 */
+#tlPreview .thumb { -webkit-tap-highlight-color: transparent; }
+#tlPreview .thumb img { pointer-events: none; -webkit-user-drag: none; user-drag: none; }
 /* 未播放时的静态时长条：直接子元素 order:9 独占一行，
    左与播放按钮对齐（缩进 54px），右与收藏/删除按钮右缘对齐（留 14px）；
    宽度用 calc 扣除两侧 margin，避免溢出容器（flex 0 0 100% + margin 会横向溢出，实测踩坑） */
@@ -1202,7 +1205,9 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .motion-row { display: flex; gap: 8px; margin: 4px 0 8px; }
 .motion-row .chip { flex: 1; justify-content: center; }
 /* 记录此刻：可伸缩 sheet（默认半屏，内容多自动长高，拖柄上拉全屏；顶栏 + 底部固定工具条） */
-#tlComposePanel { padding: 0; display: flex; flex-direction: column; min-height: 46vh; max-height: 92vh; overflow: hidden; }
+#tlComposePanel { padding: 0; display: flex; flex-direction: column; min-height: 46vh; max-height: 92vh; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#tlComposePanel * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#tlComposePanel textarea, #tlComposePanel input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 @supports (height: 100dvh) { #tlComposePanel { min-height: 46dvh; max-height: calc(92dvh - var(--kb, 0px)); } }
 #tlComposePanel.full { height: calc(100vh - var(--kb, 0px)); max-height: none; border-radius: 0; }
 @supports (height: 100dvh) { #tlComposePanel.full { height: calc(100dvh - var(--kb, 0px)); } }
@@ -1213,6 +1218,11 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .tl-sheet-cancel { background: none; border: 0; color: var(--text-sub); font-size: 14px; padding: 6px 2px; cursor: pointer; }
 .tl-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 10px; }
 .tl-sheet-body #tlText { min-height: 84px; }
+/* 全屏放大后：正文输入框跟着撑满剩余高度（其余项保持自然高度），避免面板下方留一大块空白 */
+#tlComposePanel.full .tl-sheet-body { display: flex; flex-direction: column; }
+#tlComposePanel.full .tl-sheet-body > :not(.tl-text-wrap) { flex: none; }
+#tlComposePanel.full .tl-text-wrap { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+#tlComposePanel.full .tl-text-wrap #tlText { flex: 1 1 auto; height: auto !important; min-height: 140px; resize: none; }
 .tl-sheet-opts { margin-top: 8px; }
 .tl-opt { display: none; flex-direction: column; gap: 6px; }
 .tl-opt.on { display: flex; }

@@ -636,6 +636,7 @@ function bindThumbDrag(box, arr, rerender) {
   box.dataset.dragBound = '1';
   let from = -1;
   box.addEventListener('dragstart', e => {
+    if (tIdx >= 0 || tActive) { e.preventDefault(); return; } // 触屏长按拖拽期间屏蔽原生 HTML5 drag
     const t = e.target.closest('.thumb'); if (!t) return;
     from = Number(t.dataset.idx);
     t.classList.add('dragging');
@@ -673,6 +674,7 @@ function bindThumbDrag(box, arr, rerender) {
       tEl.classList.remove('tdrag');
       tEl.style.transform = '';
       tEl.style.pointerEvents = '';
+      tEl.draggable = true;
     }
     box.querySelectorAll('.thumb.over').forEach(x => x.classList.remove('over'));
     tIdx = -1; tEl = null; tActive = false; tTarget = -1;
@@ -692,11 +694,16 @@ function bindThumbDrag(box, arr, rerender) {
     resetTouch();
     tIdx = Number(t.dataset.idx);
     tEl = t;
+    t.draggable = false; // 触屏上关掉原生 HTML5 拖拽，避免长按选中文字/拉起系统拖拽
     tStartX = e.touches[0].clientX; tStartY = e.touches[0].clientY;
     tTimer = setTimeout(() => {
       tTimer = null;
       if (tIdx < 0 || !tEl) return;
       tActive = true;
+      try { // 清掉长按等待期间浏览器可能已拉起的面板内选字
+        const sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      } catch (err) { /* 忽略 */ }
       const r = tEl.getBoundingClientRect();
       tBaseL = r.left; tBaseT = r.top;
       tOffX = tStartX - r.left; tOffY = tStartY - r.top;
@@ -748,6 +755,8 @@ function bindThumbDrag(box, arr, rerender) {
   }, { passive: true });
   // 长按拖动期间屏蔽系统长按菜单（保存图片/右键）；普通桌面右键不受影响（没有触摸状态）
   box.addEventListener('contextmenu', e => { if (tIdx >= 0 || tActive) e.preventDefault(); });
+  // 触屏按住/拖动期间不接受文字选区（配合面板级 user-select:none，防止选到旁边的文字）
+  box.addEventListener('selectstart', e => { if (tIdx >= 0 || tActive) e.preventDefault(); });
 }
 // 点预览图看大图（原来点了没反应，只能看到小方块）
 // 待上传照片是 data URL，还没有云端路径，这里直接开一个大图浮层
