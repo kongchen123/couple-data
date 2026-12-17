@@ -26,21 +26,56 @@
 })();
 
 // 手动检查更新：设置页「🔄 检查更新」。正常更新靠 SW 静默接管（controllerchange 自动刷新），
-// 这里给用户一个立即触发检查的入口（reg.update() 会绕过 http 缓存重新拉 sw.js）
-function checkUpdate() {
+// 这里给用户一个立即触发检查的入口（reg.update() 会绕过 http 缓存重新拉 sw.js）。
+// 提示跟随新 SW 的真实生命周期：正在下载 → 已下载切换中 → 就绪刷新；toast 持续到刷新/失败，
+// 不再 2 秒就消失让人以为没反应。
+let swUpdateApplying = false; // 手动检查确认有新版本：即使本次是首次安装（之前无 controller）也允许刷新
+function checkUpdate(btn) {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') { toast('当前环境不支持自动更新检查'); return; }
+  if (btn && btn.disabled) return;
+  const defaultLabel = btn ? btn.textContent : '';
+  const setBusy = (on, text) => {
+    if (!btn) return;
+    btn.disabled = on;
+    btn.textContent = on ? (text || '正在检查…') : defaultLabel;
+  };
+  const fail = (msg) => { setBusy(false); toast(msg); };
+  const followNewWorker = (worker) => {
+    swUpdateApplying = true;
+    setBusy(true, '正在更新…');
+    let dead = false;
+    const say = (msg) => { if (!dead) toast(msg, 120000); }; // 持续显示，直到页面刷新或失败
+    const onState = () => {
+      if (worker.state === 'installed') say('新版本已下载，正在切换…');
+      else if (worker.state === 'activating' || worker.state === 'activated') say('新版本已就绪，正在刷新…');
+      else if (worker.state === 'redundant') {
+        dead = true; swUpdateApplying = false; setBusy(false);
+        toast('更新安装失败，请稍后重试');
+      }
+    };
+    worker.addEventListener('statechange', onState);
+    if (worker.state === 'installed' || worker.state === 'activating' || worker.state === 'activated') onState();
+    else say('发现新版本，正在下载更新…');
+  };
+  setBusy(true);
   navigator.serviceWorker.getRegistration().then((reg) => {
-    if (!reg) { toast('正在刷新…'); location.reload(); return; }
+    if (!reg) { setBusy(false); toast('正在刷新…'); location.reload(); return; }
+    const oldActive = reg.active;
     toast('正在检查更新…');
     reg.update().then(() => {
-      if (reg.installing || reg.waiting) {
-        toast('发现新版本，正在应用…');
-        // 新 SW 装好后 controllerchange 会自动刷新页面
-      } else {
-        toast('已是最新版本 ✨');
+      const nw = reg.installing || reg.waiting;
+      if (nw) { followNewWorker(nw); return; }
+      if (reg.active && reg.active !== oldActive) {
+        // 新 SW 已激活到位（controllerchange 即将/已经触发刷新）
+        swUpdateApplying = true;
+        setBusy(true, '正在更新…');
+        toast('新版本已就绪，正在刷新…', 120000);
+        return;
       }
-    }).catch(() => toast('检查更新失败，请稍后再试'));
-  }).catch(() => toast('检查更新失败，请稍后再试'));
+      setBusy(false);
+      toast('已是最新版本 ✨');
+    }).catch(() => fail('检查更新失败，请稍后再试'));
+  }).catch(() => fail('检查更新失败，请稍后再试'));
 }
 
 // PWA：注册 Service Worker（离线可用 + 添加到主屏幕）；个别浏览器/无痕模式不支持，失败不影响使用
@@ -49,12 +84,18 @@ function checkUpdate() {
 // 信息量为零且打断操作）。数据全在 localStorage + 云端，刷新与否都不会丢。
 // 但页面壳不会自动换：新 SW 接管（controllerchange）后自动刷新一次，避免「刷新了还是旧版」。
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // 页面加载时是否已被旧 SW 接管：首次访问没有 controller，之后 clients.claim() 也会触发
+  // controllerchange；此时页面本身就是刚从网络拿到的最新资源，不需要再整页刷新一次。
+  let hadController = !!navigator.serviceWorker.controller;
   // 展示构建版本（设置 → 数据与备份 → 构建版本），来自 sw.js 的 VERSION
   const setBuildVer = (v) => { const el = document.getElementById('buildVer'); if (el && v) el.textContent = v; };
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'version') setBuildVer(e.data.v);
   });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // 首次安装（无旧 controller 且非「检查更新」触发）：不刷新，记下已接管即可；
+    // 此后若再发生 controllerchange（新版本替换）则正常刷新。
+    if (!hadController && !swUpdateApplying) { hadController = true; return; }
     // 新 SW 已接管当前页：自动刷新拿到新页面壳（只触发一次，不会循环）
     try { location.reload(); } catch (e) {}
   });

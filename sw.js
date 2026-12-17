@@ -7,35 +7,61 @@
    - notificationclick：优先聚焦已打开的同源窗口，否则新开 */
 // 改 index.html 时务必同步改这里：否则老设备会继续跑缓存里的旧页面，
 // 表象是「数据不见了」（新旧版存储键不同），极易被误判成数据损坏。
-const VERSION = 'v-936097eb2708';
+const VERSION = 'v-97eb79962ee0';
 const CACHE = 'couple-shell-' + VERSION;
-// 软考模块（exam-data / exam-notes / notes / exam 共约 291 KB）不入预缓存：
-// 它们由 index.html 的 ensureExamLoaded() 在进入「软考高项」时按需注入，
-// 但仍走本 SW 的 fetch 分支，首次加载后会进缓存，离线依然可用。
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
-  // 2026-11 拆分出的外部脚本： lunar.js 阻塞加载（缺了会白屏）；lightbox/period 同为页面必需，一并入预缓存
+// 图标 / iOS 启动图这类不随版本变化的大图片单独放常驻缓存：每个版本安装时只补缺失的，
+// 不再强制重下（否则每次更新都要重拉 8 张大图 + 3 个图标，更新明显变慢）。
+// 换图时必须把版本号 +1（v1 → v2），否则老设备会一直用旧图。
+const STATIC_CACHE = 'couple-static-v1';
+// 页面壳与代码：每次版本安装都重新下载（cache: 'reload' 绕过 HTTP 缓存）
+const SHELL = ['./', './index.html', './manifest.webmanifest',
   './schema.js', './lunar.js', './lightbox.js', './period.js',
   // 2026-12 重构：内联脚本外置并按页面切分（加载顺序与 index.html 一致；core 在 lightbox 前，tl-actions 在 period 前）
   './js/core.js', './js/sync.js', './js/home.js', './js/timeline.js', './js/interact.js', './js/place.js',
   './js/tl-actions.js', './js/summary-bin.js', './js/wishes.js', './js/voice.js', './js/workouts.js',
-  './js/settings.js', './js/push.js', './js/routes.js', './js/keyboard.js',
-  // iOS 冷启动图：install 时预缓存，从主屏打开时直接命中，避免启动白屏
+  './js/settings.js', './js/push.js', './js/routes.js', './js/keyboard.js'];
+// 不随版本变化的大图片：首次安装写入 STATIC_CACHE，之后版本复用
+const STATIC_ASSETS = ['./icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   './icons/splash-1170x2532.png', './icons/splash-1179x2556.png', './icons/splash-1284x2778.png',
   './icons/splash-1290x2796.png', './icons/splash-1125x2436.png', './icons/splash-828x1792.png',
   './icons/splash-1242x2688.png'];
 
+// 单个预缓存请求最多等 15 秒：网络挂住/一张图超时也不拖住 skipWaiting 和更新切换
+const PRECACHE_TIMEOUT_MS = 15000;
+function addWithTimeout(cache, url, opts) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(); } };
+    const timer = setTimeout(finish, PRECACHE_TIMEOUT_MS);
+    try {
+      cache.add(new Request(url, opts)).then(finish, finish);
+    } catch (_) { finish(); }
+  });
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.all(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null))))
-      .then(() => self.skipWaiting())
-  );
+  e.waitUntil((async () => {
+    const shell = await caches.open(CACHE);
+    const statics = await caches.open(STATIC_CACHE);
+    await Promise.all([
+      ...SHELL.map((u) => addWithTimeout(shell, u, { cache: 'reload' })),
+      ...STATIC_ASSETS.map(async (u) => {
+        // 已有的图标/启动图不再重下；缺失的（首次安装）才拉取
+        if (await statics.match(u)) return;
+        await addWithTimeout(statics, u, { cache: 'reload' });
+      }),
+    ]);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('couple-shell-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) =>
+        (k.startsWith('couple-shell-') && k !== CACHE) ||
+        (k.startsWith('couple-static-') && k !== STATIC_CACHE)
+      ).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

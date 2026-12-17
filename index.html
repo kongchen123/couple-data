@@ -1560,7 +1560,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       <div class="btn-row tight">
         <button class="btn ghost small" onclick="exportBackup()">⬇️ 导出备份</button>
         <button class="btn ghost small" onclick="pickImportFile()">⬆️ 导入备份</button>
-        <button class="btn ghost small" onclick="checkUpdate()">🔄 检查更新</button>
+        <button class="btn ghost small" onclick="checkUpdate(this)">🔄 检查更新</button>
       </div>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="onImportFile(event)">
       <div class="sync-state">导出把文字数据存成 JSON 文件（照片不含在内，仍以云端文件为准）</div>

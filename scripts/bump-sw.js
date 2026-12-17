@@ -29,7 +29,8 @@ const FILES = [
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  // iOS 启动图（SHELL 预缓存，内容变了必须换版本，否则老设备不重新拉取）
+  // iOS 启动图（预缓存，内容变了必须换版本，否则老设备不重新拉取；sw.js 里已改为常驻
+  // STATIC_CACHE，换图时还要把 sw.js 的 STATIC_CACHE 版本号 +1）
   'icons/splash-828x1792.png',
   'icons/splash-1125x2436.png',
   'icons/splash-1170x2532.png',
@@ -66,7 +67,7 @@ const FILES = [
 // sw.js 自身不改：VERSION 写进去会让 hash 依赖自身，形成环。
 // SW 逻辑本身的变更靠改一次 VERSION 种子（下方 VERSION_SEED）触发。
 const HASH_FILES = FILES.filter(f => f !== 'sw.js');
-const VERSION_SEED = 1; // 仅当 sw.js 缓存策略本身变更时 +1
+const VERSION_SEED = 2; // 仅当 sw.js 缓存策略本身变更时 +1
 
 function hashOf() {
   const h = crypto.createHash('sha256');

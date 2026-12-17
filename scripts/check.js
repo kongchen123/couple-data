@@ -72,14 +72,15 @@ const lacks = need.filter(n => !js.includes(n));
 if (lacks.length) ok = false;
 console.log(lacks.length ? 'missing symbols: ' + lacks.join(', ') : 'symbols: OK');
 
-// 5) SHELL 与磁盘文件对照：sw.js 的 SHELL 里每个本地文件必须存在（防离线白屏）
+// 5) SHELL / STATIC_ASSETS 与磁盘文件对照：sw.js 预缓存里每个本地文件必须存在（防离线白屏）
 const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-const shellM = sw.match(/const SHELL = \[([\s\S]*?)\];/);
-if (shellM) {
-  const files = [...shellM[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+for (const name of ['SHELL', 'STATIC_ASSETS']) {
+  const m = sw.match(new RegExp('const ' + name + ' = \\[([\\s\\S]*?)\\];'));
+  if (!m) { ok = false; console.log(name + ' 常量缺失'); continue; }
+  const files = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
   const absent = files.filter(f => !fs.existsSync(path.join(__dirname, '..', f)));
-  if (absent.length) { ok = false; console.log('SHELL 文件缺失: ' + absent.join(', ')); }
-  else console.log('SHELL 文件: ' + files.length + ' 个, 全部存在');
+  if (absent.length) { ok = false; console.log(name + ' 文件缺失: ' + absent.join(', ')); }
+  else console.log(name + ' 文件: ' + files.length + ' 个, 全部存在');
 }
 
 console.log(ok ? 'ALL CHECKS OK' : 'CHECKS FAILED');
