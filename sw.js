@@ -7,7 +7,7 @@
    - notificationclick：优先聚焦已打开的同源窗口，否则新开 */
 // 改 index.html 时务必同步改这里：否则老设备会继续跑缓存里的旧页面，
 // 表象是「数据不见了」（新旧版存储键不同），极易被误判成数据损坏。
-const VERSION = 'v-d7dfe9b9b595';
+const VERSION = 'v-8c0cd3803a1f';
 const CACHE = 'couple-shell-' + VERSION;
 // 图标 / iOS 启动图这类不随版本变化的大图片单独放常驻缓存：每个版本安装时只补缺失的，
 // 不再强制重下（否则每次更新都要重拉 8 张大图 + 3 个图标，更新明显变慢）。

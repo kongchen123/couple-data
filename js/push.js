@@ -400,6 +400,9 @@ async function renderPhotoCacheRow() {
   }
 }
 function renderSyncState() {
+  // 顶部同步状态条与数据卡共享同一份本地配置/同步进度：任何一次刷新都同步更新，
+  // 否则在设置页内保存/清除 Token 后，顶部会一直停留在「未配置 Token」
+  if (typeof renderSyncSummary === 'function') renderSyncSummary();
   const el = $('syncState'); if (!el) return;
   // 未配置 Token 时优先提示缺凭证，避免把「没配 Token」误报成「网络离线」
   if (!ghCfg().token) { el.textContent = '未配置 Token，云端同步不可用'; renderSyncBar(); renderSetupHint(); return; }
