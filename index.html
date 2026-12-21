@@ -1234,8 +1234,8 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .tl-text-wrap { position: relative; }
 .tl-text-wrap #tlText { display: block; width: 100%; box-sizing: border-box; padding-right: 34px; padding-bottom: 20px; }
 .tl-clear { display: none; position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg-soft); color: var(--text-faint); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; }
-.tl-count { position: absolute; right: 10px; bottom: 6px; font-size: 10.5px; color: var(--text-faint); pointer-events: none; }
-.tl-count.over { color: var(--primary); }
+#tlTextCount { position: absolute; right: 10px; bottom: 6px; font-size: 10.5px; color: var(--text-faint); pointer-events: none; }
+#tlTextCount.over { color: var(--primary); }
 .tl-emojis { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; -webkit-overflow-scrolling: touch; }
 .tl-emojis::-webkit-scrollbar { display: none; }
 .tl-emoji { flex: 0 0 auto; width: 36px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-input); background: var(--bg-soft); border-radius: 10px; font-size: 16px; line-height: 1; cursor: pointer; padding: 0; touch-action: manipulation; }
@@ -1680,7 +1680,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     <div class="tl-text-wrap">
       <textarea id="tlText" placeholder="记录你们的点点滴滴…" maxlength="888"></textarea>
       <button type="button" class="tl-clear" id="tlClear" aria-label="清空" onclick="tlClearText()">✕</button>
-      <div class="tl-count" id="tlCount">0/888</div>
+      <div class="tl-count" id="tlTextCount">0/888</div>
     </div>
     <div class="tl-emojis">
       <button type="button" class="tl-emoji" onclick="tlInsertText('🥰')" aria-label="🥰">🥰</button>

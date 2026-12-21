@@ -818,7 +818,7 @@ function tlTextAutoGrow() {
   el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden';
 }
 function updateTlCount() {
-  const el = $('tlText'), cnt = $('tlCount'); if (!el || !cnt) return;
+  const el = $('tlText'), cnt = $('tlTextCount'); if (!el || !cnt) return;
   const n = el.value.length;
   cnt.textContent = n + '/' + TL_MAX_LEN;
   cnt.classList.toggle('over', n >= TL_MAX_LEN - 20);
