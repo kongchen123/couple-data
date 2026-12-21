@@ -967,7 +967,7 @@ function tlPhotosHtml(t) {
 }
 /* 发布草稿：输入即存，误关或刷新后能恢复 */
 let draftTimer = null;
-function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem('coupleTlDraft'); return; } localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: Date.now() })); } catch (e) {} }
+function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem(TL_DRAFT_KEY); return; } localStorage.setItem(TL_DRAFT_KEY, JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: Date.now() })); } catch (e) {} }
 function scheduleSaveTlDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300); }
 /* 草稿时长标签：恢复时告诉用户这份草稿放了多久（分钟/小时/天） */
 function tlDraftAgo(at) {
@@ -980,7 +980,7 @@ function tlDraftAgo(at) {
 }
 function readTlDraft() {
   try {
-    const d = JSON.parse(localStorage.getItem('coupleTlDraft') || 'null');
+    const d = JSON.parse(localStorage.getItem(TL_DRAFT_KEY) || 'null');
     if (!d || !(d.text || '').trim()) return null;
     const ago = tlDraftAgo(d.at);
     return { d: d, ago: ago, stale: !ago }; // 超过 7 天：不自动恢复，toast 里让用户自己点「恢复」
@@ -993,7 +993,7 @@ function applyTlDraft(d) {
   if (d.place && $('tlPlace')) $('tlPlace').value = d.place;
   tlSyncInputUI(); tlDateChipSync();
 }
-function clearTlDraft() { try { localStorage.removeItem('coupleTlDraft'); } catch (e) {} }
+function clearTlDraft() { try { localStorage.removeItem(TL_DRAFT_KEY); } catch (e) {} }
 /* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
 function tlComposeOpen() {
   const draft = !$('tlText').value ? readTlDraft() : null;

@@ -274,7 +274,7 @@ function toggleWish(id) {
       tlSyncInputUI(); // 预填后同步输入区 UI（高度/字数/清除按钮）
       $('tlPlace').value = w.place || ''; // 心愿无地点字段，占位留空
       // 覆盖草稿：预填内容即视为当前草稿，避免关闭面板时旧草稿把预填顶掉
-      try { localStorage.setItem('coupleTlDraft', JSON.stringify({ text: text, tag: tlTag, date: fmtDay(new Date()), place: '', at: Date.now() })); } catch (e) {}
+      try { localStorage.setItem(TL_DRAFT_KEY, JSON.stringify({ text: text, tag: tlTag, date: fmtDay(new Date()), place: '', at: Date.now() })); } catch (e) {}
     }, { btnLabel: '写记录', doneMsg: '已预填到发布面板 ✏️' });
   }
 }

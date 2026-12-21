@@ -211,7 +211,7 @@ async function flushPush() {
     syncing = false;
     // 上传在途时被新改动打断：成功过一次就 1.5 秒后补传；连续失败则指数退避（最多 60 秒），
     // 免得网络长期不通时每 1.5 秒重试一次、进度线一直在跑。
-    if (meta.pendingPush && !pushAuthFail && ghCfg().token && navigator.onLine !== false) {
+    if (meta.pendingPush && !pushAuthFail && cloudReady() && navigator.onLine !== false) {
       const delay = Math.min(60000, 1500 * Math.pow(2, Math.min(5, syncFails)));
       clearTimeout(pushRetryTimer);
       pushRetryTimer = setTimeout(() => { if (meta.pendingPush && !syncing) flushPush().catch(() => {}); }, delay);
@@ -262,7 +262,7 @@ async function syncOnEnter(opts) {
   opts = opts || {};
   refreshCacheUI();
   // 没配置 Token 时不做任何网络请求，避免启动就把「没配置」记成同步异常
-  if (!ghCfg().token) { renderSyncState(); return; }
+  if (!cloudReady()) { renderSyncState(); return; }
   if (meta.pendingPush) {
     const pushed = await flushPush();
     if (!pushed) { meta.pullState = 'error'; saveMeta(); return; } // 推送失败先不拉取，避免覆盖本机改动
@@ -287,6 +287,11 @@ async function syncOnEnter(opts) {
 // 启动：首屏已用本地缓存渲染，这里只做恢复备份 + 后台拉取
 async function boot() {
   refreshCacheUI();
+  // 切换数据空间 / 清空本机后重载的一次性提示（写在 sessionStorage，重载后只弹一次）
+  try {
+    const flash = sessionStorage.getItem('coupleSpaceFlash');
+    if (flash) { sessionStorage.removeItem('coupleSpaceFlash'); setTimeout(() => toast(flash, 4500), 500); }
+  } catch (e) {}
   // localStorage 被清空时，从私有存储的镜像备份恢复（失败不影响后续拉取）
   await hydrateFromMirror().catch(e => console.warn('镜像恢复失败：', e));
   await syncOnEnter(); // 每次进入自动拉取最新数据写入本地
@@ -294,6 +299,27 @@ async function boot() {
   gcOrphans({ silent: true }).catch(e => console.warn('孤儿照片回收失败：', e));
   // 订阅自愈：修复旧版本存下的空密钥记录（不阻塞启动）
   healSubscription().catch(e => console.warn('订阅自愈失败：', e));
+}
+/* ================= 自动快照（本机） =================
+   切换数据空间、清空本机、恢复快照前自动留一份；最多 3 份，只存本机当前空间，
+   不参与同步。清空本机数据的动作不会删除快照，方便之后恢复。 */
+const SNAPSHOT_MAX = 3;
+function snapshotList() {
+  try { const a = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.payload) : []; }
+  catch (e) { return []; }
+}
+function takeSnapshot(label) {
+  try {
+    const item = { at: Date.now(), label: label || '自动备份', payload: buildPayload() };
+    const list = snapshotList();
+    list.unshift(item);
+    // 配额不够时逐步丢最旧的，直到能写入
+    while (list.length) {
+      try { localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(list.slice(0, SNAPSHOT_MAX))); return true; }
+      catch (e) { list.pop(); }
+    }
+    return false;
+  } catch (e) { console.warn('自动快照失败：', e); return false; }
 }
 
 /* ================= 云端孤儿照片延迟回收 =================
@@ -307,7 +333,7 @@ const orphanPending = () => (Array.isArray(S.trash) ? S.trash.filter(t => t && t
 async function gcOrphans(opts) {
   opts = opts || {};
   if (gcRunning) return 0;
-  if (!ghCfg().token || navigator.onLine === false) return 0;
+  if (!cloudReady() || navigator.onLine === false) return 0;
   const now = Date.now();
   const due = (Array.isArray(S.trash) ? S.trash : [])
     .filter(t => t && t.path && !t.deleted && now - (t.at || 0) >= ORPHAN_GRACE_MS)

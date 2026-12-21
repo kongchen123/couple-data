@@ -223,8 +223,9 @@ if (fnMatch) {
 
 /* ---------- 10. 仓库指向 ---------- */
 console.log('\n--- 10) 仓库配置 ---');
-const dm = html.match(/const DEFAULT_GH = \{[^}]*repo: '([^']+)'/);
-check('DEFAULT_GH.repo 指向私有仓库', dm && dm[1] === 'couple-data-private', dm ? dm[1] : '未找到');
+const dm = html.match(/const DEFAULT_GH = \{[^}]*repo: '([^']*)'/);
+check('DEFAULT_GH 不硬编码仓库', dm && dm[1] === '', dm ? dm[1] : '未找到');
+check('数据空间隔离键存在', /const SCOPE_SLUG\b/.test(html) && /const scopedKey\s*=/.test(html) && /const cloudReady\s*=/.test(html));
 
 console.log('\n' + '='.repeat(72));
 console.log(`结果：通过 ${pass} / 跳过 ${skip} / 失败 ${fail}`);

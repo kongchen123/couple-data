@@ -1,10 +1,133 @@
 
 'use strict';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
-const KEY = 'coupleStationData', GH_KEY = 'coupleGithubConfig', SHA_KEY = 'coupleRemoteSha';
+/* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
+   同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储
+   （scopedKey），切换仓库=切换数据空间，旧空间数据原样保留但绝不会被带进新空间。
+   旧版无后缀键在首次升级时一次性迁移进当时配置对应的空间（coupleScopeMigrated）。 */
+const GH_KEY = 'coupleGithubConfig';
+// 新安装不内置任何仓库：首次配置走「设置 → 云端同步」向导（保存前先联网预检）
+const DEFAULT_GH = { owner: '', repo: '', token: '', branch: '' };
+// 旧版写死的默认仓库：只用于升级迁移时补全「只存过 Token、没存仓库字段」的旧配置
+const LEGACY_DEFAULT_GH = { owner: 'kongchen123', repo: 'couple-data-private', branch: '' };
 const TAGS = ['日常', '美食', '碎碎念'];
 // 列表型数据字段：buildPayload / importData / hasUserData 统一引用，新增字段只改 schema.js（tags 因需 normalize 单独处理）
 const LIST_FIELDS = SCHEMA.LIST_FIELDS;
+function readGhCfg() {
+  let saved = {};
+  try { const c = JSON.parse(localStorage.getItem(GH_KEY)); if (c && typeof c === 'object') saved = c; } catch (e) {}
+  const c = Object.assign({}, DEFAULT_GH, saved);
+  // 升级兜底：旧版的 Token 默认指向旧内置仓库，仅在缺仓库字段时补全
+  if (c.token && (!c.owner || !c.repo)) { c.owner = c.owner || LEGACY_DEFAULT_GH.owner; c.repo = c.repo || LEGACY_DEFAULT_GH.repo; }
+  return c;
+}
+const ghCfg = () => readGhCfg();
+// 云端同步是否已具备完整配置（仓库 + Token）；缺任一项都不发起网络请求
+const cloudReady = () => { const c = ghCfg(); return !!(c.owner && c.repo && c.token); };
+// 数据空间标识：owner__repo__branch(空分支=default)；未配置仓库时为 local。只含存储安全字符。
+const scopeSlugOf = (c) => {
+  if (!c || !c.owner || !c.repo) return 'local';
+  const br = String(c.branch || '').replace(/[^A-Za-z0-9._-]+/g, '_') || 'default';
+  return c.owner + '__' + c.repo + '__' + br;
+};
+const scopeLabelOf = (c) => (!c || !c.owner || !c.repo)
+  ? '未绑定仓库（仅本机）'
+  : c.owner + '/' + c.repo + (c.branch ? ' @ ' + c.branch : '（默认分支）');
+const SCOPE_SLUG = scopeSlugOf(ghCfg());
+const scopeKeyFor = (base, c) => base + '::' + scopeSlugOf(c);
+const scopedKey = (base) => base + '::' + SCOPE_SLUG;
+// 升级迁移：把旧版无后缀数据键搬到当前配置对应的空间（一次性；搬完删旧键，避免以后被别的空间误读）
+(function migrateLegacyScopes() {
+  try {
+    if (localStorage.getItem('coupleScopeMigrated') === '1') return;
+    // 旧版「只保存过 Token」的配置补写 owner/repo，使它之后归属到旧内置仓库空间，而不是 local
+    try {
+      const raw = localStorage.getItem(GH_KEY);
+      if (raw) {
+        const c = JSON.parse(raw);
+        if (c && typeof c === 'object' && c.token && (!c.owner || !c.repo)) {
+          c.owner = c.owner || LEGACY_DEFAULT_GH.owner; c.repo = c.repo || LEGACY_DEFAULT_GH.repo;
+          localStorage.setItem(GH_KEY, JSON.stringify(c));
+        }
+      }
+    } catch (e) {}
+    ['coupleStationData','coupleStationMeta','coupleRemoteSha','coupleStationCache','coupleTheirSeen','coupleNotifySnap','coupleTlDraft','couplePeriodRecorder'].forEach((b) => {
+      const old = localStorage.getItem(b);
+      if (old == null) return;
+      const nk = scopedKey(b);
+      if (localStorage.getItem(nk) == null) localStorage.setItem(nk, old);
+      localStorage.removeItem(b);
+    });
+    localStorage.setItem('coupleScopeMigrated', '1');
+  } catch (e) { console.warn('数据空间迁移失败：', e); }
+})();
+// 常用数据键（全部按空间隔离；常量在启动时按当前配置求值，切换空间需重载页面）
+const KEY = scopedKey('coupleStationData');
+const MIRROR_KEY = scopedKey('coupleStationCache');
+const META_KEY = scopedKey('coupleStationMeta');
+const SHA_KEY = scopedKey('coupleRemoteSha');
+const TL_DRAFT_KEY = scopedKey('coupleTlDraft');
+const THEIR_SEEN_KEY = scopedKey('coupleTheirSeen');
+const NOTIFY_SNAP = scopedKey('coupleNotifySnap');
+const SNAPSHOT_KEY = scopedKey('coupleSnapshots');
+// 已用过的数据空间注册表（slug → owner/repo/branch），用于设置页展示/识别旧空间
+const SPACES_KEY = 'coupleDataSpaces';
+function readSpacesRegistry() {
+  try { const m = JSON.parse(localStorage.getItem(SPACES_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; } catch (e) { return {}; }
+}
+function rememberSpace(c) {
+  if (!c || !c.owner || !c.repo) return;
+  try {
+    const m = readSpacesRegistry();
+    m[scopeSlugOf(c)] = { owner: c.owner, repo: c.repo, branch: c.branch || '', at: Date.now() };
+    localStorage.setItem(SPACES_KEY, JSON.stringify(m));
+  } catch (e) {}
+}
+rememberSpace(ghCfg());
+// 数据空间摘要（只读本机缓存，不发网络）：用于切空间/清空前的确认弹层
+function scopeSummaryOf(c) {
+  const slug = scopeSlugOf(c);
+  const empty = { slug, label: scopeLabelOf(c), hasCache: false, total: 0 };
+  try {
+    const raw = localStorage.getItem('coupleStationData::' + slug);
+    if (!raw) return empty;
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== 'object') return empty;
+    let total = 0;
+    [...LIST_FIELDS, 'tags'].forEach((k) => {
+      if (k === 'tags') { if (Array.isArray(d.tags)) total += d.tags.filter(x => x && !x.deleted).length; }
+      else if (Array.isArray(d[k])) total += d[k].filter(x => x && !x.deleted).length;
+    });
+    return { slug, label: empty.label, hasCache: true, total };
+  } catch (e) { return empty; }
+}
+// 把当前空间的数据复制到目标空间（用户确认「带上当前数据」时用；旧空间不动）
+function copyScopeTo(targetCfg) {
+  const from = SCOPE_SLUG, to = scopeSlugOf(targetCfg);
+  if (from === to) return false;
+  let src;
+  try { src = localStorage.getItem(KEY); } catch (e) { return false; }
+  if (!src) return false;
+  const tk = (b) => b + '::' + to;
+  try {
+    localStorage.setItem(tk('coupleStationData'), src);
+    // 首次上传前会先 ghGet：云端已有数据先合并再上传；云端为空则直接创建
+    localStorage.setItem(tk('coupleStationMeta'), JSON.stringify({ pendingPush: true, lastPullAt: 0, pullState: 'idle' }));
+    ['coupleRemoteSha','coupleStationCache','coupleTheirSeen','coupleNotifySnap','coupleTlDraft','couplePeriodRecorder'].forEach((b) => {
+      try { localStorage.removeItem(tk(b)); } catch (e) {}
+    });
+    return true;
+  } catch (e) { console.warn('复制到新数据空间失败：', e); return false; }
+}
+// 清空当前空间的本机数据键（保留快照/空间注册表/GitHub 配置；云端数据不动）
+function clearScopeLocalKeys() {
+  ['coupleStationData','coupleStationMeta','coupleRemoteSha','coupleStationCache','coupleTheirSeen','coupleNotifySnap','coupleTlDraft','couplePeriodRecorder'].forEach((b) => {
+    try { localStorage.removeItem(scopedKey(b)); } catch (e) {}
+  });
+  // 启动时 hydrateFromMirror 会把无思私有存储里的旧镜像写回来——用一次性标记跳过，并尽量删除镜像
+  try { localStorage.setItem(scopedKey('coupleMirrorSkip'), String(Date.now())); } catch (e) {}
+  try { if (hasWusiStorage() && typeof window.wusiStorage.removeItem === 'function') window.wusiStorage.removeItem(MIRROR_KEY); } catch (e) {}
+}
 const QUOTES = ['喜欢是乍见之欢，爱是久处不厌。','我见过很多风景，但都不及你眼里的星光。','愿我们的故事，细水长流，来日方长。','你是我平淡日子里的星辰大海。','世界上有很多美好的词语，但都不如"我们"好听。','往后余生，风雪是你，平淡是你。','和你在一起的每一天，都值得被记住。','爱不是彼此凝视，而是一起望向同一个方向。','慢慢来，我们有一辈子的时间。','想把所有的温柔，都留给你一个人。'];
 const MAX_SECONDS = 60;
 
@@ -39,8 +162,6 @@ S.tags = normalizeTags(S.tags);
 // 数据契约自检：补缺失字段 / 剔除坏条目 / 跑 schema 迁移（坏值会备份到 coupleStationDataBad）
 S = SCHEMA.migrate(SCHEMA.validate(S).value);
 /* ---------- 本地缓存层：localStorage 为主 + 无思私有存储镜像备份 ---------- */
-const MIRROR_KEY = 'coupleStationCache';
-const META_KEY = 'coupleStationMeta';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // 私有存储可用性检测（按规范同时校验 getItem / setItem / getAll）
 const hasWusiStorage = () => !!(window.wusiStorage
@@ -94,20 +215,26 @@ function mirrorCache() {
 // localStorage 被清空时，尝试从私有存储的镜像备份恢复（最多等 1.8s 让 API 就绪）
 async function hydrateFromMirror() {
   if (!lsHas(KEY)) {
-    for (let i = 0; i < 6 && !hasWusiStorage(); i++) await sleep(300); // 等待私有存储 API 就绪（老旧设备可能延迟）
-    if (hasWusiStorage()) {
-      let cached = null;
-      try { cached = window.wusiStorage.getItem(MIRROR_KEY); } catch (e) { console.warn('读取镜像缓存失败', e); }
-      // 等待期间云端可能已把最新数据写进 localStorage，此时不再用过旧镜像覆盖
-      if (cached && cached.data && !lsHas(KEY)) {
-        S = Object.assign(defaultData(), cached.data);
-        S.birthday1 = normalizeBirthday(S.birthday1);
-        S.birthday2 = normalizeBirthday(S.birthday2);
-        invalidatePeriods(); // S 已整体替换，经期缓存必须失效
-        mirrorEnabled = true;
-        persist(); renderAll();
-        toast('已从本地备份恢复数据 ✅');
-        return true;
+    // 「清空本机数据重拉」会留下一次性 skip 标记：此时不能把旧镜像又恢复回来
+    const skipKey = scopedKey('coupleMirrorSkip');
+    let skipMirror = false;
+    try { skipMirror = !!localStorage.getItem(skipKey); if (skipMirror) localStorage.removeItem(skipKey); } catch (e) {}
+    if (!skipMirror) {
+      for (let i = 0; i < 6 && !hasWusiStorage(); i++) await sleep(300); // 等待私有存储 API 就绪（老旧设备可能延迟）
+      if (hasWusiStorage()) {
+        let cached = null;
+        try { cached = window.wusiStorage.getItem(MIRROR_KEY); } catch (e) { console.warn('读取镜像缓存失败', e); }
+        // 等待期间云端可能已把最新数据写进 localStorage，此时不再用过旧镜像覆盖
+        if (cached && cached.data && !lsHas(KEY)) {
+          S = Object.assign(defaultData(), cached.data);
+          S.birthday1 = normalizeBirthday(S.birthday1);
+          S.birthday2 = normalizeBirthday(S.birthday2);
+          invalidatePeriods(); // S 已整体替换，经期缓存必须失效
+          mirrorEnabled = true;
+          persist(); renderAll();
+          toast('已从本地备份恢复数据 ✅');
+          return true;
+        }
       }
     }
   }
@@ -297,7 +424,11 @@ const OV_DEFS = {
   wishPeriod: { panel: 'wpPanel' },
   examDetail: { panel: 'examPanel' },
   ntToc: { panel: 'ntTocPanel' },
-  lightbox: { panel: 'lightbox' }
+  lightbox: { panel: 'lightbox' },
+  spaceSwitch: { panel: 'swPanel' },
+  cloudSheet: { panel: 'cloudPanel', focus: '#repoInput' },
+  pairCode: { panel: 'pairPanel' },
+  importPair: { panel: 'importPanel', focus: '#pairImportInput' }
 };
 const OV_CLOSE = {
   confirm: () => cfCancel(),
@@ -308,7 +439,11 @@ const OV_CLOSE = {
   wishPeriod: () => closeWishPeriod(),
   examDetail: () => { if (typeof examPanelClose === 'function') examPanelClose(); },
   ntToc: () => { if (typeof ntTocClose === 'function') ntTocClose(); },
-  lightbox: () => closeLightbox()
+  lightbox: () => closeLightbox(),
+  spaceSwitch: () => { if (typeof cancelSpaceSwitch === 'function') cancelSpaceSwitch(); },
+  cloudSheet: () => { if (typeof closeCloudSheet === 'function') closeCloudSheet(); },
+  pairCode: () => { if (typeof closePairSheet === 'function') closePairSheet(); },
+  importPair: () => { if (typeof closeImportPair === 'function') closeImportPair(); }
 };
 function ovFocusables(panel) {
   if (!panel) return [];
@@ -354,16 +489,13 @@ document.addEventListener('keydown', e => {
 /* ================= GitHub Contents API（与 src/api/github.js 同构） ================= */
 const GH_API = 'https://api.github.com';
 const ghUrl = (c, path) => `${GH_API}/repos/${c.owner}/${c.repo}/contents/${path}`;
-// 默认 GitHub 配置：仓库信息写死即可；Token 改为用户在设置页自行输入，仅存本机 localStorage，不再硬编码进代码
-const DEFAULT_GH = { owner: 'kongchen123', repo: 'couple-data-private', token: '', branch: '' };
-// GitHub 配置：与本机 localStorage 中 coupleGithubConfig（GH_KEY）保存的 Token 等字段合并，缺省项回落 DEFAULT_GH
-const ghCfg = () => {
-  let saved = {};
-  try { const c = JSON.parse(localStorage.getItem(GH_KEY)); if (c && typeof c === 'object') saved = c; } catch (e) {}
-  return Object.assign({}, DEFAULT_GH, saved);
+// Token 未配置/仓库未填写时统一提示并拦截云端同步操作（设置页「云端同步」向导里完成）
+const needToken = () => {
+  if (cloudReady()) return false;
+  const c = ghCfg();
+  toast((!c.owner || !c.repo) ? '还没填写数据仓库：请到「设置 → 云端同步」完成配置 🔑' : '还没填写 Token：请到「设置 → 云端同步」完成配置 🔑');
+  return true;
 };
-// Token 未配置时统一提示并拦截云端同步操作（设置页「GitHub 同步 Token」卡片里填写）
-const needToken = () => { if (ghCfg().token) return false; toast('请先到「更多 → GitHub 同步 Token」填写 Token 🔑'); return true; };
 const auth = (token) => ({ 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
 // 网络请求优先走无思私有 API（wusiFetch），不可用时回退原生 fetch。
 // 一律套超时：国内直连 GitHub 经常「TCP 连上但不回包」，没有超时时 flushPush 的
@@ -457,7 +589,6 @@ let budgetWarned = false; // 每次会话只提醒一次，避免每次保存都
 /* ---------- 通知摘要：让推送说清「改了什么」 ---------- */
 // GitHub Actions 从 commit message 的 add='摘要' 里取正文（见 .github/workflows/remind.yml）。
 // 快照只存 id + 可公开的文字片段；胶囊内容在解锁前绝不能进摘要，否则通知本身就是剧透。
-const NOTIFY_SNAP = 'coupleNotifySnap';
 const NOTIFY_KINDS = [
   ['timeline',  '时间线', (it) => it.text],
   ['wishes',    '心愿',   (it) => it.text],
@@ -499,7 +630,6 @@ function notifyIsMine(it) {
    后台拉取合并后，把对方新增的时间线/语音条目记成未读（coupleTheirSeen），
    tab 上亮红点、页内条目标「新」，进入对应页面即熄灭。
    与推送管线完全独立：不改摘要、不进 commit message、不参与上传。 */
-const THEIR_SEEN_KEY = 'coupleTheirSeen';
 const THEIR_KINDS = [
   ['timeline', 'tabDotTimeline'],
   ['voices',   'tabDotVoice'],

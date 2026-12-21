@@ -196,7 +196,7 @@ function withPhotoTimeout(promise, ms) {
 // 直接拿二进制（Accept: raw），不再走「base64 文本 → atob → 逐字节 Uint8Array」这条主线程重活
 async function fetchPhotoBlob(remotePath, mime) {
   const c = ghCfg();
-  if (!c.token) throw new Error('缺少 GitHub Token');
+  if (!cloudReady()) throw new Error('缺少 GitHub Token');
   const url = ghUrl(c, remotePath) + '?ref=' + (c.branch || '');
   let lastErr = null;
   for (let attempt = 0; attempt < 2; attempt++) { // 2 次封顶：单张最坏等待从 ~26s 降到 ~20s，失败更快暴露

@@ -142,7 +142,7 @@ async function enablePush() {
 // 就重新登记一次。页面每次打开自动跑，用户无需手动关闭再开启。
 async function healSubscription() {
   if (!pushSupported()) return;
-  if (!ghCfg().token) return;
+  if (!cloudReady()) return;
   if (!isStandalone()) return;
   try {
     const reg = await navigator.serviceWorker.ready;
@@ -171,7 +171,7 @@ async function disablePush() {
     const endpoint = sub.endpoint;
     await sub.unsubscribe();
     // 从云端列表里移除这一条
-    if (ghCfg().token) {
+    if (cloudReady()) {
       try {
         const r = await ghGet(SUBS_PATH);
         if (r.data && Array.isArray(r.data.subs)) {
@@ -403,23 +403,28 @@ function renderSyncState() {
   // 顶部同步状态条与数据卡共享同一份本地配置/同步进度：任何一次刷新都同步更新，
   // 否则在设置页内保存/清除 Token 后，顶部会一直停留在「未配置 Token」
   if (typeof renderSyncSummary === 'function') renderSyncSummary();
-  const el = $('syncState'); if (!el) return;
-  // 未配置 Token 时优先提示缺凭证，避免把「没配 Token」误报成「网络离线」
-  if (!ghCfg().token) { el.textContent = '未配置 Token，云端同步不可用'; renderSyncBar(); renderSetupHint(); return; }
-  if (S.syncError) {
-    // 完整错误只在这里展示（header 只放一句概括），并带上「怎么修」的建议
-    const hint = S.syncError.indexOf('Token') >= 0 ? '——请在上方 Token 栏重新保存一次'
-      : (S.syncError.indexOf('权限') >= 0 ? '——请确认 Token 对该仓库有 Contents 读写权限'
-      : '——点上方「上传本机数据」可手动重试');
-    el.textContent = '同步异常：' + S.syncError + hint;
-    el.classList.add('err');
-    renderSyncBar(); renderSetupHint(); return;
+  if (typeof renderCloudState === 'function') renderCloudState();
+  const el = $('syncState');
+  if (el) {
+    const cfg = ghCfg();
+    // 配置不全时优先提示缺哪一项，避免把「没配好」误报成「网络离线」
+    if (!cfg.owner || !cfg.repo) { el.textContent = '还没连接云端：点下方「连接云端」，按提示完成预检后保存'; el.classList.remove('err'); }
+    else if (!cfg.token) { el.textContent = '还缺 GitHub Token：点下方「修改配置」粘贴后预检保存'; el.classList.remove('err'); }
+    else if (S.syncError) {
+      // 完整错误只放这里（header 只放一句概括），并带上「怎么修」的建议
+      const hint = S.syncError.indexOf('Token') >= 0 ? ' —— 点「修改配置」重新粘贴 Token 并预检'
+        : (S.syncError.indexOf('权限') >= 0 ? ' —— 确认 Token 对该仓库的 Contents 有读写权限（Repository permissions → Contents: Read and write）'
+        : ' —— 点「立即同步」可手动重试');
+      el.textContent = '同步异常：' + S.syncError + hint;
+      el.classList.add('err');
+    } else {
+      el.classList.remove('err');
+      const parts = [];
+      if (S.lastSyncAt) parts.push('上次上传：' + new Date(S.lastSyncAt).toLocaleString());
+      if (meta.lastPullAt) parts.push('上次拉取：' + new Date(meta.lastPullAt).toLocaleString());
+      el.textContent = parts.length ? parts.join(' · ') : '配置已保存，等待首次同步';
+    }
   }
-  el.classList.remove('err');
-  const parts = [];
-  if (S.lastSyncAt) parts.push('上次上传：' + new Date(S.lastSyncAt).toLocaleString());
-  if (meta.lastPullAt) parts.push('上次拉取：' + new Date(meta.lastPullAt).toLocaleString());
-  el.textContent = parts.length ? parts.join(' · ') : 'Token 已配置，等待首次同步';
   renderSyncBar();
   renderSetupHint();
 }
@@ -434,7 +439,7 @@ function renderSyncBar() {
   const bar = $('syncBar'); if (!bar) return;
   const txt = $('syncBarTxt'), act = $('syncBarAct');
   let show = false, err = false, msg = '', label = '立即同步';
-  if (ghCfg().token) {
+  if (cloudReady()) {
     if (meta.pendingPush) { show = true; msg = '有改动待上传'; }
     else if (S.syncError) {
       show = true; err = true;
@@ -461,7 +466,7 @@ function renderSyncBar() {
   act.onclick = label === '去设置' ? () => go('settings', null, 'l') : (label === '知道了' ? () => dismissSyncBar() : () => syncNow());
 }
 async function syncNow() {
-  if (!ghCfg().token) { toast('先到「设置」填 Token 再同步 🔑'); go('settings', null, 'l'); return; }
+  if (!cloudReady()) { toast('先到「设置 → 云端同步」完成仓库与 Token 配置 🔑'); go('settings', null, 'l'); return; }
   if (syncing || pulling) { toast('正在同步，稍等一下…'); return; }
   if (meta.pendingPush) { const ok = await flushPush(); if (!ok) { renderSyncBar(); return; } }
   const r = await pullLatest({ silent: false });
@@ -473,7 +478,7 @@ function renderSetupHint() {
   const el = $('setupHint'); if (!el) return;
   let dismissed = false;
   try { dismissed = localStorage.getItem('coupleSetupDismissed') === '1'; } catch (e) {}
-  el.style.display = (ghCfg().token || dismissed) ? 'none' : 'flex';
+  el.style.display = (cloudReady() || dismissed) ? 'none' : 'flex';
 }
 function dismissSetupHint() { try { localStorage.setItem('coupleSetupDismissed', '1'); } catch (e) {} renderSetupHint(); }
 

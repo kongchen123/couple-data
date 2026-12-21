@@ -681,7 +681,7 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .fab.show { transform: none; opacity: 1; pointer-events: auto; }
 .fab:active { transform: scale(.92); }
 /* 弹层 / 键盘出现时自动隐藏（纯 CSS 状态感知，无需 JS 同步） */
-body:has(#dpMask.show) .fab, body:has(#wpMask.show) .fab, body:has(#examPanel.show) .fab, body:has(#cfMask.show) .fab, body:has(#asMask.show) .fab, body:has(#tlEditMask.show) .fab, body:has(#tlComposeMask.show) .fab, body:has(#lightbox.show) .fab { opacity: 0; pointer-events: none; transform: translateY(6px) scale(.9); }
+body:has(#dpMask.show) .fab, body:has(#wpMask.show) .fab, body:has(#examPanel.show) .fab, body:has(#cfMask.show) .fab, body:has(#asMask.show) .fab, body:has(#tlEditMask.show) .fab, body:has(#tlComposeMask.show) .fab, body:has(#lightbox.show) .fab, body:has(#swMask.show) .fab, body:has(#cloudMask.show) .fab, body:has(#pairMask.show) .fab, body:has(#importMask.show) .fab { opacity: 0; pointer-events: none; transform: translateY(6px) scale(.9); }
 /* 有 FAB 的页面给列表底部留白，避免遮挡最后一条记录的操作按钮 */
 #page-timeline .scroll-area, #page-wishes .scroll-area, #page-capsule .scroll-area { padding-bottom: 92px; }
 .sync-bar { display: none; width: 100%; max-width: 560px; margin: 0 auto; padding: env(safe-area-inset-top) 14px 0; }
@@ -715,6 +715,7 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .adv > summary::after {
   content: '展开'; margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--text-sub);
   background: var(--bg-soft); border-radius: 999px; padding: 3px 10px;
+  flex: none; white-space: nowrap;
 }
 .adv[open] > summary::after { content: '收起'; }
 .adv[open] > summary { margin-bottom: 10px; }
@@ -724,6 +725,86 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
   display: flex; align-items: center; gap: 5px;
 }
 .adv-body h3:first-child { margin-top: 2px; }
+/* ---- 设置页·云端同步向导 ---- */
+.cloud-next { font-size: 12.5px; line-height: 1.55; color: var(--text-sub); background: var(--bg-soft); border-radius: 10px; padding: 8px 11px; margin-bottom: 8px; }
+.cloud-next.ok { color: #5b8f5b; }
+.cloud-next.fail { color: #b3243f; background: #fdecef; }
+.cloud-next.busy { color: #9a6b1f; background: #fdf5e8; }
+.cloud-steps { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; }
+.cloud-step { display: flex; gap: 7px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--text-sub); }
+.cloud-step .cs-ico { flex: none; width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; background: var(--bg-soft); color: var(--text-faint); margin-top: 1px; }
+.cloud-step.ok .cs-ico { background: var(--cache-bg); color: #5b8f5b; }
+.cloud-step.fail .cs-ico { background: #fdecef; color: #c0392b; }
+.cloud-step.warn .cs-ico, .cloud-step.busy .cs-ico { background: #fdf5e8; color: #b98a3a; }
+.cloud-step .cs-txt { min-width: 0; overflow-wrap: anywhere; }
+.cloud-help a { color: var(--primary); font-weight: 700; text-decoration: none; }
+.cloud-help ol { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.65; color: var(--text-sub); }
+.cloud-help li { margin-bottom: 3px; }
+/* ---- 设置页分区标签：把长设置页拆成 5 个一秒能扫完的区 ---- */
+.st-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 10px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.st-tabs::-webkit-scrollbar { display: none; }
+.st-tab { flex: none; border: 1.5px solid var(--border-chip); background: var(--bg-card); color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: background .2s, color .2s, border-color .2s, transform .15s; }
+.st-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 3px 10px rgba(245,87,127,.22); }
+.st-tab:active { transform: scale(.96); }
+.st-pane { display: none; }
+.st-pane.on { display: block; }
+.sync-summary { cursor: pointer; }
+.sync-summary .ss-go { margin-left: auto; font-size: 18px; line-height: 1; color: var(--text-faint); flex: none; }
+/* ---- 云端同步状态卡（精简版）：状态 + 一句话下一步 + 主操作 ---- */
+.cloud-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cloud-head h2 { flex: 1; margin: 0; }
+.cloud-head .cache-badge { margin-bottom: 0; }
+.cloud-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.cloud-actions .btn { flex: 1 1 96px; text-align: center; }
+.cloud-meta { font-size: 12px; line-height: 1.55; color: var(--text-sub); margin: 2px 0 6px; overflow-wrap: anywhere; }
+.cloud-more { margin-top: 8px; }
+.cache-badge.err { background: #fdecef; color: #c0392b; }
+/* ---- 云端同步底部弹层 / 配对码 / 导入 ---- */
+#cloudMask, #pairMask, #importMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility .2s; }
+#cloudMask { z-index: 125; } #pairMask { z-index: 133; } #importMask { z-index: 135; }
+#cloudMask.show, #pairMask.show, #importMask.show { opacity: 1; visibility: visible; }
+#cloudPanel, #pairPanel, #importPanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); opacity: 0; visibility: hidden; width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; z-index: 126; box-shadow: 0 -8px 30px rgba(0,0,0,.18); display: flex; flex-direction: column; max-height: calc(100vh - 20px); transition: transform .24s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out, visibility .2s; }
+#pairPanel { z-index: 134; } #importPanel { z-index: 136; }
+#cloudPanel.show, #pairPanel.show, #importPanel.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; }
+@supports (height: 100dvh) { #cloudPanel, #pairPanel, #importPanel { max-height: calc(100dvh - var(--kb, 0px) - 20px); } }
+.cs-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
+.cs-head b { flex: 1; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--text-main); }
+.cs-x { border: none; background: var(--bg-soft); color: var(--text-sub); width: 28px; height: 28px; border-radius: 50%; font-size: 13px; line-height: 1; cursor: pointer; flex: none; }
+.cs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 7px; }
+.cs-label { font-size: 13px; font-weight: 700; line-height: 1.4; color: var(--text-main); display: flex; align-items: baseline; gap: 6px; margin-top: 6px; }
+.cs-label span { font-size: 11.5px; font-weight: 500; color: var(--text-faint); }
+.cs-input { width: 100%; box-sizing: border-box; border: 1.5px solid var(--border-input); background: var(--bg-soft); border-radius: 11px; padding: 10px 12px; font-size: 14px; line-height: 1.45; color: var(--text-main); }
+input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); background: var(--bg-soft); border-radius: 11px; padding: 10px 12px; font-size: 14px; line-height: 1.45; color: var(--text-main); }
+.cs-input:focus { outline: none; border-color: var(--primary); background: var(--bg-card); }
+.cs-token-row { display: flex; gap: 8px; align-items: stretch; }
+.cs-token-row .cs-input { flex: 1; min-width: 0; }
+.cs-eye { flex: none; min-width: 54px; }
+.cs-hint { font-size: 12px; color: var(--text-faint); line-height: 1.5; }
+.cs-hint.err { color: #c0392b; }
+.cs-adv { margin-top: 4px; }
+.cs-adv > summary { align-items: flex-start; font-size: 13px; font-weight: 600; line-height: 1.5; padding: 4px 0; }
+.cs-adv > summary::after { margin-top: 1px; }
+.cs-btns { display: flex; gap: 8px; margin-top: 6px; }
+.cs-btns .btn { flex: 1; }
+.cs-secondary { text-align: center; }
+.cs-link { border: none; background: transparent; color: var(--primary); font-size: 13px; font-weight: 600; padding: 6px 8px; cursor: pointer; }
+.cs-code { width: 100%; box-sizing: border-box; min-height: 84px; resize: vertical; border: 1.5px solid var(--border-input); background: var(--bg-soft); border-radius: 10px; padding: 9px 11px; font-size: 12px; line-height: 1.5; color: var(--text-main); font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+.cloud-progress { display: flex; flex-direction: column; gap: 4px; background: var(--bg-soft); border-radius: 10px; padding: 9px 10px; }
+.cloud-error { font-size: 12.5px; line-height: 1.55; color: #b3243f; background: #fdecef; border-radius: 10px; padding: 9px 11px; overflow-wrap: anywhere; }
+.cloud-warn { font-size: 12px; line-height: 1.55; color: #9a6b1f; background: #fdf5e8; border-radius: 10px; padding: 8px 10px; }
+.snap-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed rgba(214,176,186,.35); }
+.snap-item:last-child { border-bottom: none; }
+.snap-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--text-main); overflow-wrap: anywhere; }
+.snap-txt span { font-size: 11.5px; color: var(--text-sub); }
+/* 切换数据空间确认弹层（独立于通用确认框：需要并排说明两个空间的差异） */
+#swMask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 131; opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility .2s; display: flex; align-items: center; justify-content: center; padding: 22px; }
+#swMask.show { opacity: 1; visibility: visible; }
+#swPanel { width: 100%; max-width: 360px; background: var(--bg-card); border-radius: 16px; padding: 18px 16px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.22); transform: translateY(8px) scale(.97); opacity: 0; transition: transform .2s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out; max-height: calc(100vh - 44px); overflow-y: auto; }
+#swMask.show #swPanel { transform: none; opacity: 1; }
+#swTitle { font-size: 15px; font-weight: 800; color: var(--text-main); margin-bottom: 8px; }
+.sw-line { font-size: 12.5px; line-height: 1.55; color: var(--text-sub); margin-bottom: 5px; overflow-wrap: anywhere; }
+.sw-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.sw-btns .btn { width: 100%; }
 .setup-card { display: flex; flex-direction: column; gap: 8px; }
 .setup-card .setup-row { display: flex; align-items: center; gap: 10px; }
 .setup-card .setup-txt { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-sub); }
@@ -964,6 +1045,10 @@ nav.tabbar { position: relative; }
   .cache-badge { background: #26302a; color: #8fbf8f; }
   .cache-badge.busy { background: #33291a; color: #d0a45c; }
   .cache-badge.warn { background: #331f24; color: #d98a99; }
+  .cloud-next.fail { background: #3a2026; color: #e79aa8; }
+  .cloud-next.busy { background: #33291a; color: #d0a45c; }
+  .cloud-step.ok .cs-ico { background: #26302a; color: #8fbf8f; }
+  .cloud-step.fail .cs-ico { background: #3a2026; color: #e79aa8; }
   .chip.tag-new { color: #b39aa4; }
 }
 /* ---- 空状态呼吸浮动：让「空」不显得死 ---- */
@@ -1254,9 +1339,9 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
   <!-- ============ 首页 ============ -->
   <section class="page" id="page-home">
     <div class="card setup-card" id="setupHint" style="display:none">
-      <div class="setup-row"><span style="font-size:20px">🔑</span><b style="font-size:14px">还没连接云端同步</b></div>
-      <div class="setup-txt">填一个 GitHub Token，就能把你们的记录同步到私有数据文件；两台手机都配置后会自动合并。</div>
-      <div class="setup-row"><button class="btn small" onclick="go('settings', null, 'l')">去设置</button><button class="btn ghost small" onclick="dismissSetupHint()">以后再说</button></div>
+      <div class="setup-row"><span style="font-size:20px">☁️</span><b style="font-size:14px">想和 TA 同步？（可选）</b></div>
+      <div class="setup-txt">不连接也能一直单机使用；连接同一个私有 GitHub 仓库后，两台设备的数据会自动合并。</div>
+      <div class="setup-row"><button class="btn small" onclick="startCloudSetup()">连接云端</button><button class="btn ghost small" onclick="dismissSetupHint()">先用单机版</button></div>
     </div>
     <div class="hero">
       <div class="glow ambient" aria-hidden="true"></div>
@@ -1515,122 +1600,144 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 
   <!-- ============ 设置 ============ -->
   <section class="page" id="page-settings">
-    <div class="sync-summary" id="syncSummary">
-      <span class="ss-dot" id="ssDot"></span><span id="ssText">检查同步状态…</span>
+    <div class="sync-summary" id="syncSummary" role="button" tabindex="0" aria-label="查看同步状态" onclick="showSettingsTab('cloud')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSettingsTab('cloud');}">
+      <span class="ss-dot" id="ssDot"></span><span id="ssText" style="flex:1;min-width:0">检查同步状态…</span><span class="ss-go">›</span>
     </div>
-    <div class="card">
-      <h2>💑 我们是谁</h2>
-      <div class="inline-composer mb10">
-        <input type="text" id="whoName1" placeholder="我的名字" maxlength="10">
-        <input type="text" id="whoName2" placeholder="TA 的名字" maxlength="10">
-      </div>
-      <div class="inline-composer mb10">
-        <input type="date" id="whoAnn" readonly onclick="openDatePicker('whoAnn')" title="在一起的日子">
-        <button class="btn small" onclick="saveWho()">保存</button>
-      </div>
-      <div class="who-bd-row">
-        <span class="bd-label">🎂 我的生日</span>
-        <input type="date" id="whoBd1" readonly onclick="openDatePicker('whoBd1')">
-      </div>
-      <div class="bd-cur" id="whoBd1Cur"></div>
-      <div class="who-bd-row">
-        <span class="bd-label">🎂 TA 的生日</span>
-        <input type="date" id="whoBd2" readonly onclick="openDatePicker('whoBd2')">
-      </div>
-      <div class="bd-cur" id="whoBd2Cur"></div>
-      <div class="who-me-row">
-        <span class="bd-label">这台设备属于</span>
-        <span class="tag-picker" id="whoMePicker"></span>
-      </div>
-      <p class="tips">生日按公历选择，保存时自动换算成农历（首页倒计时按农历生日逐年推算）；清空日期后保存即可删除</p>
+    <div class="st-tabs" id="stTabs" role="tablist" aria-label="设置分类">
+      <button type="button" class="st-tab on" data-stab="who" role="tab" onclick="showSettingsTab('who')">👫 我们</button>
+      <button type="button" class="st-tab" data-stab="cloud" role="tab" onclick="showSettingsTab('cloud')">☁️ 同步</button>
+      <button type="button" class="st-tab" data-stab="data" role="tab" onclick="showSettingsTab('data')">💾 数据</button>
+      <button type="button" class="st-tab" data-stab="notify" role="tab" onclick="showSettingsTab('notify')">🔔 通知</button>
+      <button type="button" class="st-tab" data-stab="look" role="tab" onclick="showSettingsTab('look')">✨ 外观</button>
     </div>
-    <div class="card">
-      <h2>💾 数据与备份</h2>
-      <div class="cache-badge ok" id="cacheState">本地数据已就绪</div>
-      <div class="cache-rows">
-        <div class="cache-row"><span class="k">本地缓存时间</span><span class="v" id="cacheSavedAt">—</span></div>
-        <div class="cache-row"><span class="k">最近自动拉取</span><span class="v" id="cachePulledAt">—</span></div>
-        <div class="cache-row"><span class="k">数据概览</span><span class="v" id="cacheCounts">—</span></div>
-        <div class="cache-row"><span class="k">构建版本</span><span class="v" id="buildVer">—</span></div>
-      </div>
-      <div class="btn-row">
-        <button class="btn small" onclick="pullGh()">拉取最新到本地</button>
-        <button class="btn ghost small" onclick="pushGh()">上传本机数据</button>
-      </div>
-      <div class="btn-row tight">
-        <button class="btn ghost small" onclick="exportBackup()">⬇️ 导出备份</button>
-        <button class="btn ghost small" onclick="pickImportFile()">⬆️ 导入备份</button>
-        <button class="btn ghost small" onclick="checkUpdate(this)">🔄 检查更新</button>
-      </div>
-      <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="onImportFile(event)">
-      <div class="sync-state">导出把文字数据存成 JSON 文件（照片不含在内，仍以云端文件为准）</div>
-      <h3 class="sync-sub-title">🔑 GitHub 同步 Token</h3>
-      <div class="cache-badge warn" id="ghTokenBadge">Token 未配置</div>
-      <input type="password" id="ghTokenIpt" placeholder="粘贴 GitHub Token（github_pat_ 开头）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%">
-      <div class="btn-row tight">
-        <button class="btn small" onclick="saveGhToken()">保存并验证</button>
-        <button class="btn small ghost" onclick="verifyGhToken()">测试</button>
-        <button class="btn small ghost danger" onclick="askClearGhToken()">清除</button>
-      </div>
-      <div class="sync-state" id="ghTokenFp" style="word-break:break-all"></div>
-      <div class="sync-state">Token 仅保存在本机浏览器（localStorage），不会写入代码仓库；重新生成后在此更新即可</div>
-      <div class="sync-state" id="syncState"></div>
-    </div>
-    <div class="card">
-      <details class="adv">
-        <summary>⚙️ 高级设置</summary>
-        <div class="adv-body">
-          <h3>🔗 数据仓库</h3>
-          <div class="inline-composer mb10">
-            <input type="text" id="repoOwner" placeholder="GitHub 用户名 / 组织" maxlength="60" autocomplete="off">
-            <input type="text" id="repoName" placeholder="仓库名" maxlength="80" autocomplete="off">
-          </div>
-          <div class="inline-composer mb10">
-            <input type="text" id="repoBranch" placeholder="分支（留空 = 默认分支）" maxlength="80" autocomplete="off">
-            <button class="btn small" onclick="saveRepoCfg()">保存</button>
-          </div>
-          <div class="btn-row tight">
-            <button class="btn ghost small" onclick="verifyRepoCfg()">测试连接</button>
-            <button class="btn ghost small" onclick="resetRepoCfg()">恢复默认仓库</button>
-          </div>
-          <div class="sync-state" id="repoCfgState"></div>
-          <p class="tips">换仓库会清掉旧仓库的 SHA 标记并停止自动上传，确认后到「数据与备份」里点「拉取最新到本地」。改动前建议先导出备份。</p>
-          <h3>📦 照片缓存与回收</h3>
-          <div class="cache-rows">
-            <div class="cache-row"><span class="k">照片缓存</span><span class="v" id="photoCacheInfo">—</span></div>
-            <div class="cache-row"><span class="k">云端待回收照片</span><span class="v" id="orphanInfo">—</span></div>
-          </div>
-          <div class="btn-row tight">
-            <button class="btn ghost small" onclick="clearPhotoCache()">清理照片缓存</button>
-            <button class="btn ghost small" onclick="gcOrphans()">回收旧照片</button>
-          </div>
+    <div class="st-pane on" data-stab="who">
+      <div class="card">
+        <h2>💑 我们是谁</h2>
+        <div class="inline-composer mb10">
+          <input type="text" id="whoName1" placeholder="我的名字" maxlength="10">
+          <input type="text" id="whoName2" placeholder="TA 的名字" maxlength="10">
         </div>
-      </details>
+        <div class="inline-composer mb10">
+          <input type="date" id="whoAnn" readonly onclick="openDatePicker('whoAnn')" title="在一起的日子">
+          <button class="btn small" onclick="saveWho()">保存</button>
+        </div>
+        <div class="who-bd-row">
+          <span class="bd-label">🎂 我的生日</span>
+          <input type="date" id="whoBd1" readonly onclick="openDatePicker('whoBd1')">
+        </div>
+        <div class="bd-cur" id="whoBd1Cur"></div>
+        <div class="who-bd-row">
+          <span class="bd-label">🎂 TA 的生日</span>
+          <input type="date" id="whoBd2" readonly onclick="openDatePicker('whoBd2')">
+        </div>
+        <div class="bd-cur" id="whoBd2Cur"></div>
+        <div class="who-me-row">
+          <span class="bd-label">这台设备属于</span>
+          <span class="tag-picker" id="whoMePicker"></span>
+        </div>
+        <p class="tips">生日按公历选择，保存时自动换算成农历；清空日期后保存即可删除。</p>
+      </div>
     </div>
-    <div class="card">
-      <h2>🔔 消息通知</h2>
-      <div class="cache-badge" id="notifyBadge">未开启</div>
-      <div class="notify-rows">
-        <div class="cache-row"><span class="k">本机身份</span><span class="v" id="notifyWho">—</span></div>
-        <div class="cache-row"><span class="k">通知通道</span><span class="v" id="notifyChannel">—</span></div>
+    <div class="st-pane" data-stab="cloud">
+      <div class="card">
+        <div class="cloud-head">
+          <h2>☁️ 云端同步</h2>
+          <span class="cache-badge warn" id="cloudBadge">未连接</span>
+        </div>
+        <div class="cloud-next todo" id="cloudNext">连接同一个私有仓库，两台设备的数据会自动合并。</div>
+        <div class="cloud-steps" id="cloudChecklist"></div>
+        <div class="cloud-actions" id="cloudActions"></div>
+        <div class="cloud-meta" id="repoCfgState"></div>
+        <div class="sync-state" id="syncState" hidden></div>
+        <details class="adv cloud-more">
+          <summary>高级操作</summary>
+          <div class="adv-body">
+            <div class="btn-row tight">
+              <button class="btn small ghost" onclick="pullGh()">拉取最新到本地</button>
+              <button class="btn small ghost" onclick="pushGh()">上传本机数据</button>
+            </div>
+            <p class="tips">日常点「立即同步」即可；这里用于手动强制拉取或上传。</p>
+          </div>
+        </details>
       </div>
-      <div class="btn-row tight">
-        <button class="btn small" id="notifyBtn" onclick="enablePush()">开启浏览器通知</button>
-        <button class="btn ghost small" onclick="disablePush()">关闭</button>
-        <button class="btn ghost small" onclick="diagnosePush()">诊断</button>
-      </div>
-      <p class="tips" id="notifyTips">开启后，TA 更新内容时这台设备会收到系统通知。iPhone 需先把本站「添加到主屏幕」，并从主屏幕图标打开本页。</p>
-      <pre class="tips" id="notifyDiag" style="display:none;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.5"></pre>
     </div>
-    <div class="card">
-      <h2>✨ 动效</h2>
-      <div class="motion-row" id="motionRow">
-        <button class="chip" data-m="rich" onclick="setMotion('rich')">丰富</button>
-        <button class="chip" data-m="less" onclick="setMotion('less')">克制</button>
-        <button class="chip" data-m="off" onclick="setMotion('off')">关闭</button>
+    <div class="st-pane" data-stab="data">
+      <div class="card">
+        <h2>💾 数据与备份</h2>
+        <div class="cache-badge ok" id="cacheState">本地数据已就绪</div>
+        <div class="cache-rows">
+          <div class="cache-row"><span class="k">本地缓存时间</span><span class="v" id="cacheSavedAt">—</span></div>
+          <div class="cache-row"><span class="k">最近拉取云端</span><span class="v" id="cachePulledAt">—</span></div>
+          <div class="cache-row"><span class="k">数据概览</span><span class="v" id="cacheCounts">—</span></div>
+          <div class="cache-row"><span class="k">构建版本</span><span class="v" id="buildVer">—</span></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn small ghost" onclick="exportBackup()">⬇️ 导出备份</button>
+          <button class="btn small ghost" onclick="pickImportFile()">⬆️ 导入备份</button>
+          <button class="btn small ghost" onclick="checkUpdate(this)">🔄 检查更新</button>
+        </div>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="onImportFile(event)">
+        <p class="tips">导出为 JSON 文字数据（不含照片，照片仍以云端仓库为准）。</p>
+        <details class="adv" style="margin-top:10px">
+          <summary>🧷 自动快照（最多 3 份，仅本机）</summary>
+          <div class="adv-body"><div id="snapList"></div></div>
+        </details>
+        <details class="adv" style="margin-top:10px">
+          <summary>⚠️ 清空与危险操作</summary>
+          <div class="adv-body">
+            <div class="btn-row tight">
+              <button class="btn small ghost danger" onclick="askClearLocalData()">清空本机数据并重拉</button>
+              <button class="btn small ghost danger" onclick="askClearCloudConfig()">清空仓库与 Token 配置</button>
+            </div>
+            <p class="tips">两者执行前都会自动留一份快照；「清空配置」不会删除云端数据或本机缓存。</p>
+            <h3>📦 照片缓存与回收</h3>
+            <div class="cache-rows">
+              <div class="cache-row"><span class="k">照片缓存</span><span class="v" id="photoCacheInfo">—</span></div>
+              <div class="cache-row"><span class="k">云端待回收照片</span><span class="v" id="orphanInfo">—</span></div>
+            </div>
+            <div class="btn-row tight">
+              <button class="btn ghost small" onclick="clearPhotoCache()">清理照片缓存</button>
+              <button class="btn ghost small" onclick="gcOrphans()">回收旧照片</button>
+            </div>
+          </div>
+        </details>
       </div>
-      <p class="tips" id="motionSysTip" style="display:none"></p>
-      <p class="tips">「克制」只关掉光斑这类氛围动画；「关闭」等同于系统「减弱动态效果」，页面切换与弹层也不再动画。没选过时默认跟随系统偏好；选过之后以你的选择为准。</p>
+    </div>
+    <div class="st-pane" data-stab="notify">
+      <div class="card" id="installGuide" style="display:none">
+        <h2>📲 添加到主屏幕</h2>
+        <div class="sync-state" id="installGuideSteps"></div>
+        <div class="btn-row tight">
+          <button class="btn small ghost" onclick="dismissInstallGuide()">已添加，不再提示</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>🔔 消息通知</h2>
+        <div class="cache-badge" id="notifyBadge">未开启</div>
+        <div class="notify-rows">
+          <div class="cache-row"><span class="k">本机身份</span><span class="v" id="notifyWho">—</span></div>
+          <div class="cache-row"><span class="k">通知通道</span><span class="v" id="notifyChannel">—</span></div>
+        </div>
+        <div class="btn-row tight">
+          <button class="btn small" id="notifyBtn" onclick="enablePush()">开启浏览器通知</button>
+          <button class="btn ghost small" onclick="disablePush()">关闭</button>
+          <button class="btn ghost small" onclick="diagnosePush()">诊断</button>
+        </div>
+        <p class="tips" id="notifyTips">开启后，TA 更新内容时这台设备会收到系统通知。iPhone 需先把本站「添加到主屏幕」，并从主屏幕图标打开本页。</p>
+        <pre class="tips" id="notifyDiag" style="display:none;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.5"></pre>
+      </div>
+    </div>
+    <div class="st-pane" data-stab="look">
+      <div class="card">
+        <h2>✨ 动效</h2>
+        <div class="motion-row" id="motionRow">
+          <button class="chip" data-m="rich" onclick="setMotion('rich')">丰富</button>
+          <button class="chip" data-m="less" onclick="setMotion('less')">克制</button>
+          <button class="chip" data-m="off" onclick="setMotion('off')">关闭</button>
+        </div>
+        <p class="tips" id="motionSysTip" style="display:none"></p>
+        <p class="tips">「克制」只关掉光斑这类氛围动画；「关闭」等同于系统「减弱动态效果」。没选过时默认跟随系统偏好。</p>
+      </div>
     </div>
   </section>
 </main>
@@ -1658,7 +1765,92 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     </div>
   </div>
 </div>
-<!-- 撤销提示条：删除后短时间内可反悔 -->
+<!-- 切换数据空间：用新空间的云端/本机缓存数据，或带上当前数据迁移合并 -->
+<div id="swMask" onclick="spaceSwitchMaskClick(event)">
+  <div id="swPanel" role="dialog" aria-modal="true" aria-label="切换数据空间">
+    <div id="swTitle">切换数据空间</div>
+    <div id="swBody"></div>
+    <div class="sw-btns">
+      <button class="btn small" id="swUseTarget" onclick="confirmSpaceSwitch('target')">使用新空间数据</button>
+      <button class="btn small ghost" id="swCopyData" onclick="confirmSpaceSwitch('copy')">带上当前数据并合并</button>
+      <button class="btn small ghost" onclick="cancelSpaceSwitch()">取消</button>
+    </div>
+  </div>
+</div>
+<!-- 连接云端配置：仓库 + Token 合一，联网预检通过才写入本机 -->
+<div id="cloudMask" onclick="cloudSheetMaskClick(event)"></div>
+<div id="cloudPanel" role="dialog" aria-modal="true" aria-label="连接云端">
+  <div class="cs-head"><b>☁️ 连接云端</b><button type="button" class="cs-x" onclick="closeCloudSheet()" aria-label="关闭">✕</button></div>
+  <div class="cs-body">
+    <div class="cs-label">数据仓库 <span>私有仓库；填 owner/repo 或粘贴链接</span></div>
+    <input type="text" id="repoInput" class="cs-input" placeholder="例如 owner/couple-data-private" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="cs-hint" id="repoInputHint"></div>
+    <div class="cs-label">GitHub Token <span>只保存在本机，不会上传</span></div>
+    <div class="cs-token-row">
+      <input type="password" id="ghTokenIpt" class="cs-input" placeholder="粘贴 GitHub Token（github_pat_ 开头）" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" class="btn small ghost cs-eye" id="ghTokenEye" onclick="toggleTokenVisible()">显示</button>
+    </div>
+    <div class="cs-hint" id="ghTokenFp"></div>
+    <details class="adv cs-adv cloud-help">
+      <summary>怎么创建 Token？</summary>
+      <div class="adv-body">
+        <div class="cs-hint">Fine-grained token，只授权这个仓库的 Contents 读写即可。</div>
+        <ol>
+          <li>GitHub 右上角头像 → Settings → Developer settings</li>
+          <li>Personal access tokens → Fine-grained tokens → Generate new token</li>
+          <li>Repository access 选 Only select repositories → 选中数据仓库</li>
+          <li>Repository permissions → Contents 选 Read and write（Metadata 自动只读）</li>
+          <li>生成后复制以 github_pat_ 开头的 Token，粘贴到上面</li>
+        </ol>
+      </div>
+    </details>
+    <details class="adv cs-adv">
+      <summary>高级：分支名（可留空）</summary>
+      <div class="adv-body">
+        <input type="text" id="repoBranch" class="cs-input" placeholder="留空 = 仓库默认分支" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="cs-hint">不填就是默认分支，一般是 main。不同分支的数据互不影响。</div>
+      </div>
+    </details>
+    <div class="cloud-progress" id="cloudProgress" style="display:none"></div>
+    <div class="cloud-error" id="cloudError" style="display:none"></div>
+    <div class="cs-btns">
+      <button type="button" class="btn small" id="cloudSaveBtn" onclick="saveCloudConfig()">保存并预检</button>
+      <button type="button" class="btn small ghost" onclick="closeCloudSheet()">取消</button>
+    </div>
+    <div class="cs-secondary">
+      <button type="button" class="cs-link" onclick="openPairSheet()">配对给 TA</button>·
+      <button type="button" class="cs-link" onclick="openImportPair()">导入配对码</button>
+    </div>
+  </div>
+</div>
+<!-- 配对码：复制给 TA 导入同一数据仓库（内含 Token，注意保密） -->
+<div id="pairMask" onclick="pairMaskClick(event)"></div>
+<div id="pairPanel" role="dialog" aria-modal="true" aria-label="配对给 TA">
+  <div class="cs-head"><b>🔗 配对给 TA</b><button type="button" class="cs-x" onclick="closePairSheet()" aria-label="关闭">✕</button></div>
+  <div class="cs-body">
+    <textarea id="pairCodeText" class="cs-code" rows="4" readonly aria-label="配对码"></textarea>
+    <div class="cloud-warn">配对码里包含本机 Token：只发给信任的 TA。TA 导入后填入配置，点「保存并预检」即可连上同一个数据仓库。</div>
+    <div class="cs-btns">
+      <button type="button" class="btn small" id="pairCodeCopyBtn" onclick="copyPairCode()">复制配对码</button>
+      <button type="button" class="btn small ghost" onclick="closePairSheet()">关闭</button>
+    </div>
+  </div>
+</div>
+<!-- 导入配对码：解析后填入连接弹层，仍需联网预检后保存 -->
+<div id="importMask" onclick="importSheetMaskClick(event)"></div>
+<div id="importPanel" role="dialog" aria-modal="true" aria-label="导入配对码">
+  <div class="cs-head"><b>📥 导入配对码</b><button type="button" class="cs-x" onclick="closeImportPair()" aria-label="关闭">✕</button></div>
+  <div class="cs-body">
+    <textarea id="pairImportInput" class="cs-code" rows="4" placeholder="粘贴 TA 发来的配对码（CQS1. 开头）" aria-label="配对码"></textarea>
+    <div class="cloud-error" id="importError" style="display:none"></div>
+    <div class="cloud-warn">下一步会把这些信息填进配置弹层；点「保存并预检」通过后才会生效。</div>
+    <div class="cs-btns">
+      <button type="button" class="btn small" onclick="importPairCode()">下一步</button>
+      <button type="button" class="btn small ghost" onclick="closeImportPair()">取消</button>
+    </div>
+  </div>
+</div>
+<!-- 撤销提示条：删除后可反悔 -->
 <div id="undoToast"><span id="undoMsg"></span><button class="undo-btn" onclick="undoAction()">撤销</button></div>
 <!-- 时间线动作面板：长按记录或点 ⋯ 呼出（编辑 / 复制 / 删除） -->
 <div id="asMask" onclick="closeActionSheet(event)"></div>

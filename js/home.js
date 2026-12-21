@@ -366,7 +366,7 @@ function renderHomePeriod() {
   const recAuthor = (ps.find(x => x.author) || {}).author || '';
   let isRecorder = false;
   if (recAuthor) isRecorder = recAuthor === myName();
-  else { try { isRecorder = localStorage.getItem('couplePeriodRecorder') === '1'; } catch (e) { isRecorder = false; } }
+  else { try { isRecorder = localStorage.getItem(scopedKey('couplePeriodRecorder')) === '1'; } catch (e) { isRecorder = false; } }
   /* ---- 对方端：关怀卡（不暴露细节天数区间，只给「怎么对待 TA」） ---- */
   if (!isRecorder) {
     const nx = nextPeriod();

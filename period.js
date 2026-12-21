@@ -11,7 +11,7 @@ function invalidatePeriods() { _periodsCache = null; }
 const validPeriods = () => _periodsCache || (_periodsCache = (S.periods || []).filter(p => p && !p.deleted && p.start).sort((a, b) => a.start < b.start ? 1 : -1));
 // 本机是否亲手记过经期：老记录没有 author 字段时，首页靠它区分「管理态 / 关怀卡」。
 // 认不出记录人时一律按关心方显示（2026-12-08 修的 bug：旧回退把男方判成了录入方）
-const PERIOD_REC_KEY = 'couplePeriodRecorder';
+const PERIOD_REC_KEY = scopedKey('couplePeriodRecorder');
 function markPeriodRecorded() { try { localStorage.setItem(PERIOD_REC_KEY, '1'); } catch (e) {} }
 function periodRecorderClaimed() { try { return localStorage.getItem(PERIOD_REC_KEY) === '1'; } catch (e) { return false; } }
 function claimPeriodRecorder() {
