@@ -300,6 +300,25 @@ async function diagnosePush() {
   show();
 }
 
+// 复制诊断结果（给技术支持/排查用）；没有诊断结果时提示先运行诊断
+function copyNotifyDiag() {
+  const box = $('notifyDiag');
+  const text = box && box.textContent ? box.textContent : '';
+  if (!text) { toast('还没有诊断结果：先点「运行诊断」'); return; }
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(ok ? '诊断信息已复制' : '复制失败，请长按诊断内容手动复制');
+    } catch (e) { toast('复制失败，请长按诊断内容手动复制'); }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('诊断信息已复制')).catch(fallback);
+  } else fallback();
+}
 // 渲染通知卡片状态
 function renderNotifyState() {
   const badge = $('notifyBadge');
@@ -317,11 +336,19 @@ function renderNotifyState() {
 
   if (!badge) return;
 
-  if (btn) btn.style.display = '';
+  const offBtn = $('notifyOffBtn');
+  const showMain = (show, label, onClick) => {
+    if (!btn) return;
+    btn.style.display = show ? '' : 'none';
+    if (label) btn.textContent = label;
+    btn.onclick = show && typeof onClick === 'function' ? onClick : null;
+  };
+  const showOff = (show) => { if (offBtn) offBtn.style.display = show ? '' : 'none'; };
 
   if (!pushSupported()) {
     badge.className = 'cache-badge warn';
     badge.textContent = '此环境不支持浏览器通知';
+    showMain(false); showOff(false);
     if (tips) tips.textContent = android
       ? '当前浏览器不支持通知。请用 Chrome 打开本站，或安装 ntfy App 订阅提醒作为替代。'
       : 'iPhone 需先「分享 → 添加到主屏幕」，再从主屏幕图标打开本页，才能开启通知。';
@@ -331,6 +358,7 @@ function renderNotifyState() {
   if (!isStandalone()) {
     badge.className = 'cache-badge warn';
     badge.textContent = '请先添加到主屏幕';
+    showMain(false); showOff(false);
     if (tips) tips.textContent = android
       ? '请把本站「添加到主屏幕」，之后从桌面图标打开再开启通知。这样点通知会直接进 App，不会跳浏览器。'
       : 'iPhone 上请点 Safari 的「分享 → 添加到主屏幕」，之后从桌面图标打开本页再开启通知。';
@@ -340,18 +368,25 @@ function renderNotifyState() {
   if (perm === 'granted') {
     badge.className = 'cache-badge ok';
     badge.textContent = '✅ 通知已开启';
+    showMain(false); showOff(true);
     if (tips) tips.textContent = android
       ? 'TA 更新内容时，这台设备会收到系统通知；点通知会直接打开桌面上的小站 App。'
       : 'TA 更新内容时，这台设备会收到系统通知；点通知可直接打开小站。';
   } else if (perm === 'denied') {
     badge.className = 'cache-badge warn';
     badge.textContent = '通知权限被拒绝';
+    showMain(true, '如何重新开启', () => {
+      toast(android ? '请到「设置 → 应用 → 情侣小站 → 通知」里允许后，回到本页重新开启。' : '请到 iPhone「设置 → 通知 → 情侣小站」里允许后，回到本页重新开启。', 6000);
+    });
+    showOff(false);
     if (tips) tips.textContent = android
       ? '请到「设置 → 应用 → 情侣小站 → 通知」里允许，再回来点开启。'
       : '请到 iPhone「设置 → 通知 → 情侣小站」里手动允许，再回来点开启。';
   } else {
     badge.className = 'cache-badge';
     badge.textContent = '尚未开启';
+    showMain(true, '开启浏览器通知', () => enablePush());
+    showOff(false);
   }
 }
 /* ---- 「我们是谁」编辑：名字 / 在一起的日子 / 农历生日 / 本机身份 ---- */
@@ -384,6 +419,7 @@ function saveWho() {
   S.birthday1 = cvt('whoBd1');
   S.birthday2 = cvt('whoBd2');
   commit(); // 全量重渲染：首页倒计时 / 时间线作者标色都依赖这些字段
+  if (typeof markWhoClean === 'function') markWhoClean('已保存 ✓');
   toast('已保存 💑');
 }
 // 设置页「照片缓存」行：张数 / 占用（IndexedDB 不可用时显示不可用）
@@ -404,26 +440,22 @@ function renderSyncState() {
   // 否则在设置页内保存/清除 Token 后，顶部会一直停留在「未配置 Token」
   if (typeof renderSyncSummary === 'function') renderSyncSummary();
   if (typeof renderCloudState === 'function') renderCloudState();
+  if (typeof refreshCacheUI === 'function') refreshCacheUI();
   const el = $('syncState');
   if (el) {
     const cfg = ghCfg();
-    // 配置不全时优先提示缺哪一项，避免把「没配好」误报成「网络离线」
-    if (!cfg.owner || !cfg.repo) { el.textContent = '还没连接云端：点下方「连接云端」，按提示完成预检后保存'; el.classList.remove('err'); }
-    else if (!cfg.token) { el.textContent = '还缺 GitHub Token：点下方「修改配置」粘贴后预检保存'; el.classList.remove('err'); }
-    else if (S.syncError) {
-      // 完整错误只放这里（header 只放一句概括），并带上「怎么修」的建议
+    let msg = '', err = false;
+    // 顶部状态条 + 云端清单已经说清「未连接/缺 Token」；这里只放完整错误原因与处理建议，不重复正常或未配置状态
+    if (cloudReady() && S.syncError) {
+      err = true;
       const hint = S.syncError.indexOf('Token') >= 0 ? ' —— 点「修改配置」重新粘贴 Token 并预检'
         : (S.syncError.indexOf('权限') >= 0 ? ' —— 确认 Token 对该仓库的 Contents 有读写权限（Repository permissions → Contents: Read and write）'
         : ' —— 点「立即同步」可手动重试');
-      el.textContent = '同步异常：' + S.syncError + hint;
-      el.classList.add('err');
-    } else {
-      el.classList.remove('err');
-      const parts = [];
-      if (S.lastSyncAt) parts.push('上次上传：' + new Date(S.lastSyncAt).toLocaleString());
-      if (meta.lastPullAt) parts.push('上次拉取：' + new Date(meta.lastPullAt).toLocaleString());
-      el.textContent = parts.length ? parts.join(' · ') : '配置已保存，等待首次同步';
+      msg = '同步异常：' + S.syncError + hint;
     }
+    el.hidden = !msg;
+    el.textContent = msg;
+    el.classList.toggle('err', err);
   }
   renderSyncBar();
   renderSetupHint();
@@ -463,10 +495,10 @@ function renderSyncBar() {
   if (!show) return;
   txt.textContent = msg;
   act.textContent = label;
-  act.onclick = label === '去设置' ? () => go('settings', null, 'l') : (label === '知道了' ? () => dismissSyncBar() : () => syncNow());
+  act.onclick = label === '去设置' ? () => { if (typeof openSettingsTab === 'function') openSettingsTab('cloud'); else go('settings', null, 'l'); } : (label === '知道了' ? () => dismissSyncBar() : () => syncNow());
 }
 async function syncNow() {
-  if (!cloudReady()) { toast('先到「设置 → 云端同步」完成仓库与 Token 配置 🔑'); go('settings', null, 'l'); return; }
+  if (!cloudReady()) { toast('先到「设置 → 云端同步」完成仓库与 Token 配置 🔑'); if (typeof openSettingsTab === 'function') openSettingsTab('cloud'); else go('settings', null, 'l'); return; }
   if (syncing || pulling) { toast('正在同步，稍等一下…'); return; }
   if (meta.pendingPush) { const ok = await flushPush(); if (!ok) { renderSyncBar(); return; } }
   const r = await pullLatest({ silent: false });

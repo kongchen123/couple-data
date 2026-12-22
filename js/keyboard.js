@@ -30,6 +30,29 @@
 // 提示跟随新 SW 的真实生命周期：正在下载 → 已下载切换中 → 就绪刷新；toast 持续到刷新/失败，
 // 不再 2 秒就消失让人以为没反应。
 let swUpdateApplying = false; // 手动检查确认有新版本：即使本次是首次安装（之前无 controller）也允许刷新
+// 构建版本展示：前端代码版本（APP_BUILD）与当前接管页面的 SW 版本对比，不一致提示重开 App
+function updateBuildInfo() {
+  const el = document.getElementById('buildVer');
+  if (el) el.textContent = (typeof APP_BUILD !== 'undefined' && APP_BUILD) ? APP_BUILD : '—';
+  const warn = document.getElementById('buildWarn');
+  if (!warn) return;
+  const page = String((typeof APP_BUILD !== 'undefined' && APP_BUILD) || '').replace(/^v-/, '');
+  const sw = String(window.__SW_VERSION || '').replace(/^v-/, '');
+  const mismatch = !!(page && sw && page !== sw);
+  warn.style.display = mismatch ? '' : 'none';
+  warn.textContent = mismatch ? '页面与离线缓存版本不一致，请完全关闭后重新打开本应用（或强制刷新页面）。' : '';
+}
+function markUpdateCheckedAt() {
+  try { localStorage.setItem('coupleUpdateCheckedAt', String(Date.now())); } catch (e) {}
+  renderUpdateCheckedAt();
+}
+function renderUpdateCheckedAt() {
+  const el = document.getElementById('updateCheckedAt');
+  if (!el) return;
+  let at = 0;
+  try { at = Number(localStorage.getItem('coupleUpdateCheckedAt') || 0) || 0; } catch (e) {}
+  el.textContent = at ? '上次检查更新：' + new Date(at).toLocaleString() : '还没有手动检查过更新（App 会自动静默检查新版本）';
+}
 function checkUpdate(btn) {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') { toast('当前环境不支持自动更新检查'); return; }
   if (btn && btn.disabled) return;
@@ -63,6 +86,7 @@ function checkUpdate(btn) {
     const oldActive = reg.active;
     toast('正在检查更新…');
     reg.update().then(() => {
+      markUpdateCheckedAt();
       const nw = reg.installing || reg.waiting;
       if (nw) { followNewWorker(nw); return; }
       if (reg.active && reg.active !== oldActive) {
@@ -88,7 +112,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // controllerchange；此时页面本身就是刚从网络拿到的最新资源，不需要再整页刷新一次。
   let hadController = !!navigator.serviceWorker.controller;
   // 展示构建版本（设置 → 数据与备份 → 构建版本），来自 sw.js 的 VERSION
-  const setBuildVer = (v) => { const el = document.getElementById('buildVer'); if (el && v) el.textContent = v; };
+  const setBuildVer = (v) => { window.__SW_VERSION = v || ''; try { updateBuildInfo(); } catch (e) {} };
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'version') setBuildVer(e.data.v);
   });
@@ -110,4 +134,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       })
       .catch(e => console.warn('Service Worker 注册失败：', e));
   });
-}
+}
+// 初始化构建版本与上次检查时间展示
+try { updateBuildInfo(); renderUpdateCheckedAt(); } catch (e) {}

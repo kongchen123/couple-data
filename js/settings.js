@@ -9,8 +9,12 @@ let cloudPrecheck = null; // 当前会话最近一次预检结果（同时按 sl
 let cloudBusy = false;
 let swPending = null;
 let cloudDraft = null; // 配置弹层草稿：关闭不丢；保存成功或清空配置后重置
-let settingsTab = 'who'; // 设置页分区：who / cloud / data / notify / look
 const SETTINGS_TABS = ['who', 'cloud', 'data', 'notify', 'look'];
+const SETTINGS_TAB_KEY = 'coupleSettingsTab';
+let settingsTab = 'who'; // 设置页分区：who / cloud / data / notify / look
+try { const savedTab = localStorage.getItem(SETTINGS_TAB_KEY); if (SETTINGS_TABS.indexOf(savedTab) >= 0) settingsTab = savedTab; } catch (e) {}
+let whoDirty = false;
+const THEME_KEY = 'coupleTheme';
 // 仓库输入解析：支持 owner/repo、owner / repo、github.com/owner/repo、完整仓库链接
 function parseRepoRef(s) {
   let x = String(s == null ? '' : s).trim();
@@ -33,13 +37,13 @@ function cloudFields() {
   };
 }
 function validateCloudFields(f) {
-  if (f.rawRepo && (!f.owner || !f.repo)) return '数据仓库格式不对：请填 owner/repo（例如 kongchen123/couple-data-private）或 GitHub 仓库链接';
-  if (!f.owner || !f.repo) return '请填写数据仓库（owner/repo）';
-  if (!/^[A-Za-z0-9_.-]+$/.test(f.owner) || !/^[A-Za-z0-9_.-]+$/.test(f.repo)) return '用户名/仓库名只能包含字母、数字、. _ -';
-  if (f.branch && !/^[A-Za-z0-9_./-]+$/.test(f.branch)) return '分支名只能包含字母、数字、. _ - /';
-  if (!f.token) return '还需要 GitHub Token：展开「怎么创建 Token」查看步骤';
-  if (!/^(github_pat_|ghp_)/.test(f.token)) return 'Token 格式不对：应以 github_pat_ 开头（或旧版 ghp_）';
-  return '';
+  if (f.rawRepo && (!f.owner || !f.repo)) return { field: 'repoInput', msg: '数据仓库格式不对：请填 owner/repo（例如 kongchen123/couple-data-private）或 GitHub 仓库链接' };
+  if (!f.owner || !f.repo) return { field: 'repoInput', msg: '请填写数据仓库（owner/repo）' };
+  if (!/^[A-Za-z0-9_.-]+$/.test(f.owner) || !/^[A-Za-z0-9_.-]+$/.test(f.repo)) return { field: 'repoInput', msg: '用户名/仓库名只能包含字母、数字、. _ -' };
+  if (f.branch && !/^[A-Za-z0-9_./-]+$/.test(f.branch)) return { field: 'repoBranch', msg: '分支名只能包含字母、数字、. _ - /' };
+  if (!f.token) return { field: 'ghTokenIpt', msg: '还需要 GitHub Token：展开「怎么创建 Token」查看步骤' };
+  if (!/^(github_pat_|ghp_)/.test(f.token)) return { field: 'ghTokenIpt', msg: 'Token 格式不对：应以 github_pat_ 开头（或旧版 ghp_）' };
+  return null;
 }
 function loadSavedPrecheck(slug) {
   if (cloudPrecheck && cloudPrecheck.slug === slug) return cloudPrecheck;
@@ -64,7 +68,7 @@ async function ghApiJson(url, token) {
 }
 // 预检：只读请求（不写任何仓库/本机配置），区分 Token 无效、仓库不可见、分支不存在、Contents 权限不足等
 async function precheckCloud(f, onStep) {
-  const res = { at: Date.now(), ok: false, slug: scopeSlugOf(f), label: scopeLabelOf(f), steps: [], blocks: [], warnings: [], network: false, cloudFile: null, repoInfo: null, defaultBranch: '' };
+  const res = { at: Date.now(), ok: false, slug: scopeSlugOf(f), label: scopeLabelOf(f), steps: [], blocks: [], warnings: [], network: false, cloudFile: null, repoInfo: null, defaultBranch: '', field: null, fieldMsg: '' };
   const notify = () => { try { if (typeof onStep === 'function') onStep(res.steps.slice()); } catch (e) {} };
   const step = (k, state, label) => { res.steps.push({ k: k, state: state, label: label }); notify(); };
   const repoUrl = `${GH_API}/repos/${encodeURIComponent(f.owner)}/${encodeURIComponent(f.repo)}`;
@@ -79,6 +83,7 @@ async function precheckCloud(f, onStep) {
   }
   if (rr.status === 401) {
     step('token', 'fail', 'Token 无效（401）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无效（401）：可能已过期、被撤销或粘贴不完整';
     res.blocks.push('Token 无效（401）：可能已过期、被撤销或粘贴不完整，请到 GitHub 重新生成后粘贴');
     return res;
   }
@@ -90,11 +95,13 @@ async function precheckCloud(f, onStep) {
   step('token', 'ok', 'Token 已通过 GitHub 鉴权');
   if (rr.status === 404) {
     step('repo', 'fail', '仓库不存在或 Token 无权访问（404）');
+    res.field = 'repoInput'; res.fieldMsg = '仓库不存在或 Token 无权访问（404）：确认 owner/repo 拼写';
     res.blocks.push('找不到仓库 ' + f.owner + '/' + f.repo + '：确认拼写，并确认 Token 的 Repository access 已选中该仓库');
     return res;
   }
   if (rr.status === 403) {
     step('repo', 'fail', '无权访问仓库（403）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无权访问该仓库（403）：检查 Repository access 是否勾选此仓库';
     res.blocks.push('Token 无权访问仓库（403）：请在 Token 设置里选中该仓库，并授予 Contents 读写权限');
     return res;
   }
@@ -132,11 +139,13 @@ async function precheckCloud(f, onStep) {
     }
     if (br.status === 404) {
       step('branch', 'fail', '分支不存在：' + f.branch);
+      res.field = 'repoBranch'; res.fieldMsg = '分支不存在：' + f.branch + '（留空则使用默认分支）';
       res.blocks.push('分支不存在：' + f.branch + '（留空则使用默认分支）');
       return res;
     }
     if (br.status === 401) {
       step('branch', 'fail', 'Token 无效（401）');
+      res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无效（401）：检查分支时被拒绝';
       res.blocks.push('检查分支时 Token 被拒绝（401），请重新生成 Token');
       return res;
     }
@@ -161,11 +170,13 @@ async function precheckCloud(f, onStep) {
   }
   if (cr.status === 401) {
     step('file', 'fail', 'Token 无效（401）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无效（401）：读取云端数据时被拒绝';
     res.blocks.push('读取仓库目录时 Token 被拒绝（401），请重新生成 Token');
     return res;
   }
   if (cr.status === 403) {
     step('file', 'fail', 'Contents 权限不足（403）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 缺少 Contents 读取权限（403）：请设为 Read and write';
     res.blocks.push('Token 没有读取仓库 Contents 的权限（403）：请在 Token 的 Repository permissions 中把 Contents 设为 Read and write');
     return res;
   }
@@ -195,9 +206,9 @@ async function saveCloudConfig() {
   const f = cloudFields();
   if (!f.token) f.token = old.token || '';
   const err = validateCloudFields(f);
-  if (err) { setCloudError(err); toast(err, 4800); return; }
+  if (err) { setCloudFieldError(err.field, err.msg); setCloudError(''); toast(err.msg, 4800); return; }
   cloudBusy = true;
-  setCloudError('');
+  setCloudError(''); setCloudFieldError('', '');
   syncCloudDraft();
   setCloudSaveBusy(true);
   renderCloudProgress([], false);
@@ -211,8 +222,14 @@ async function saveCloudConfig() {
   renderCloudProgress((res && res.steps) || [], true);
   savePrecheck(res);
   renderCloudState();
-  if (res.network) { setCloudError(((res.blocks && res.blocks[0]) || '网络异常，预检未完成')); return; }
-  if (!res.ok) { setCloudError('预检未通过：' + ((res.blocks && res.blocks[0]) || '请检查后重试')); return; }
+  if (res.network) { setCloudFieldError('', ''); setCloudError(((res.blocks && res.blocks[0]) || '网络异常，预检未完成')); return; }
+  if (!res.ok) {
+    const msg = (res.blocks && res.blocks[0]) || '请检查后重试';
+    setCloudFieldError(res.field || '', res.fieldMsg || '');
+    setCloudError('预检未通过：' + msg);
+    return;
+  }
+  setCloudFieldError('', '');
   setCloudError('');
   applyCloudConfig(f, res);
 }
@@ -310,7 +327,7 @@ function renderSnapshots() {
 function restoreSnapshot(i) {
   const snap = snapshotList()[i];
   if (!snap || !snap.payload) { toast('快照不存在'); return; }
-  askConfirm('恢复「' + (snap.label || '自动备份') + '」（' + fmtTimeShort(snap.at) + '）？\n\n恢复按条目 id 合并：两边都有时保留更新时间较新的那条，不会覆盖云端更新的数据。', () => {
+  askConfirm('恢复「' + (snap.label || '自动备份') + '」（' + fmtTimeShort(snap.at) + '）？\n\n备份内容：' + (snapCounts(snap.payload) || '—') + '\n\n恢复按条目 id 合并：两边都有时保留更新时间较新的那条，不会覆盖云端更新的数据。恢复前会自动再留一份当前快照。', () => {
     try {
       takeSnapshot('恢复前');
       const changed = importData(snap.payload);
@@ -357,18 +374,41 @@ function renderSyncSummary() {
   else if (meta.pullState === 'error') { cls = 'err'; text = '离线 · 正在用本机数据，联网后点这里同步'; }
   else if (meta.pendingPush) { cls = 'warn'; text = '有本机改动待上传 · 点这里同步'; }
   else if (meta.pullState === 'pulling') { cls = 'busy'; text = '正在拉取云端…'; }
-  else if (S.lastSyncAt) { cls = 'ok'; text = '已同步 · ' + fmtTimeShort(S.lastSyncAt) + ' · 点这里管理'; }
-  else if (meta.lastPullAt) { cls = 'ok'; text = '已连接 · 已拉取云端 ' + fmtTimeShort(meta.lastPullAt); }
+  // 顶部「已同步」时间固定用「最近拉取云端」，与「设置 → 数据」里的同名行保持完全一致
+  else if (meta.lastPullAt) { cls = 'ok'; text = '已同步 · ' + fmtTimeShort(meta.lastPullAt) + ' · 点这里管理'; }
+  else if (S.lastSyncAt) { cls = 'ok'; text = '已上传 · ' + fmtTimeShort(S.lastSyncAt) + ' · 等待拉取'; }
   else { cls = 'ok'; text = '已连接，等待首次同步 · 点这里开始'; }
   box.className = 'sync-summary ' + cls;
   if (dot) dot.className = 'ss-dot ' + cls;
   txt.textContent = text;
 }
-// 设置页分区切换
-function showSettingsTab(name) {
+// 设置页分区切换（记住上次分区 + 支持从外部直接跳到指定分区）
+function showSettingsTab(name, force) {
   if (SETTINGS_TABS.indexOf(name) < 0) return;
+  if (!force && settingsTab === 'who' && name !== 'who' && whoDirty) {
+    if (typeof askConfirm === 'function') {
+      askConfirm('「我们」里有未保存的修改，切换分区后不会自动保存。仍要切换吗？', () => { if (typeof renderWho === 'function') renderWho(); markWhoClean(''); showSettingsTab(name, true); }, '仍要切换');
+    }
+    return;
+  }
   settingsTab = name;
+  try { localStorage.setItem(SETTINGS_TAB_KEY, name); } catch (e) {}
   applySettingsTab();
+}
+function settingsTabsKey(e) {
+  const tabs = Array.from(document.querySelectorAll('#stTabs .st-tab'));
+  if (!tabs.length) return;
+  const cur = tabs.indexOf(document.activeElement);
+  let idx = cur < 0 ? 0 : cur;
+  if (e.key === 'ArrowRight') idx = (idx + 1) % tabs.length;
+  else if (e.key === 'ArrowLeft') idx = (idx - 1 + tabs.length) % tabs.length;
+  else if (e.key === 'Home') idx = 0;
+  else if (e.key === 'End') idx = tabs.length - 1;
+  else return;
+  e.preventDefault();
+  const name = tabs[idx].getAttribute('data-stab');
+  showSettingsTab(name);
+  if (settingsTab === name) { try { tabs[idx].focus(); } catch (err) {} }
 }
 function applySettingsTab() {
   const sec = $('page-settings'); if (!sec) return;
@@ -376,23 +416,48 @@ function applySettingsTab() {
     const on = b.getAttribute('data-stab') === settingsTab;
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
+    b.setAttribute('tabindex', on ? '0' : '-1');
   });
   sec.querySelectorAll('.st-pane').forEach((p) => p.classList.toggle('on', p.getAttribute('data-stab') === settingsTab));
 }
-function openSettingsCloud() {
-  settingsTab = 'cloud';
+function openSettingsTab(name) {
+  if (SETTINGS_TABS.indexOf(name) < 0) return;
   if (typeof go === 'function') go('settings', null, 'l');
-  applySettingsTab();
+  showSettingsTab(name, true);
 }
+function openSettingsCloud() { openSettingsTab('cloud'); }
 function startCloudSetup() {
-  settingsTab = 'cloud';
-  if (typeof go === 'function') go('settings', null, 'l');
-  applySettingsTab();
+  openSettingsTab('cloud');
   setTimeout(() => { try { openCloudSheet(); } catch (e) {} }, 220);
 }
+// 「我们」表单未保存标记：离开分区或关页前提醒，保存后给内联反馈
+function markWhoDirty() {
+  whoDirty = true;
+  const el = $('whoSaveHint');
+  if (el) { el.textContent = '有未保存修改，点「保存」后才会生效'; el.className = 'who-save-hint warn'; }
+}
+function markWhoClean(msg) {
+  whoDirty = false;
+  const el = $('whoSaveHint');
+  if (el) { el.textContent = msg || ''; el.className = 'who-save-hint' + (msg ? ' ok' : ''); }
+}
+['whoName1', 'whoName2', 'whoAnn', 'whoBd1', 'whoBd2'].forEach((id) => {
+  const el = $(id); if (!el) return;
+  el.addEventListener('input', markWhoDirty);
+  el.addEventListener('change', markWhoDirty);
+});
+window.addEventListener('beforeunload', (e) => {
+  if (whoDirty) { e.preventDefault(); e.returnValue = ''; }
+});
 // 安装到主屏幕引导（仅通知分区、非独立 App 时显示）
 function isStandaloneApp() {
-  try { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { return false; }
+  try {
+    if ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) return true;
+    const ua = navigator.userAgent || '';
+    // 打包容器（WebToApp 等）或安卓 WebView 无法「添加到主屏幕」，也不需要再引导
+    if (/WebToApp|webtoapp/i.test(ua) || /; wv\)/i.test(ua)) return true;
+    return false;
+  } catch (e) { return false; }
 }
 function renderInstallGuide() {
   const card = $('installGuide'); if (!card) return;
@@ -413,37 +478,12 @@ function dismissInstallGuide() {
   try { localStorage.setItem('coupleInstallDismissed', '1'); } catch (e) {}
   renderInstallGuide();
 }
-// ---- 云端同步分区状态：徽章 / 一句话下一步 / 清单 / 操作按钮 ----
+// ---- 云端同步分区状态：清单 / 操作按钮（状态文字统一由顶部状态条展示） ----
 function renderCloudState() {
   const c = ghCfg();
-  const badge = $('cloudBadge'), next = $('cloudNext'), list = $('cloudChecklist'), actions = $('cloudActions'), metaEl = $('repoCfgState');
+  const list = $('cloudChecklist'), actions = $('cloudActions'), metaEl = $('repoCfgState');
   const ready = cloudReady();
-  let bcls = 'warn', btxt = '未连接';
-  if (!c.owner || !c.repo) { bcls = 'warn'; btxt = '未连接'; }
-  else if (!c.token) { bcls = 'warn'; btxt = '缺少 Token'; }
-  else if (S.syncError) { bcls = 'err'; btxt = '同步异常'; }
-  else if (meta.pullState === 'error') { bcls = 'warn'; btxt = '离线 · 用本机数据'; }
-  else if (meta.pendingPush) { bcls = 'busy'; btxt = '待上传'; }
-  else if (meta.pullState === 'pulling') { bcls = 'busy'; btxt = '同步中…'; }
-  else if (S.lastSyncAt || meta.lastPullAt) { bcls = 'ok'; btxt = '已连接'; }
-  else { bcls = 'ok'; btxt = '已连接 · 等首次同步'; }
-  if (badge) { badge.className = 'cache-badge ' + bcls; badge.textContent = btxt; }
-  let ncls = 'todo', ntxt = '';
-  if (!c.owner || !c.repo) ntxt = '连接同一个私有仓库后，两台设备的数据会自动合并。';
-  else if (!c.token) ntxt = '还缺 Token：点「修改配置」粘贴并预检。';
-  else if (S.syncError) { ncls = 'fail'; ntxt = '同步失败：' + S.syncError; }
-  else if (meta.pullState === 'error') { ncls = 'fail'; ntxt = '当前离线或拉取失败，正在使用本机数据；联网后点「立即同步」。'; }
-  else if (meta.pullState === 'pulling') { ncls = 'busy'; ntxt = '正在同步云端数据…'; }
-  else if (meta.pendingPush) { ncls = 'busy'; ntxt = '本机有改动待上传；点「立即同步」立即上传。'; }
-  else if (S.lastSyncAt || meta.lastPullAt) {
-    ncls = 'ok';
-    const bits = [];
-    if (S.lastSyncAt) bits.push('上传 ' + fmtTimeShort(S.lastSyncAt));
-    if (meta.lastPullAt) bits.push('拉取 ' + fmtTimeShort(meta.lastPullAt));
-    ntxt = '已连接 ' + scopeLabelOf(c) + ' · ' + bits.join(' · ');
-  } else if (ready) { ncls = 'ok'; ntxt = '已连接 ' + scopeLabelOf(c) + '，点「立即同步」完成首次同步。'; }
-  else ntxt = '连接同一个私有仓库后，两台设备的数据会自动合并。';
-  if (next) { next.className = 'cloud-next ' + ncls; next.textContent = ntxt; }
+  const setHTML = (el, html) => { if (el && el.dataset.sig !== html) { el.innerHTML = html; el.dataset.sig = html; } };
   if (list) {
     if (!ready) {
       const rows = [
@@ -452,8 +492,8 @@ function renderCloudState() {
         { state: 'todo', label: '点「连接云端」：联网预检通过后保存' },
       ];
       const ico = { ok: '✓', fail: '✕', warn: '!', busy: '…', todo: '○' };
-      list.innerHTML = rows.map((r) => `<div class="cloud-step ${esc(r.state)}"><span class="cs-ico">${ico[r.state] || '○'}</span><span class="cs-txt">${esc(r.label)}</span></div>`).join('');
-    } else list.innerHTML = '';
+      setHTML(list, rows.map((r) => `<div class="cloud-step ${esc(r.state)}"><span class="cs-ico">${ico[r.state] || '○'}</span><span class="cs-txt">${esc(r.label)}</span></div>`).join(''));
+    } else setHTML(list, '');
   }
   if (actions) {
     const btns = [];
@@ -466,7 +506,7 @@ function renderCloudState() {
       btns.push('<button class="btn small ghost" onclick="openCloudSheet()">修改配置</button>');
       btns.push('<button class="btn small ghost" onclick="openPairSheet()">配对给 TA</button>');
     }
-    actions.innerHTML = btns.join('');
+    setHTML(actions, btns.join(''));
   }
   if (metaEl) {
     let total = 0;
@@ -475,11 +515,63 @@ function renderCloudState() {
       ? '数据空间：' + scopeLabelOf(c) + ' · 本机 ' + total + ' 条记录'
       : '本机现有 ' + total + ' 条记录（未连接云端，先存在这台设备）';
   }
+  updateDangerActions();
   renderSnapshots();
 }
+function updateDangerActions() {
+  const c = ghCfg();
+  const ready = cloudReady();
+  const local = $('clearLocalBtn'), hint = $('clearLocalHint'), cfgBtn = $('clearCfgBtn');
+  if (local) local.disabled = !ready;
+  if (hint) hint.textContent = ready ? '' : '未连接云端时不能「清空本机数据并重拉」：没有可拉取的云端数据，请先连接云端。';
+  if (cfgBtn) cfgBtn.disabled = !(c.owner || c.repo || c.token);
+}
+/* ---- 外观主题：跟随系统 / 浅色 / 深色（仅本机，即时生效） ---- */
+function themeChoice() {
+  try { const v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
+}
+function applyThemeChoice() {
+  const choice = themeChoice();
+  let dark = choice === 'dark';
+  if (choice === 'auto') {
+    try { dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) {}
+  }
+  const root = document.documentElement;
+  root.setAttribute('data-theme', dark ? 'dark' : 'light');
+  try { root.style.colorScheme = dark ? 'dark' : 'light'; } catch (e) {}
+  const meta = document.getElementById('themeColor');
+  if (meta) meta.setAttribute('content', dark ? '#201a1d' : '#ffe4ec');
+}
+function setTheme(v) {
+  if (v !== 'auto' && v !== 'light' && v !== 'dark') return;
+  try { localStorage.setItem(THEME_KEY, v); } catch (e) {}
+  applyThemeChoice();
+  renderThemeRow();
+  toast(v === 'auto' ? '主题已跟随系统' : (v === 'light' ? '已切换为浅色主题' : '已切换为深色主题'));
+}
+function renderThemeRow() {
+  const row = $('themeRow'); if (!row) return;
+  applyThemeChoice();
+  const cur = themeChoice();
+  row.querySelectorAll('.chip').forEach((b) => {
+    const on = b.getAttribute('data-t') === cur;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+try {
+  const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq) {
+    const onThemeSys = () => { if (themeChoice() === 'auto') { applyThemeChoice(); renderThemeRow(); } };
+    if (mq.addEventListener) mq.addEventListener('change', onThemeSys); else if (mq.addListener) mq.addListener(onThemeSys);
+  }
+  applyThemeChoice();
+} catch (e) {}
 function renderSettings() {
   renderWho(); renderSyncSummary(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderNotifyState(); renderMotionRow(); renderSnapshots();
-  applySettingsTab(); renderInstallGuide(); renderCloudState();
+  applySettingsTab(); renderInstallGuide(); renderCloudState(); renderThemeRow();
+  if (typeof updateBuildInfo === 'function') updateBuildInfo();
+  if (typeof renderUpdateCheckedAt === 'function') renderUpdateCheckedAt();
 }
 /* ---- 连接云端弹层：草稿不丢 / 逐步预检进度 / 行内错误 ---- */
 function cloudDraftSaved() {
@@ -502,6 +594,7 @@ function openCloudSheet() {
   if (ti) { ti.value = use.token || ''; ti.type = 'password'; }
   const eye = $('ghTokenEye'); if (eye) eye.textContent = '显示';
   setCloudError('');
+  setCloudFieldError('', '');
   const box = $('cloudProgress'); if (box) { box.style.display = 'none'; box.innerHTML = ''; }
   setCloudSaveBusy(false);
   updateCloudFormHints();
@@ -520,6 +613,7 @@ function closeCloudSheet() {
   if (typeof ovPop === 'function') ovPop('cloudSheet');
   setCloudError('');
   setCloudSaveBusy(false);
+  setCloudFieldError('', '');
 }
 function toggleTokenVisible() {
   const ti = $('ghTokenIpt'), btn = $('ghTokenEye'); if (!ti) return;
@@ -550,6 +644,16 @@ function setCloudError(msg) {
   const el = $('cloudError'); if (!el) return;
   if (msg) { el.style.display = ''; el.textContent = msg; }
   else { el.style.display = 'none'; el.textContent = ''; }
+}
+// 字段级错误：只高亮出问题的那一个输入框，并在其下方说明原因
+const CLOUD_FIELD_ERRS = { repoInput: 'repoErr', ghTokenIpt: 'tokenErr', repoBranch: 'branchErr' };
+function setCloudFieldError(field, msg) {
+  Object.keys(CLOUD_FIELD_ERRS).forEach((id) => {
+    const on = id === field && !!msg;
+    const inp = $(id), box = $(CLOUD_FIELD_ERRS[id]);
+    if (inp) inp.classList.toggle('bad', on);
+    if (box) { box.style.display = on ? '' : 'none'; box.textContent = on ? msg : ''; }
+  });
 }
 function setCloudSaveBusy(busy) {
   const btn = $('cloudSaveBtn'); if (!btn) return;
@@ -597,7 +701,7 @@ function decodePairCode(code) {
     branch: String(obj.b || '').trim(), token: String(obj.t || '').replace(/\s+/g, ''),
   };
   const err = validateCloudFields(f);
-  if (err) throw new Error('配对码内容不完整：' + err);
+  if (err) throw new Error('配对码内容不完整：' + err.msg);
   return f;
 }
 function openPairSheet() {
@@ -655,7 +759,7 @@ function importPairCode() {
 }
 ['repoInput', 'repoBranch', 'ghTokenIpt'].forEach((id) => {
   const el = $(id); if (!el) return;
-  el.addEventListener('input', () => { syncCloudDraft(); updateCloudFormHints(); });
+  el.addEventListener('input', () => { syncCloudDraft(); updateCloudFormHints(); setCloudFieldError('', ''); });
 });
 (function bindCloudEnter() {
   const el = $('repoInput'); if (!el) return;
@@ -685,8 +789,16 @@ function refreshCacheUI() {
   saved.textContent = fmtTimeShort(S.localSavedAt);
   const pulled = document.getElementById('cachePulledAt');
   if (pulled) pulled.textContent = fmtTimeShort(meta.lastPullAt);
+  const pushed = document.getElementById('cachePushedAt');
+  if (pushed) pushed.textContent = fmtTimeShort(S.lastSyncAt);
   const counts = document.getElementById('cacheCounts');
-  if (counts) counts.textContent = `时间线 ${countValid('timeline')} · 心愿 ${countValid('wishes')} · 胶囊 ${countValid('capsules')} · 语音 ${countValid('voices')} · 经期 ${countValid('periods')}`;
+  if (counts) {
+    const items = [['时间线', 'timeline'], ['心愿', 'wishes'], ['胶囊', 'capsules'], ['语音', 'voices'], ['经期', 'periods']];
+    counts.innerHTML = items.map(([name, key]) => {
+      const n = countValid(key);
+      return `<span class="count-tag${n ? '' : ' zero'}">${name}<b>${n}</b></span>`;
+    }).join('');
+  }
   const st = document.getElementById('cacheState');
   if (!st) return;
   let text = '本地数据已就绪';

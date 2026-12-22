@@ -78,9 +78,22 @@ function hashOf() {
       console.warn('[bump-sw] 警告：文件不存在，跳过：' + f);
       continue;
     }
-    h.update(f + ':' + crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') + '\n');
+    let buf = fs.readFileSync(p);
+    // 版本标记自身不参与 hash（否则改写标记会让 hash 永远在变）：先归一化再算
+    if (f === 'index.html' || f === 'js/core.js') {
+      buf = Buffer.from(buf.toString('utf8')
+        .replace(/window\.APP_BUILD = '[^']*';/g, "window.APP_BUILD = 'BUILD_HASH';")
+        .replace(/const APP_BUILD = '[^']*';/g, "const APP_BUILD = 'BUILD_HASH';"), 'utf8');
+    }
+    h.update(f + ':' + crypto.createHash('sha256').update(buf).digest('hex') + '\n');
   }
   return h.digest('hex').slice(0, 12);
+}
+
+function markerRe(f) {
+  return f === 'core'
+    ? { re: /const APP_BUILD = '[^']*';/, fp: path.join(ROOT, 'js/core.js') }
+    : { re: /window\.APP_BUILD = '[^']*';/, fp: path.join(ROOT, 'index.html') };
 }
 
 function main() {
@@ -90,18 +103,26 @@ function main() {
   if (!m) { console.error('[bump-sw] sw.js 里找不到 VERSION 常量'); process.exit(2); }
   const current = m[1];
   const next = 'v-' + hashOf();
+  const markers = [markerRe('core'), markerRe('index')].map((x) => {
+    const text = fs.readFileSync(x.fp, 'utf8');
+    const mm = text.match(x.re);
+    if (!mm) { console.error('[bump-sw] ' + x.fp + ' 里找不到 BUILD 标记'); process.exit(2); }
+    return { fp: x.fp, text, re: x.re, current: mm[0], next: mm[0].replace(/'[^']*'/, "'" + next + "'") };
+  });
 
-  if (current === next) {
+  if (current === next && markers.every((x) => x.current === x.next)) {
     console.log('[bump-sw] OK，已是最新：' + next);
     return;
   }
   if (check) {
-    console.error('[bump-sw] VERSION 过期：sw.js 是 ' + current + '，应为 ' + next);
+    if (current !== next) console.error('[bump-sw] VERSION 过期：sw.js 是 ' + current + '，应为 ' + next);
+    markers.forEach((x) => { if (x.current !== x.next) console.error('[bump-sw] BUILD 标记过期：' + x.fp + ' 里是 ' + x.current + '，应为 ' + x.next); });
     console.error('          运行 node scripts/bump-sw.js 更新后重新提交。');
     process.exit(1);
   }
-  fs.writeFileSync(SW_FILE, sw.replace(/const VERSION = '[^']+';/, "const VERSION = '" + next + "';"));
-  console.log('[bump-sw] ' + current + ' → ' + next);
+  if (current !== next) fs.writeFileSync(SW_FILE, sw.replace(/const VERSION = '[^']+';/, "const VERSION = '" + next + "';"));
+  markers.forEach((x) => { if (x.current !== x.next) fs.writeFileSync(x.fp, x.text.replace(x.re, x.next)); });
+  console.log('[bump-sw] ' + current + ' → ' + next + '（index.html / js/core.js 的 APP_BUILD 已同步）');
 }
 
 main();

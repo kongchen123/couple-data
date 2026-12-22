@@ -1,5 +1,7 @@
 
 'use strict';
+/* 前端构建标记：由 scripts/bump-sw.js 与 index.html 里的 APP_BUILD 同步改写（勿手改） */
+const APP_BUILD = 'v-35bb95ffcb75';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 /* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
    同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储

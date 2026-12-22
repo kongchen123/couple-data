@@ -44,8 +44,12 @@
 -->
 <!-- PWA：可添加到主屏幕 + 离线可用 -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#ffe4ec" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#201a1d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="themeColor" content="#ffe4ec">
+<script>
+/* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
+(function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
+</script>
+<script>window.APP_BUILD = 'v-35bb95ffcb75';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -103,36 +107,36 @@
   --radius-card: 18px;
   --radius-item: 14px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-page: linear-gradient(180deg, #2b1e24 0%, #201a1d 240px) #201a1d;
-    --bg-card: #2a2226;
-    --bg-soft: #322830;
-    --bg-active: #3a2a31;
-    --bg-locked: #2c2a33;
-    --bg-input: #2e2529;
-    --bg-textarea: #2e2529;
-    --bg-quote-btn: #322830;
-    --bg-quote-btn-hover: #3a2a31;
-    --bg-bar: #3a2830;
-    --month-fade: linear-gradient(180deg, #201a1d 92%, rgba(32,26,29,0));
-    --pred-grad: linear-gradient(135deg, #322430, #3d2430);
-    --text-main: #f0e3e8;
-    --text-sub: #b39aa4;
-    --text-faint: #8a727c;
-    --text-quote: #c9aeb8;
-    --text-cal: #cbb6bd;
-    --text-dim: #4a3a40;
-    --border-input: #4a3a40;
-    --border-chip: #4a3a40;
-    --scrollbar-thumb: #5a454e;
-    --wave-bar: #d4738c;
-    --play-loading: #c96580;
-    --who-bg: #2e2a42;
-    --who2-bg: #3a2a31;
-    --cache-bg: #243024;
-    --shadow-card: 0 6px 24px rgba(0,0,0,.35);
-  }
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-page: linear-gradient(180deg, #2b1e24 0%, #201a1d 240px) #201a1d;
+  --bg-card: #2a2226;
+  --bg-soft: #322830;
+  --bg-active: #3a2a31;
+  --bg-locked: #2c2a33;
+  --bg-input: #2e2529;
+  --bg-textarea: #2e2529;
+  --bg-quote-btn: #322830;
+  --bg-quote-btn-hover: #3a2a31;
+  --bg-bar: #3a2830;
+  --month-fade: linear-gradient(180deg, #201a1d 92%, rgba(32,26,29,0));
+  --pred-grad: linear-gradient(135deg, #322430, #3d2430);
+  --text-main: #f0e3e8;
+  --text-sub: #b39aa4;
+  --text-faint: #8a727c;
+  --text-quote: #c9aeb8;
+  --text-cal: #cbb6bd;
+  --text-dim: #4a3a40;
+  --border-input: #4a3a40;
+  --border-chip: #4a3a40;
+  --scrollbar-thumb: #5a454e;
+  --wave-bar: #d4738c;
+  --play-loading: #c96580;
+  --who-bg: #2e2a42;
+  --who2-bg: #3a2a31;
+  --cache-bg: #243024;
+  --shadow-card: 0 6px 24px rgba(0,0,0,.35);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -200,9 +204,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 /* 关怀卡（对方端）：淡粉主色，语气软——它不是待办，是提醒 */
 .per-home-main.care { color: #d96a92; }
 .per-home-sub { font-size: 11.5px; color: var(--text-sub); margin-top: 3px; line-height: 1.5; }
-@media (prefers-color-scheme: dark) {
-  .per-home-main.soon { color: #ffcf8a; }
-}
+html[data-theme="dark"] .per-home-main.soon { color: #ffcf8a; }
 .count-item .date { word-break: break-word; overflow-wrap: anywhere; font-size: 11px; color: #c9b3bb; line-height: 1.5; }
 .count-item .date .ymd { white-space: nowrap; }
 /* 短屏压缩，尽量让首页不出现滚动 */
@@ -741,13 +743,36 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .cloud-help ol { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.65; color: var(--text-sub); }
 .cloud-help li { margin-bottom: 3px; }
 /* ---- 设置页分区标签：把长设置页拆成 5 个一秒能扫完的区 ---- */
-.st-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 10px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-.st-tabs::-webkit-scrollbar { display: none; }
-.st-tab { flex: none; border: 1.5px solid var(--border-chip); background: var(--bg-card); color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: background .2s, color .2s, border-color .2s, transform .15s; }
+.st-tabs { position: sticky; top: 0; z-index: 12; display: flex; gap: 5px; padding: 8px 2px; margin: 0 -2px 6px; background: var(--bg-page); box-shadow: 0 8px 12px -12px rgba(0,0,0,.25); }
+.st-tab { flex: 1 1 0; min-width: 0; border: 1.5px solid var(--border-chip); background: var(--bg-card); color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 4px; border-radius: 12px; cursor: pointer; white-space: nowrap; text-align: center; transition: background .2s, color .2s, border-color .2s, transform .15s; }
 .st-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 3px 10px rgba(245,87,127,.22); }
 .st-tab:active { transform: scale(.96); }
+.st-tab:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 1px; }
 .st-pane { display: none; }
 .st-pane.on { display: block; }
+/* ---- 设置页表单标签 / 保存提示 / 危险按钮 ---- */
+.who-field-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+.who-field { flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.who-field > .bd-label { font-size: 12.5px; color: var(--text-sub); }
+.who-field input { width: 100%; }
+.who-save-hint { font-size: 12px; color: var(--text-faint); min-height: 16px; margin: -4px 0 6px; }
+.who-save-hint.warn { color: #c98a2b; }
+.who-save-hint.ok { color: #5b8f5b; }
+.cache-row .v.warn { color: #c0392b; }
+.cache-row.counts-row { align-items: flex-start; }
+.cache-row.counts-row .k { line-height: 26px; }
+.count-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; flex: 1 1 auto; min-width: 0; }
+.count-tag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 2px 9px; border-radius: 999px; background: var(--bg-active); color: var(--text-quote); font-size: 11.5px; line-height: 1.6; font-weight: 600; }
+.count-tag b { font-weight: 700; color: var(--text-cal); }
+.count-tag.zero { opacity: .5; }
+.btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.btn.ghost.danger { color: #c0392b; border-color: #f0b7c0; }
+html[data-theme="dark"] .btn.ghost.danger { color: #ff9fb0; border-color: #6a3a45; }
+.cs-input.bad { border-color: #e05252 !important; }
+html[data-theme="dark"] .cs-input.bad { border-color: #ff9fb0 !important; }
+.theme-row, .look-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.look-label { font-size: 12.5px; font-weight: 700; color: var(--text-sub); margin: 10px 0 5px; }
+.look-label:first-of-type { margin-top: 2px; }
 .sync-summary { cursor: pointer; }
 .sync-summary .ss-go { margin-left: auto; font-size: 18px; line-height: 1; color: var(--text-faint); flex: none; }
 /* ---- 云端同步状态卡（精简版）：状态 + 一句话下一步 + 主操作 ---- */
@@ -1020,37 +1045,35 @@ nav.tabbar { position: relative; }
 /* ---- 数字等宽：天数 / 时间变化时不再左右抖动 ---- */
 .hero .days, .count-item .num, .cal-cell, .rec-tip, .voice-item .sub, .tl-item .when { font-variant-numeric: tabular-nums; }
 /* ---- 深色模式下的局部微调（徽标 / 日历 / 状态条等浅色底元素） ---- */
-@media (prefers-color-scheme: dark) {
-  .cal-cell.pred { background: #4a2833; }
-  .cal-cell.pick { background: #4a2833; box-shadow: inset 0 0 0 1.5px #7a4a5a; }
-  .voice-item.playing { box-shadow: inset 0 0 0 1.5px #7a4a5a; }
-  .voice-item .who-tag { background: #2e2a42; color: #a99bff; }
-  .voice-item.theirs .who-tag { background: #4a2833; color: #ff8fa8; }
-  .tl-item { box-shadow: 0 4px 14px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.05); } /* 深色下阴影不可见，改用内描边撑起卡片边界 */
-  .tl-item .who { background: #3d2a38; }
-  .tl-tag { background: #322830; border-color: #4a3a40; color: #c9aeb8; }
-  .tl-item.who2 .who { background: #4a2833; }
-  .tl-item::before { box-shadow: 0 0 0 3px #34304a; }
-  .tl-item.who2::before { box-shadow: 0 0 0 3px #3a2a31; }
-  .tl-item::after { background: linear-gradient(180deg, #4a3a40, #3a2a31); }
-  .tl-link, .capsule-item .tl-link { color: var(--primary-light); } /* 深色下提升链接对比度 */
-  .wish-tag { background: #4a2833; }
-  .wish-g-od { background: #331f24; color: #d98a99; }
-  .badge.lock { background: #34304a; }
-  .badge.open { background: #1f3a2a; }
-  .count-dots i { background: #5a454e; }
-  .count-item.soon-soon { background: #3a2a22; }
-  .count-item.soon-tomorrow { background: #3d2530; }
-  .count-item.soon-today { background: #47202e; }
-  .cache-badge { background: #26302a; color: #8fbf8f; }
-  .cache-badge.busy { background: #33291a; color: #d0a45c; }
-  .cache-badge.warn { background: #331f24; color: #d98a99; }
-  .cloud-next.fail { background: #3a2026; color: #e79aa8; }
-  .cloud-next.busy { background: #33291a; color: #d0a45c; }
-  .cloud-step.ok .cs-ico { background: #26302a; color: #8fbf8f; }
-  .cloud-step.fail .cs-ico { background: #3a2026; color: #e79aa8; }
-  .chip.tag-new { color: #b39aa4; }
-}
+html[data-theme="dark"] .cal-cell.pred { background: #4a2833; }
+html[data-theme="dark"] .cal-cell.pick { background: #4a2833; box-shadow: inset 0 0 0 1.5px #7a4a5a; }
+html[data-theme="dark"] .voice-item.playing { box-shadow: inset 0 0 0 1.5px #7a4a5a; }
+html[data-theme="dark"] .voice-item .who-tag { background: #2e2a42; color: #a99bff; }
+html[data-theme="dark"] .voice-item.theirs .who-tag { background: #4a2833; color: #ff8fa8; }
+html[data-theme="dark"] .tl-item { box-shadow: 0 4px 14px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.05); } /* 深色下阴影不可见，改用内描边撑起卡片边界 */
+html[data-theme="dark"] .tl-item .who { background: #3d2a38; }
+html[data-theme="dark"] .tl-tag { background: #322830; border-color: #4a3a40; color: #c9aeb8; }
+html[data-theme="dark"] .tl-item.who2 .who { background: #4a2833; }
+html[data-theme="dark"] .tl-item::before { box-shadow: 0 0 0 3px #34304a; }
+html[data-theme="dark"] .tl-item.who2::before { box-shadow: 0 0 0 3px #3a2a31; }
+html[data-theme="dark"] .tl-item::after { background: linear-gradient(180deg, #4a3a40, #3a2a31); }
+html[data-theme="dark"] .tl-link, html[data-theme="dark"] .capsule-item .tl-link { color: var(--primary-light); } /* 深色下提升链接对比度 */
+html[data-theme="dark"] .wish-tag { background: #4a2833; }
+html[data-theme="dark"] .wish-g-od { background: #331f24; color: #d98a99; }
+html[data-theme="dark"] .badge.lock { background: #34304a; }
+html[data-theme="dark"] .badge.open { background: #1f3a2a; }
+html[data-theme="dark"] .count-dots i { background: #5a454e; }
+html[data-theme="dark"] .count-item.soon-soon { background: #3a2a22; }
+html[data-theme="dark"] .count-item.soon-tomorrow { background: #3d2530; }
+html[data-theme="dark"] .count-item.soon-today { background: #47202e; }
+html[data-theme="dark"] .cache-badge { background: #26302a; color: #8fbf8f; }
+html[data-theme="dark"] .cache-badge.busy { background: #33291a; color: #d0a45c; }
+html[data-theme="dark"] .cache-badge.warn { background: #331f24; color: #d98a99; }
+html[data-theme="dark"] .cloud-next.fail { background: #3a2026; color: #e79aa8; }
+html[data-theme="dark"] .cloud-next.busy { background: #33291a; color: #d0a45c; }
+html[data-theme="dark"] .cloud-step.ok .cs-ico { background: #26302a; color: #8fbf8f; }
+html[data-theme="dark"] .cloud-step.fail .cs-ico { background: #3a2026; color: #e79aa8; }
+html[data-theme="dark"] .chip.tag-new { color: #b39aa4; }
 /* ---- 空状态呼吸浮动：让「空」不显得死 ---- */
 .empty .ico { display: inline-block; animation: emptyBreath 3.2s ease-in-out infinite; }
 @keyframes emptyBreath { 50% { transform: translateY(-4px); } }
@@ -1169,18 +1192,14 @@ button.exam-cell { width: 100%; cursor: pointer; }
 .exam-calc-row { display: flex; gap: 8px; }
 .exam-calc-row input { flex: 1; min-width: 0; }
 .exam-steps { font-size: 12.5px; line-height: 1.8; background: var(--bg-card); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
-@media (prefers-color-scheme: dark) {
-  .exam-hot { background: #4a2833; }
-  .exam-cell.hot { background: #3a2a31; border-color: #6a4450; }
-  .exam-cell.hot button { color: #f0a0b0; }
-  .exam-legend i { background: #3a2a31; border-color: #6a4450; }
-  .exam-opt.right { background: #1f3a2a; }
-  .exam-opt.wrong { background: #3a1f26; }
-}
-@media (prefers-color-scheme: dark) {
-  .sync-bar .inner { background: #3a2a1c; color: #ffcf8a; border-color: #5a4127; }
-  .sync-bar.err .inner { background: #3a1f26; color: #ffb3c0; border-color: #5a2a35; }
-}
+html[data-theme="dark"] .exam-hot { background: #4a2833; }
+html[data-theme="dark"] .exam-cell.hot { background: #3a2a31; border-color: #6a4450; }
+html[data-theme="dark"] .exam-cell.hot button { color: #f0a0b0; }
+html[data-theme="dark"] .exam-legend i { background: #3a2a31; border-color: #6a4450; }
+html[data-theme="dark"] .exam-opt.right { background: #1f3a2a; }
+html[data-theme="dark"] .exam-opt.wrong { background: #3a1f26; }
+html[data-theme="dark"] .sync-bar .inner { background: #3a2a1c; color: #ffcf8a; border-color: #5a4127; }
+html[data-theme="dark"] .sync-bar.err .inner { background: #3a1f26; color: #ffb3c0; border-color: #5a2a35; }
 .photo-preview.multi { display: none; flex-wrap: wrap; gap: 8px; }
 .photo-preview.multi.show { display: flex; }
 .photo-preview.multi .thumb { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; border: 2px solid #ffd6e0; background: var(--bg-soft); }
@@ -1603,24 +1622,25 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     <div class="sync-summary" id="syncSummary" role="button" tabindex="0" aria-label="查看同步状态" onclick="showSettingsTab('cloud')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSettingsTab('cloud');}">
       <span class="ss-dot" id="ssDot"></span><span id="ssText" style="flex:1;min-width:0">检查同步状态…</span><span class="ss-go">›</span>
     </div>
-    <div class="st-tabs" id="stTabs" role="tablist" aria-label="设置分类">
-      <button type="button" class="st-tab on" data-stab="who" role="tab" onclick="showSettingsTab('who')">👫 我们</button>
-      <button type="button" class="st-tab" data-stab="cloud" role="tab" onclick="showSettingsTab('cloud')">☁️ 同步</button>
-      <button type="button" class="st-tab" data-stab="data" role="tab" onclick="showSettingsTab('data')">💾 数据</button>
-      <button type="button" class="st-tab" data-stab="notify" role="tab" onclick="showSettingsTab('notify')">🔔 通知</button>
-      <button type="button" class="st-tab" data-stab="look" role="tab" onclick="showSettingsTab('look')">✨ 外观</button>
+    <div class="st-tabs" id="stTabs" role="tablist" aria-label="设置分类" onkeydown="settingsTabsKey(event)">
+      <button type="button" class="st-tab on" id="stTabWho" data-stab="who" role="tab" aria-controls="stPaneWho" aria-selected="true" tabindex="0" onclick="showSettingsTab('who')">我们</button>
+      <button type="button" class="st-tab" id="stTabCloud" data-stab="cloud" role="tab" aria-controls="stPaneCloud" aria-selected="false" tabindex="-1" onclick="showSettingsTab('cloud')">同步</button>
+      <button type="button" class="st-tab" id="stTabData" data-stab="data" role="tab" aria-controls="stPaneData" aria-selected="false" tabindex="-1" onclick="showSettingsTab('data')">数据</button>
+      <button type="button" class="st-tab" id="stTabNotify" data-stab="notify" role="tab" aria-controls="stPaneNotify" aria-selected="false" tabindex="-1" onclick="showSettingsTab('notify')">通知</button>
+      <button type="button" class="st-tab" id="stTabLook" data-stab="look" role="tab" aria-controls="stPaneLook" aria-selected="false" tabindex="-1" onclick="showSettingsTab('look')">外观</button>
     </div>
-    <div class="st-pane on" data-stab="who">
+    <div class="st-pane on" data-stab="who" id="stPaneWho" role="tabpanel" aria-labelledby="stTabWho">
       <div class="card">
         <h2>💑 我们是谁</h2>
-        <div class="inline-composer mb10">
-          <input type="text" id="whoName1" placeholder="我的名字" maxlength="10">
-          <input type="text" id="whoName2" placeholder="TA 的名字" maxlength="10">
+        <div class="who-field-row">
+          <div class="who-field"><span class="bd-label">我的名字</span><input type="text" id="whoName1" placeholder="我的名字" maxlength="10" aria-label="我的名字"></div>
+          <div class="who-field"><span class="bd-label">TA 的名字</span><input type="text" id="whoName2" placeholder="TA 的名字" maxlength="10" aria-label="TA 的名字"></div>
         </div>
-        <div class="inline-composer mb10">
-          <input type="date" id="whoAnn" readonly onclick="openDatePicker('whoAnn')" title="在一起的日子">
+        <div class="who-field-row">
+          <div class="who-field"><span class="bd-label">在一起的日子</span><input type="date" id="whoAnn" readonly onclick="openDatePicker('whoAnn')" title="在一起的日子" aria-label="在一起的日子"></div>
           <button class="btn small" onclick="saveWho()">保存</button>
         </div>
+        <div class="who-save-hint" id="whoSaveHint"></div>
         <div class="who-bd-row">
           <span class="bd-label">🎂 我的生日</span>
           <input type="date" id="whoBd1" readonly onclick="openDatePicker('whoBd1')">
@@ -1635,16 +1655,12 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
           <span class="bd-label">这台设备属于</span>
           <span class="tag-picker" id="whoMePicker"></span>
         </div>
-        <p class="tips">生日按公历选择，保存时自动换算成农历；清空日期后保存即可删除。</p>
+        <p class="tips">生日按公历选择，保存时自动换算成农历；清空日期后保存即可删除。名字与「在一起的日子」清空只在本机生效，不会同步到对方设备（同步规则是非空值优先）；需要两边都清空时请各自清空后保存。</p>
       </div>
     </div>
-    <div class="st-pane" data-stab="cloud">
+    <div class="st-pane" data-stab="cloud" id="stPaneCloud" role="tabpanel" aria-labelledby="stTabCloud">
       <div class="card">
-        <div class="cloud-head">
-          <h2>☁️ 云端同步</h2>
-          <span class="cache-badge warn" id="cloudBadge">未连接</span>
-        </div>
-        <div class="cloud-next todo" id="cloudNext">连接同一个私有仓库，两台设备的数据会自动合并。</div>
+        <div class="cloud-head"><h2>☁️ 云端同步</h2></div>
         <div class="cloud-steps" id="cloudChecklist"></div>
         <div class="cloud-actions" id="cloudActions"></div>
         <div class="cloud-meta" id="repoCfgState"></div>
@@ -1661,23 +1677,26 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         </details>
       </div>
     </div>
-    <div class="st-pane" data-stab="data">
+    <div class="st-pane" data-stab="data" id="stPaneData" role="tabpanel" aria-labelledby="stTabData">
       <div class="card">
         <h2>💾 数据与备份</h2>
         <div class="cache-badge ok" id="cacheState">本地数据已就绪</div>
         <div class="cache-rows">
           <div class="cache-row"><span class="k">本地缓存时间</span><span class="v" id="cacheSavedAt">—</span></div>
           <div class="cache-row"><span class="k">最近拉取云端</span><span class="v" id="cachePulledAt">—</span></div>
-          <div class="cache-row"><span class="k">数据概览</span><span class="v" id="cacheCounts">—</span></div>
+          <div class="cache-row"><span class="k">最近上传云端</span><span class="v" id="cachePushedAt">—</span></div>
+          <div class="cache-row counts-row"><span class="k">数据概览</span><div class="count-tags" id="cacheCounts"></div></div>
           <div class="cache-row"><span class="k">构建版本</span><span class="v" id="buildVer">—</span></div>
         </div>
+        <p class="tips" id="buildWarn" style="display:none;margin:6px 0 0;color:#c98a2b"></p>
         <div class="btn-row">
           <button class="btn small ghost" onclick="exportBackup()">⬇️ 导出备份</button>
           <button class="btn small ghost" onclick="pickImportFile()">⬆️ 导入备份</button>
           <button class="btn small ghost" onclick="checkUpdate(this)">🔄 检查更新</button>
         </div>
         <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="onImportFile(event)">
-        <p class="tips">导出为 JSON 文字数据（不含照片，照片仍以云端仓库为准）。</p>
+        <p class="tips" id="updateCheckedAt" style="margin:6px 0 0"></p>
+        <p class="tips">导出为 JSON 文字数据（不含照片，照片仍以云端仓库为准）。导入时按条目 id 合并，不会删除本机或云端已有记录。</p>
         <details class="adv" style="margin-top:10px">
           <summary>🧷 自动快照（最多 3 份，仅本机）</summary>
           <div class="adv-body"><div id="snapList"></div></div>
@@ -1686,10 +1705,11 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
           <summary>⚠️ 清空与危险操作</summary>
           <div class="adv-body">
             <div class="btn-row tight">
-              <button class="btn small ghost danger" onclick="askClearLocalData()">清空本机数据并重拉</button>
-              <button class="btn small ghost danger" onclick="askClearCloudConfig()">清空仓库与 Token 配置</button>
+              <button class="btn small ghost danger" id="clearLocalBtn" onclick="askClearLocalData()">清空本机数据并重拉</button>
+              <button class="btn small ghost danger" id="clearCfgBtn" onclick="askClearCloudConfig()">清空仓库与 Token 配置</button>
             </div>
-            <p class="tips">两者执行前都会自动留一份快照；「清空配置」不会删除云端数据或本机缓存。</p>
+            <p class="tips" id="clearLocalHint"></p>
+            <p class="tips">两者执行前都会自动留一份快照；「清空本机并重拉」只影响当前数据空间的本机缓存，云端数据不受影响；「清空配置」不会删除云端数据或本机缓存。</p>
             <h3>📦 照片缓存与回收</h3>
             <div class="cache-rows">
               <div class="cache-row"><span class="k">照片缓存</span><span class="v" id="photoCacheInfo">—</span></div>
@@ -1703,7 +1723,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         </details>
       </div>
     </div>
-    <div class="st-pane" data-stab="notify">
+    <div class="st-pane" data-stab="notify" id="stPaneNotify" role="tabpanel" aria-labelledby="stTabNotify">
       <div class="card" id="installGuide" style="display:none">
         <h2>📲 添加到主屏幕</h2>
         <div class="sync-state" id="installGuideSteps"></div>
@@ -1720,14 +1740,31 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
         </div>
         <div class="btn-row tight">
           <button class="btn small" id="notifyBtn" onclick="enablePush()">开启浏览器通知</button>
-          <button class="btn ghost small" onclick="disablePush()">关闭</button>
-          <button class="btn ghost small" onclick="diagnosePush()">诊断</button>
+          <button class="btn small ghost" id="notifyOffBtn" onclick="disablePush()" style="display:none">关闭通知</button>
         </div>
         <p class="tips" id="notifyTips">开启后，TA 更新内容时这台设备会收到系统通知。iPhone 需先把本站「添加到主屏幕」，并从主屏幕图标打开本页。</p>
-        <pre class="tips" id="notifyDiag" style="display:none;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.5"></pre>
+        <details class="adv" id="notifyDiagBox" style="margin-top:8px">
+          <summary>诊断与排查</summary>
+          <div class="adv-body">
+            <div class="btn-row tight">
+              <button class="btn ghost small" onclick="diagnosePush()">运行诊断</button>
+              <button class="btn ghost small" onclick="copyNotifyDiag()">复制诊断信息</button>
+            </div>
+            <pre class="tips" id="notifyDiag" style="display:none;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.5"></pre>
+          </div>
+        </details>
       </div>
     </div>
-    <div class="st-pane" data-stab="look">
+    <div class="st-pane" data-stab="look" id="stPaneLook" role="tabpanel" aria-labelledby="stTabLook">
+      <div class="card">
+        <h2>🎨 主题</h2>
+        <div class="theme-row" id="themeRow">
+          <button class="chip" data-t="auto" onclick="setTheme('auto')">跟随系统</button>
+          <button class="chip" data-t="light" onclick="setTheme('light')">浅色</button>
+          <button class="chip" data-t="dark" onclick="setTheme('dark')">深色</button>
+        </div>
+        <p class="tips">修改立即生效，仅影响这台设备。</p>
+      </div>
       <div class="card">
         <h2>✨ 动效</h2>
         <div class="motion-row" id="motionRow">
@@ -1785,12 +1822,14 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     <div class="cs-label">数据仓库 <span>私有仓库；填 owner/repo 或粘贴链接</span></div>
     <input type="text" id="repoInput" class="cs-input" placeholder="例如 owner/couple-data-private" autocomplete="off" autocapitalize="off" spellcheck="false">
     <div class="cs-hint" id="repoInputHint"></div>
+    <div class="cs-hint err" id="repoErr" style="display:none"></div>
     <div class="cs-label">GitHub Token <span>只保存在本机，不会上传</span></div>
     <div class="cs-token-row">
       <input type="password" id="ghTokenIpt" class="cs-input" placeholder="粘贴 GitHub Token（github_pat_ 开头）" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button type="button" class="btn small ghost cs-eye" id="ghTokenEye" onclick="toggleTokenVisible()">显示</button>
     </div>
     <div class="cs-hint" id="ghTokenFp"></div>
+    <div class="cs-hint err" id="tokenErr" style="display:none"></div>
     <details class="adv cs-adv cloud-help">
       <summary>怎么创建 Token？</summary>
       <div class="adv-body">
@@ -1808,6 +1847,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       <summary>高级：分支名（可留空）</summary>
       <div class="adv-body">
         <input type="text" id="repoBranch" class="cs-input" placeholder="留空 = 仓库默认分支" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="cs-hint err" id="branchErr" style="display:none"></div>
         <div class="cs-hint">不填就是默认分支，一般是 main。不同分支的数据互不影响。</div>
       </div>
     </details>
