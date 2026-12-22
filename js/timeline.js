@@ -435,14 +435,33 @@ function hmOf(ts) {
 }
 // 记录时刻：新数据用发布时刻 time，老数据回退到创建/更新时间
 function tlTimeOf(t) { return t.time || hmOf(t.createdAt || t.updatedAt); }
-// 时间线日期的人性化显示：今天 / 昨天 / 11-09（月份已由分组头承担）
+// 时间线日期的人性化显示：今天 / 昨天 / 今年 MM-DD / 跨年 YYYY-MM-DD
 function tlDayLabel(dateStr) {
   if (!dateStr) return '';
   const today = fmtDay(new Date());
   if (dateStr === today) return '今天';
   const y = new Date(); y.setDate(y.getDate() - 1);
   if (dateStr === fmtDay(y)) return '昨天';
-  return dateStr.slice(5);
+  return dateStr.slice(0, 4) === today.slice(0, 4) ? dateStr.slice(5) : dateStr;
+}
+
+// 搜索关键词高亮：tlSearchKws 由 renderTimeline 写入（当前搜索词的拆分结果）
+let tlSearchKws = [];
+function tlHlText(s) {
+  const raw = String(s || '');
+  if (!raw) return '';
+  const kws = tlSearchKws || [];
+  if (!kws.length) return esc(raw);
+  const parts = kws.slice().sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!parts.length) return esc(raw);
+  const re = new RegExp('(' + parts.join('|') + ')', 'gi');
+  return raw.split(re).map((seg, i) => i % 2 ? `<mark class="tl-hl">${esc(seg)}</mark>` : esc(seg)).join('');
+}
+// 正文里既识别链接又高亮搜索词
+function tlTextHtml(text) {
+  return String(text || '').split(/(https?:\/\/[^\s<>"']+)/g).map((seg, i) =>
+    i % 2 ? `<a href="${esc(seg)}" target="_blank" rel="noopener noreferrer" class="tl-link">${tlHlText(seg)}</a>` : tlHlText(seg)
+  ).join('');
 }
 
 // 文本中的网址自动转可点击链接：按原始 URL 分段（split 捕获组交替返回 普通段/URL 段），各段分别 esc 转义，URL 段包上 <a>

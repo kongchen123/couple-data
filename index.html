@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-35bb95ffcb75';</script>
+<script>window.APP_BUILD = 'v-05b88b7d413e';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1343,6 +1343,32 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .tl-emojis { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; -webkit-overflow-scrolling: touch; }
 .tl-emojis::-webkit-scrollbar { display: none; }
 .tl-emoji { flex: 0 0 auto; width: 36px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-input); background: var(--bg-soft); border-radius: 10px; font-size: 16px; line-height: 1; cursor: pointer; padding: 0; touch-action: manipulation; }
+/* 首页资料引导 / 可点入口 */
+.hero .names, .hero .days, .hero .since { cursor: pointer; }
+.count-item[role="button"] { cursor: pointer; }
+#profileGuide { margin-bottom: 12px; }
+/* 经期页：隐私说明与首页常显开关 */
+.per-privacy { margin: 10px 0 12px; padding: 10px 14px; border-radius: 14px; background: var(--bg-soft); border: 1px solid var(--border-input); font-size: 12px; line-height: 1.55; color: var(--text-sub); }
+.per-privacy-opt { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.per-privacy-opt input { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; }
+/* 时间线搜索历史 + 关键词高亮 */
+.tl-search-hist { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 0 2px 8px; -webkit-overflow-scrolling: touch; }
+.tl-search-hist::-webkit-scrollbar { display: none; }
+.tl-search-hist-label { flex: none; font-size: 11px; color: var(--text-faint); }
+.tl-search-hist .chip { flex: none; font-size: 12px; padding: 4px 10px; }
+mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3px; padding: 0 1px; }
+/* 记录此刻：草稿保存提示、FAB 草稿圆点 */
+#tlDraftSaved { position: absolute; left: 4px; bottom: 6px; font-size: 10.5px; color: var(--text-faint); pointer-events: none; }
+#fab.has-draft::after { content: ''; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--bg-card); }
+/* 发送中 / 发送失败的记录占位 */
+#tlPending { margin-bottom: 8px; }
+.tl-pending-card { border: 1px dashed var(--border-input); opacity: .92; }
+.tl-pending-card .who { color: var(--primary); }
+.tl-pending-card.failed { border-color: rgba(233,64,122,.5); }
+.tl-pend-ops { display: flex; gap: 8px; margin-top: 10px; }
+.tl-pend-bar { height: 6px; border-radius: 3px; background: var(--bg-active); overflow: hidden; margin-top: 10px; }
+.tl-pend-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--primary); animation: tlPendSlide 1.1s ease-in-out infinite alternate; }
+@keyframes tlPendSlide { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
 </style>
 </head>
 <body>
@@ -1362,11 +1388,12 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       <div class="setup-txt">不连接也能一直单机使用；连接同一个私有 GitHub 仓库后，两台设备的数据会自动合并。</div>
       <div class="setup-row"><button class="btn small" onclick="startCloudSetup()">连接云端</button><button class="btn ghost small" onclick="dismissSetupHint()">先用单机版</button></div>
     </div>
+    <div class="card setup-card" id="profileGuide" style="display:none"></div>
     <div class="hero">
       <div class="glow ambient" aria-hidden="true"></div>
-      <div class="names" id="hTitle">我 ♥ TA</div>
-      <div class="days" id="hDaysWrap" title="长按分享"><span id="hDays">—</span><small>天</small></div>
-      <div class="since" id="hSince">去「设置」里填上在一起的日子吧</div>
+      <div class="names" id="hTitle" onclick="openWhoSettings()">我 ♥ TA</div>
+      <div class="days" id="hDaysWrap" title="长按分享 · 点开修改"><span id="hDays">—</span><small>天</small></div>
+      <div class="since" id="hSince" onclick="openWhoSettings()">去「设置」里填上在一起的日子吧</div>
       <div class="lunar-today" id="hLunar">农历</div>
     </div>
     <div class="card">
@@ -1401,10 +1428,11 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 
   <!-- ============ 时间线 ============ -->
   <section class="page active" id="page-timeline">
-    <div class="search-box"><input type="text" id="tlSearch" placeholder="🔍 搜索内容 / 地点 / 作者 / 日期（如 2026-11）…"><button class="search-clear" id="tlSearchClear" onclick="tlClearSearch()" title="清空搜索" aria-label="清空搜索" type="button">✕</button></div>
+    <div class="search-box"><input type="text" id="tlSearch" placeholder="🔍 搜索内容 / 地点 / 作者 / 日期（空格可拆多个词，如：海边 猫）…"><button class="search-clear" id="tlSearchClear" onclick="tlClearSearch()" title="清空搜索" aria-label="清空搜索" type="button">✕</button></div>
+    <div class="tl-search-hist" id="tlSearchHist"></div>
     <div class="filter-bar" id="tlFilterBar"></div>
     <div id="tlCount" class="tl-count"></div>
-    <div class="scroll-area"><div id="tlStats" class="tl-stats"></div><div id="tlList"></div></div>
+    <div class="scroll-area"><div id="tlStats" class="tl-stats"></div><div id="tlPending"></div><div id="tlList"></div></div>
   </section>
 
   <!-- ============ 心愿 ============ -->
@@ -1478,6 +1506,10 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
     </div>
     <div class="per-tip" id="perRecTip" style="display:none">
       这段时间是你负责记的吗？<button type="button" onclick="claimPeriodRecorder()">按我记录来显示</button>
+    </div>
+    <div class="per-privacy" id="perPrivacyTip">
+      <div class="per-privacy-txt">🔒 首页只在经期进行中或临近 3 天时显示经期卡片，平时隐藏，是为了不打扰，也保护隐私。</div>
+      <label class="per-privacy-opt"><input type="checkbox" id="perShowAlways" onchange="setPeriodShowAlways(this.checked)"><span>首页平时也显示「下次预计」</span></label>
     </div>
     <div class="card">
       <div class="cal-head">
@@ -1913,6 +1945,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
       <textarea id="tlText" placeholder="记录你们的点点滴滴…" maxlength="888"></textarea>
       <button type="button" class="tl-clear" id="tlClear" aria-label="清空" onclick="tlClearText()">✕</button>
       <div class="tl-count" id="tlTextCount">0/888</div>
+      <div id="tlDraftSaved"></div>
     </div>
     <div class="tl-emojis">
       <button type="button" class="tl-emoji" onclick="tlInsertText('🥰')" aria-label="🥰">🥰</button>

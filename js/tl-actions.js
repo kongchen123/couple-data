@@ -303,14 +303,16 @@ function annDays() {
 (function bindDaysShare() {
   const el = document.getElementById('hDaysWrap');
   if (!el) return;
-  let t = null, sx = 0, sy = 0;
+  let t = null, sx = 0, sy = 0, holdAt = 0;
   el.addEventListener('touchstart', e => {
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-    t = setTimeout(() => { t = null; buzz(15); shareAnniversary(); }, 480);
+    t = setTimeout(() => { t = null; holdAt = Date.now(); buzz(15); shareAnniversary(); }, 480);
   }, { passive: true });
   el.addEventListener('touchmove', e => {
     if (Math.abs(e.touches[0].clientX - sx) > 10 || Math.abs(e.touches[0].clientY - sy) > 10) { if (t) clearTimeout(t); t = null; }
   }, { passive: true });
   el.addEventListener('touchend', () => { if (t) clearTimeout(t); t = null; });
   el.addEventListener('contextmenu', e => { e.preventDefault(); shareAnniversary(); });
+  // 短按天数 → 直接去「我们」分区改在一起的日子；长按分享后松手触发的 click 要忽略
+  el.addEventListener('click', () => { if (Date.now() - holdAt < 700) return; openWhoSettings(); });
 })();

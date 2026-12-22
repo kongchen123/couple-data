@@ -1,7 +1,7 @@
 
 'use strict';
 /* 前端构建标记：由 scripts/bump-sw.js 与 index.html 里的 APP_BUILD 同步改写（勿手改） */
-const APP_BUILD = 'v-35bb95ffcb75';
+const APP_BUILD = 'v-05b88b7d413e';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 /* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
    同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储
@@ -123,7 +123,7 @@ function copyScopeTo(targetCfg) {
 }
 // 清空当前空间的本机数据键（保留快照/空间注册表/GitHub 配置；云端数据不动）
 function clearScopeLocalKeys() {
-  ['coupleStationData','coupleStationMeta','coupleRemoteSha','coupleStationCache','coupleTheirSeen','coupleNotifySnap','coupleTlDraft','couplePeriodRecorder'].forEach((b) => {
+  ['coupleStationData','coupleStationMeta','coupleRemoteSha','coupleStationCache','coupleTheirSeen','coupleNotifySnap','coupleTlDraft','couplePeriodRecorder','couplePeriodShowAlways','coupleTlSearchHist'].forEach((b) => {
     try { localStorage.removeItem(scopedKey(b)); } catch (e) {}
   });
   // 启动时 hydrateFromMirror 会把无思私有存储里的旧镜像写回来——用一次性标记跳过，并尽量删除镜像

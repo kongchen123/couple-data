@@ -242,7 +242,7 @@ function tlItemHtml(t) {
   const isNew = t.id === tlNewId; // 刚发布的记录带入场动画
   const isTheirNew = theirFreshIds.includes(t.id); // 对方发的、本机还没看过：标「新」
   const hasText = !!t.text && !/^📷 分享/.test(t.text); // 纯图占位符不入正文
-  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${esc(t.author)}</span>${t.tag ? `<span class="tl-tag">${esc(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${escJs(t.id)}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${linkify(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
+  return `<div class="tl-item${who2 ? ' who2' : ''}${isNew ? ' new' : ''}${isTheirNew ? ' their-new' : ''}" data-id="${esc(t.id)}"><div class="meta"><span class="who">${tlHlText(t.author)}</span>${t.tag ? `<span class="tl-tag">${tlHlText(t.tag)}</span>` : ''}<span class="when">${esc(tlWhenLabel(t))}</span></div><button class="del" onclick="openActionSheet('${escJs(t.id)}')" title="更多操作" aria-label="更多操作">⋯</button>${hasText ? `<div class="text${long ? ' clamp' : ''}">${tlTextHtml(t.text)}</div>${long ? `<button class="text-toggle" onclick="tlToggleText(this)">展开全文</button>` : ''}` : ''}${tlPhotosHtml(t)}${tlReactsHtml(t)}</div>`;
 }
 
 function tlFindItemEl(root, id) {
@@ -441,6 +441,50 @@ function tlTryPatch(list) {
   return true;
 }
 
+/* ---- 多关键词搜索（空格拆分，全部命中 AND）+ 最近 5 条搜索历史 ---- */
+function tlMatchSearch(t, kws) {
+  if (!kws || !kws.length) return true;
+  const hay = [t.text, t.author, t.tag, t.place, t.date, tlDateSearchText(t.date)].map(x => String(x || '').toLowerCase());
+  return kws.every(k => hay.some(h => h.includes(k)));
+}
+const TL_SEARCH_HIST_KEY = scopedKey('coupleTlSearchHist');
+function readTlSearchHist() {
+  try {
+    const a = JSON.parse(localStorage.getItem(TL_SEARCH_HIST_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(x => typeof x === 'string' && x.trim()).slice(0, 5) : [];
+  } catch (e) { return []; }
+}
+function saveTlSearchHist(q) {
+  q = String(q || '').trim();
+  if (!q) return;
+  try {
+    const a = readTlSearchHist().filter(x => x !== q);
+    a.unshift(q);
+    localStorage.setItem(TL_SEARCH_HIST_KEY, JSON.stringify(a.slice(0, 5)));
+  } catch (e) {}
+}
+function renderTlSearchHist() {
+  const box = $('tlSearchHist'); if (!box) return;
+  const hist = readTlSearchHist();
+  if (!hist.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  box.style.display = 'flex';
+  box.innerHTML = '<span class="tl-search-hist-label">最近</span>' + hist.map(q =>
+    `<button type="button" class="chip" data-q="${esc(q)}" onclick="tlPickSearchHist(this.dataset.q)">${esc(q)}</button>`
+  ).join('') + '<button type="button" class="chip ghost" onclick="tlClearSearchHist()">清空</button>';
+}
+function tlPickSearchHist(q) {
+  const el = $('tlSearch'); if (!el) return;
+  el.value = q || '';
+  saveTlSearchHist(el.value);
+  tlFadeNext = true;
+  renderTimeline();
+  const sc = activeScroller(); if (sc) sc.scrollTop = 0;
+}
+function tlClearSearchHist() {
+  try { localStorage.removeItem(TL_SEARCH_HIST_KEY); } catch (e) {}
+  renderTlSearchHist();
+}
+
 function renderTimeline() {
   // 增量渲染已改好 DOM：统计卡仍需刷新（它算的是全量数据），列表则不重建
   if (tlSkipRender) { tlSkipRender = 0; tlEnterNext = false; renderTlStats(); return; }
@@ -448,10 +492,13 @@ function renderTimeline() {
   renderTlStats(); // 统计卡不受搜索影响，始终展示全量数据
   renderTlFilterBar();
   const kw = $('tlSearch').value.trim().toLowerCase();
+  const kws = kw ? kw.split(/\s+/).filter(Boolean) : [];
+  tlSearchKws = kws;
   $('tlSearchClear').classList.toggle('show', !!kw); // 有内容才显示✕
+  renderTlSearchHist();
   const list = [...S.timeline].filter(t => !t.deleted)
     .filter(t => !tlFilter || (t.tag || '') === tlFilter)
-    .filter(t => !kw || (t.text || '').toLowerCase().includes(kw) || (t.author || '').toLowerCase().includes(kw) || (t.tag || '').toLowerCase().includes(kw) || (t.place || '').toLowerCase().includes(kw) || (t.date || '').includes(kw) || tlDateSearchText(t.date).includes(kw))
+    .filter(t => tlMatchSearch(t, kws))
     .sort((a, b) => ((b.date || '') + (tlTimeOf(b) || '00:00') + b.id).localeCompare((a.date || '') + (tlTimeOf(a) || '00:00') + a.id));
   // 搜索命中计数：有搜索词或筛选时显示，避免「到底筛没筛到」的困惑
   const cnt = $('tlCount');
@@ -499,9 +546,9 @@ function renderTimeline() {
   }
   if (tlNewId) { tlNewId = ''; $('tlList').querySelector('.tl-item.new')?.addEventListener('animationend', function once() { this.classList.remove('new'); }, { once: true }); }
 }
-function tlClearSearch() { $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
+function tlClearSearch() { saveTlSearchHist($('tlSearch').value); $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
 // 清掉搜索与标签筛选，回到全量视图（空状态按钮用）
-function tlResetFilter() { $('tlSearch').value = ''; tlFilter = ''; tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
+function tlResetFilter() { saveTlSearchHist($('tlSearch').value); $('tlSearch').value = ''; tlFilter = ''; tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
 /* 「展开全文」校准：是否截断以实际溢出为准。
    旧逻辑只看字数 >120，而 clamp 是 6 行，120 个中文字往往不到 6 行 →
    按钮显示着但点下去毫无变化。这里临时解除 clamp 量真实高度，再决定去留。 */
@@ -797,6 +844,7 @@ async function tlAddFiles(files) {
       const out = await compressToTarget(file, { maxSide: 1600, targetBytes: 320 * 1024 });
       pendingPhotos.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
       renderPendingPhotos();
+      syncTlFabDot();
     } catch (err) { console.warn('照片处理失败：', err); toast('有照片读取失败，换一张试试'); }
   }
 }
@@ -805,8 +853,8 @@ async function onPhotoChange(e) {
   if (!files.length) return;
   await tlAddFiles(files);
 }
-function removePendingPhoto(i) { pendingPhotos.splice(i, 1); pendingSwapIdx = -1; renderPendingPhotos(); }
-function clearPhoto() { pendingPhotos = []; pendingSwapIdx = -1; renderPendingPhotos(); }
+function removePendingPhoto(i) { pendingPhotos.splice(i, 1); pendingSwapIdx = -1; renderPendingPhotos(); syncTlFabDot(); }
+function clearPhoto() { pendingPhotos = []; pendingSwapIdx = -1; renderPendingPhotos(); syncTlFabDot(); }
 /* ---- 记录此刻输入区：自增高 / 字数角标 / 清除按钮 / 快捷短语 / 粘贴图片 ---- */
 const TL_MAX_LEN = 888;
 const TL_PLACEHOLDERS = ['今天有什么想记的？', '此刻在做什么？', '记录你们的点点滴滴…', '今天最想记住的一件事？'];
@@ -851,74 +899,113 @@ function tlInsertText(txt) {
   try { el.setSelectionRange(np, np); } catch (err) {}
   tlSyncInputUI(); scheduleSaveTlDraft();
 }
+/* ---- 发布：有照片时先插「发送中…」占位卡，成功后替换为正式记录；失败可单条重试 ---- */
+let tlPendingJob = null;
+function tlPendingSnippet(job) {
+  const txt = (job.text || '').slice(0, 60);
+  const ph = job.photos && job.photos.length ? `📷 ${job.photos.length} 张照片` : '';
+  return esc(txt) + (txt && ph ? ' · ' : '') + esc(ph);
+}
+function tlRenderPending() {
+  const box = $('tlPending'); if (!box) return;
+  const job = tlPendingJob;
+  if (!job) { box.innerHTML = ''; return; }
+  const snippet = tlPendingSnippet(job);
+  if (job.state === 'failed') {
+    box.innerHTML = `<div class="tl-item tl-pending-card failed"><div class="meta"><span class="who">发送失败</span><span class="when">${esc(job.err || '上传没有成功')}</span></div><div class="text tl-pend-text">${snippet || '这条记录'}</div><div class="tl-pend-ops"><button type="button" class="btn small" onclick="tlRetryPending()">重试</button><button type="button" class="btn ghost small" onclick="tlDropPending()">忽略</button></div></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="tl-item tl-pending-card"><div class="meta"><span class="who">发送中…</span><span class="when">${esc('正在上传 ' + (job.photos || []).length + ' 张照片')}</span></div><div class="text tl-pend-text">${snippet}</div><div class="tl-pend-bar" aria-hidden="true"><i></i></div></div>`;
+}
+function tlDropPending() {
+  if (uploading) { toast('正在上传，稍等一下…'); return; }
+  tlPendingJob = null; tlRenderPending();
+}
+// 一条记录发布成功的公共收尾：清草稿、清待传、重置日期、写数据
+function tlFinishPublish(job, paths) {
+  tlPendingJob = null; tlRenderPending();
+  tlNewId = job.id;
+  const first = job.photos[0] || {};
+  const place = (job.place || '').trim().slice(0, 50);
+  if (place) rememberPlace(place);
+  const rec = { id: job.id, author: myName(), text: job.text || `📷 分享了 ${paths.length} 张照片`, tag: job.tag, photo: paths[0] || '', photos: paths, date: job.date, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 };
+  if (place) rec.place = place;
+  addListItem('timeline', rec);
+  pendingPhotos = [];
+  renderPendingPhotos();
+  $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker();
+  clearTlDraft();
+  tlSyncInputUI();
+  $('tlDate').value = fmtDay(new Date()); tlDateChipSync();
+  heartFly();
+  buzz(20); toast('已记录 ❤');
+}
+// 执行照片上传；失败保留占位卡（可重试），成功收尾
+async function tlRunPendingUpload(job) {
+  uploading = true; job.state = 'sending'; job.err = ''; tlPendingJob = job; tlRenderPending();
+  if ($('tlAdd')) $('tlAdd').disabled = true;
+  showUpload(`正在上传 1/${job.photos.length}…`);
+  const paths = [];
+  try {
+    const slots = job.photos.map((ph, i) => ({ ph, i, path: `photos/${job.id}${i === 0 ? '' : '-' + i}.jpg` }));
+    const slotPaths = new Array(slots.length).fill('');
+    const res = await uploadManyWithProgress(slots, async (s) => {
+      await ghPutBinary(s.path, s.ph.dataUrl);
+      cachePhotoFromUpload(s.path, s.ph.dataUrl);
+      // 顺手存缩略图：对方列表只拉 _s.jpg，不再为一条笔记拖几十上百 KB 原图
+      try {
+        const th = await thumbDataUrl(s.ph.dataUrl, 720, 0.72);
+        if (th) { const tp = remoteThumbPath(s.path); await ghPutBinary(tp, th); cachePhotoFromUpload(tp, th, true); }
+      } catch (e) { console.warn('缩略图上传失败，跳过：', e); }
+      slotPaths[s.i] = s.path;   // 按下标落位，并发完成顺序不影响结果
+    }, '正在上传');
+    if (!uploadCancelled) slotPaths.forEach(v => { if (v) paths.push(v); });
+    if (uploadCancelled) {
+      paths.forEach(p => { if (Array.isArray(S.trash) && !S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); });
+      if (paths.length) commit('trash');
+      pendingPhotos = job.photos.slice();
+      tlPendingJob = null; tlRenderPending();
+      toast('已取消发布');
+      return;
+    }
+    if (res && res.fail) {
+      // 已成功的几张先回收，避免占着仓库空间成为孤儿文件
+      slotPaths.forEach(p => { if (p && Array.isArray(S.trash) && !S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); });
+      if (S.trash.length) commit('trash');
+      pendingPhotos = job.photos.slice();
+      job.state = 'failed'; job.err = `有 ${res.fail} 张照片上传失败`; tlRenderPending();
+      toast(`有 ${res.fail} 张照片上传失败，点卡片重试 ♻️`);
+      return;
+    }
+    tlFinishPublish(job, paths);
+  } catch (e) {
+    console.warn('发布上传失败：', e);
+    pendingPhotos = job.photos.slice();
+    job.state = 'failed'; job.err = '网络或上传异常，请稍后再试'; tlRenderPending();
+    toast('照片上传失败，请检查网络，点卡片重试 ❌');
+  } finally {
+    uploading = false; if ($('tlAdd')) $('tlAdd').disabled = false; hideUpload();
+  }
+}
+function tlRetryPending() {
+  if (uploading) { toast('正在上传，稍等一下…'); return; }
+  const job = tlPendingJob; if (!job || job.state !== 'failed') return;
+  tlRunPendingUpload(job);
+}
 async function addTimeline() {
   if (uploading) return;
   const text = $('tlText').value.trim();
   if (!text && !pendingPhotos.length) { toast('写点什么或加张照片吧～'); return; }
-  const id = uid();
-  const paths = [];
-  // 点击反馈先行：先把面板收起来，上传在后台跑。
-  // 串行上传 3 张要 3~9 秒，让界面干等着会像卡死。
-  const draftTag = tlTag;
-  const draftDate = $('tlDate').value;
-  const photoCount = pendingPhotos.length;
-  if (photoCount) {
-    tlComposeClose(); // 先关面板（内部会存草稿，失败时重新打开能恢复文字）
-    uploading = true; $('tlAdd').disabled = true;
-    showUpload(`正在上传 1/${photoCount}…`);
-    try {
-      const slots = pendingPhotos.map((ph, i) => ({ ph, i, path: `photos/${id}${i === 0 ? '' : '-' + i}.jpg` }));
-      const slotPaths = new Array(slots.length).fill('');
-      const res = await uploadManyWithProgress(slots, async (s) => {
-        await ghPutBinary(s.path, s.ph.dataUrl);
-        cachePhotoFromUpload(s.path, s.ph.dataUrl);
-        // 顺手存缩略图：对方列表只拉 _s.jpg，不再为一条笔记拖几十上百 KB 原图
-        try {
-          const th = await thumbDataUrl(s.ph.dataUrl, 720, 0.72);
-          if (th) { const tp = remoteThumbPath(s.path); await ghPutBinary(tp, th); cachePhotoFromUpload(tp, th, true); }
-        } catch (e) { console.warn('缩略图上传失败，跳过：', e); }
-        slotPaths[s.i] = s.path;   // 按下标落位，并发完成顺序不影响结果
-      }, '正在上传');
-      // 有失败就不半途发布：让用户重试，避免照片被默丢失
-      if (res && res.fail) {
-        // 已成功的几张先回收，避免占着仓库空间成为孤儿文件
-        slotPaths.forEach(p => { if (p && Array.isArray(S.trash) && !S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); });
-        if (S.trash.length) commit('trash');
-        toast(`有 ${res.fail} 张照片上传失败，请重试 ❌`);
-        tlComposeOpen(); // 重新打开面板：文字从草稿恢复，待传照片仍在内存
-        return;
-      }
-      // 按上传前的选择顺序收集（理论上不会有空位了，保留兼容）
-      slotPaths.forEach(v => { if (v) paths.push(v); });
-    } catch (e) {
-      hideUpload();
-      toast('照片上传失败，请检查网络 ❌');
-      tlComposeOpen();
-      return;
-    } finally {
-      uploading = false; $('tlAdd').disabled = false; hideUpload();
-    }
-    if (uploadCancelled) {
-      paths.forEach(p => { if (Array.isArray(S.trash) && !S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); });
-      commit('trash');
-      toast('已取消发布');
-      return;
-    }
-  } else {
-    tlComposeClose();
+  const job = { id: uid(), text, tag: tlTag, date: $('tlDate').value, place: ($('tlPlace').value || '').trim(), photos: pendingPhotos.slice(), state: 'sending', err: '' };
+  if (job.photos.length) {
+    tlComposeClose(); // 先关面板（内部会存草稿）；上传在后台跑，失败可恢复
+    tlPendingJob = job; tlRenderPending();
+    await tlRunPendingUpload(job);
+    return;
   }
-  const first = pendingPhotos[0] || {};
-  tlNewId = id;
-  const place = ($('tlPlace').value || '').trim().slice(0, 50);
-  if (place) rememberPlace(place); // 进常用地点记忆，下次点 📍 直接选
-  const rec = { id, author: myName(), text: text || `📷 分享了 ${paths.length} 张照片`, tag: draftTag, photo: paths[0] || '', photos: paths, date: draftDate, time: hmOf(Date.now()), pw: first.w || 0, ph: first.h || 0 };
-  if (place) rec.place = place; // 空地点不写字段，保持旧数据结构干净
-  addListItem('timeline', rec);
-  $('tlText').value = ''; $('tlPlace').value = ''; tlTag = '日常'; renderTlTagPicker(); clearPhoto(); clearTlDraft(); tlSyncInputUI(); buzz(20); toast('已记录 ❤');
-  heartFly(); // 一颗 ❤ 飞行动画：从发布面板飞向时间线顶部
-  // 日期回到今天：否则连续写第二条时会沿用上一条的日期（不报错，但记错时间）
-  $('tlDate').value = fmtDay(new Date());
-  tlDateChipSync(); // 日期回今天 → chip 自动隐藏
+  tlComposeClose();
+  tlPendingJob = null; tlRenderPending();
+  tlFinishPublish(job, []);
 }
 // 一条记录的照片列表：新数据用 photos 数组，旧数据回落到单张 photo
 function itemPhotos(t) { return Array.isArray(t.photos) && t.photos.length ? t.photos.filter(Boolean) : (t.photo ? [t.photo] : []); }
@@ -967,7 +1054,27 @@ function tlPhotosHtml(t) {
 }
 /* 发布草稿：输入即存，误关或刷新后能恢复 */
 let draftTimer = null;
-function saveTlDraft() { try { const text = $('tlText').value; if (!text.trim()) { localStorage.removeItem(TL_DRAFT_KEY); return; } localStorage.setItem(TL_DRAFT_KEY, JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: Date.now() })); } catch (e) {} }
+function tlDraftSavedTip(txt) { const el = $('tlDraftSaved'); if (el) el.textContent = txt || ''; }
+function tlHasDraft() {
+  try { const d = JSON.parse(localStorage.getItem(TL_DRAFT_KEY) || 'null'); return !!(d && (d.text || '').trim()); } catch (e) { return false; }
+}
+// FAB 草稿小圆点：有未发完的文字草稿或待传照片时亮起
+function syncTlFabDot() {
+  const fab = $('fab'); if (!fab) return;
+  let has = false;
+  try { has = tlHasDraft() || (typeof pendingPhotos !== 'undefined' && pendingPhotos.length > 0); } catch (e) { has = false; }
+  fab.classList.toggle('has-draft', !!has);
+}
+function saveTlDraft() {
+  try {
+    const text = $('tlText').value;
+    if (!text.trim()) { localStorage.removeItem(TL_DRAFT_KEY); tlDraftSavedTip(''); syncTlFabDot(); return; }
+    const at = Date.now();
+    localStorage.setItem(TL_DRAFT_KEY, JSON.stringify({ text: text, tag: tlTag, date: $('tlDate').value, place: $('tlPlace') ? $('tlPlace').value : '', at: at }));
+    tlDraftSavedTip('草稿已保存 · ' + hmOf(at));
+    syncTlFabDot();
+  } catch (e) {}
+}
 function scheduleSaveTlDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300); }
 /* 草稿时长标签：恢复时告诉用户这份草稿放了多久（分钟/小时/天） */
 function tlDraftAgo(at) {
@@ -991,9 +1098,10 @@ function applyTlDraft(d) {
   if (d.date) $('tlDate').value = d.date;
   if (d.tag && allTags().includes(d.tag)) { tlTag = d.tag; renderTlTagPicker(); }
   if (d.place && $('tlPlace')) $('tlPlace').value = d.place;
-  tlSyncInputUI(); tlDateChipSync();
+  if (d.at) tlDraftSavedTip('草稿已保存 · ' + hmOf(d.at));
+  tlSyncInputUI(); tlDateChipSync(); syncTlFabDot();
 }
-function clearTlDraft() { try { localStorage.removeItem(TL_DRAFT_KEY); } catch (e) {} }
+function clearTlDraft() { try { localStorage.removeItem(TL_DRAFT_KEY); } catch (e) {} tlDraftSavedTip(''); syncTlFabDot(); }
 /* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
 function tlComposeOpen() {
   const draft = !$('tlText').value ? readTlDraft() : null;

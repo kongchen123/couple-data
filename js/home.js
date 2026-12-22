@@ -379,8 +379,12 @@ function renderHomePeriod() {
     } else if (d !== null && d <= 3) {
       care = d > 0 ? `TA 的经期快到了 · ${d} 天后` : 'TA 的经期预计就在这几天';
       tip = '这几天可能不太舒服，别硬撑，说一声我就来';
+    } else if (periodShowAlways() && d !== null) {
+      // 用户主动开启「首页平时也显示下次预计」：只给下次预计，不展示历史区间细节
+      care = d > 0 ? `TA 的经期预计还有 ${d} 天` : 'TA 的经期预计就在这几天';
+      tip = '首页按你的设置展示预计日期，提前留意一下就好';
     } else {
-      // 平时不出现在首页：天天挂一行经期倒计时，既打扰又暴露隐私
+      // 默认不出现在首页：天天挂一行经期倒计时，既打扰又暴露隐私
       card.style.display = 'none'; return;
     }
     if (!care) { card.style.display = 'none'; return; }
@@ -410,41 +414,49 @@ function renderHome() {
   const ann = S.anniversary;
   $('hTitle').textContent = `${S.name1 || '我'} ♥ ${S.name2 || 'TA'}`;
   setDaysCounter($('hDays'), ann ? Math.max(0, diffDays(fmtDay(new Date()), ann)) : '—');
-  $('hSince').textContent = ann ? `自 ${ann.replace(/-/g, ' . ')} 起，一直在一起` : '去「设置」里填上在一起的日子吧';  // 今日农历（含干支纪年）
+  $('hSince').textContent = ann ? `自 ${ann.replace(/-/g, '.')} 起，一直在一起` : '去「设置」里填上在一起的日子吧';  // 今日农历（含干支纪年）
   const lt = solarToLunar(new Date());
   $('hLunar').textContent = lt ? `农历${lunarMonthName(lt.month, lt.isLeap)}${lunarDayName(lt.day)} · ${ganzhiYear(lt.year)}年` : '';
   // 值得期待的日子
   const items = [];
-  const push = (label, nx, icon, sub) => {
+  const push = (label, nx, icon, sub, target) => {
     if (!nx) return;
     const d = daysTo(nx);
     // 临近分级：今天高亮 / 明天脉冲 / 7 天内暖色「快了」，其余保持原样
     const soon = d === 0 ? 'today' : d === 1 ? 'tomorrow' : (d <= 7 ? 'soon' : '');
-    items.push({ label, num: d === 0 ? `${icon}今天` : d === 1 ? '明天！' : `${d} 天`, sub: sub || '', day: fmtDay(nx), soon, nx });
+    items.push({ label, num: d === 0 ? `${icon}今天` : d === 1 ? '明天！' : `${d} 天`, sub: sub || '', day: fmtDay(nx), soon, nx, target: target || 'who' });
   };
-  push('恋爱周年', nextOf(S.anniversary), '🎉');
+  push('恋爱周年', nextOf(S.anniversary), '🎉', '', 'who');
   // 生日按农历推算每年对应的公历日期（加载/导入时已统一 normalize 过）
   const bd1 = S.birthday1, bd2 = S.birthday2;
   // 卡片里空间有限，省略「农历」二字；闰月生日也不显示「闰」字，写成「五月十五 · 2027-06-19」
   const shortBd = bd => (bd ? birthdayLabel(bd).replace(/^农历/, '').replace(/^闰/, '') : '');
-  push(`${S.name1 || '我'}的生日`, nextLunarBirthday(bd1), '🎂', shortBd(bd1));
-  push(`${S.name2 || 'TA'}的生日`, nextLunarBirthday(bd2), '🎂', shortBd(bd2));
-  S.customDays.filter(c => !c.deleted && c.name && c.date).map(c => ({ c, nx: nextOf(c.date) })).filter(x => x.nx).sort((a, b) => a.nx - b.nx).forEach(x => push(x.c.name, x.nx, '🎉'));
+  push(`${S.name1 || '我'}的生日`, nextLunarBirthday(bd1), '🎂', shortBd(bd1), 'who');
+  push(`${S.name2 || 'TA'}的生日`, nextLunarBirthday(bd2), '🎂', shortBd(bd2), 'who');
+  S.customDays.filter(c => !c.deleted && c.name && c.date).map(c => ({ c, nx: nextOf(c.date) })).filter(x => x.nx).sort((a, b) => a.nx - b.nx).forEach(x => push(x.c.name, x.nx, '🎉', '', 'days'));
   // 按日期升序：最近的日子排最前，离得远的沉底
   items.sort((a, b) => a.nx - b.nx);
   // 每页 4 个（两行两列），更多则左右滑动翻页
   const PER_PAGE = 4;
   const pages = [];
   for (let i = 0; i < items.length; i += PER_PAGE) pages.push(items.slice(i, i + PER_PAGE));
-  $('countList').innerHTML = pages.length
-    ? pages.map(pg => '<div class="count-page">' + pg.map(i => `<div class="count-item${i.soon ? ' soon-' + i.soon : ''}"><div class="label">${esc(i.label)}</div><div class="num">${i.num}</div><div class="date">${i.sub ? `<span class="lbl">${esc(i.sub)} ·</span> ` : ''}<span class="ymd">${esc(i.day)}</span></div></div>`).join('') + '</div>').join('')
-    : '<div class="count-page"><div class="empty"><i class="ico">📅</i>在「设置」里填写农历生日或纪念日<br>就会出现在这里</div></div>';
+  // 签名缓存：数据/日期都没变就跳过重建 countList / dots（renderAll 会因同步轮询频繁调用）
+  const countSig = JSON.stringify([fmtDay(new Date()), pages.map(pg => pg.map(i => [i.label, i.num, i.sub, i.day, i.soon, i.target]))]);
+  const countRoot = $('countList');
   countPage = Math.min(countPage, Math.max(0, pages.length - 1));
-  $('countDots').innerHTML = pages.length > 1
-    ? pages.map((_, i) => `<i class="${i === countPage ? 'on' : ''}" onclick="goCountPage(${i})"></i>`).join('')
-    : '';
-  $('countList').style.transform = `translateX(-${countPage * 100}%)`;
-  syncCountHeight();
+  if (countRoot.dataset.sig !== countSig) {
+    countRoot.dataset.sig = countSig;
+    countRoot.innerHTML = pages.length
+      ? pages.map(pg => '<div class="count-page">' + pg.map(i => `<div class="count-item${i.soon ? ' soon-' + i.soon : ''}" role="button" tabindex="0" onclick="homeCountGo('${i.target}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();homeCountGo('${i.target}')}"><div class="label">${esc(i.label)}</div><div class="num">${i.num}</div><div class="date">${i.sub ? `<span class="lbl">${esc(i.sub)} ·</span> ` : ''}<span class="ymd">${esc(i.day)}</span></div></div>`).join('') + '</div>').join('')
+      : '<div class="count-page"><div class="empty" role="button" tabindex="0" onclick="openWhoSettings()" style="cursor:pointer"><i class="ico">📅</i>在「设置」里填写农历生日或纪念日<br>就会出现在这里</div></div>';
+    $('countDots').innerHTML = pages.length > 1
+      ? pages.map((_, i) => `<i class="${i === countPage ? 'on' : ''}" onclick="goCountPage(${i})"></i>`).join('')
+      : '';
+    countRoot.style.transform = `translateX(-${countPage * 100}%)`;
+    syncCountHeight();
+  } else {
+    countRoot.style.transform = `translateX(-${countPage * 100}%)`;
+  }
   // 每日情话：当天有缓存立即显示；没有则延后 800ms 再联网取，
   // 避免和首屏的页面加载/数据同步抢带宽（弱网下那一句话会显著拖慢打开速度）
   if (readQuoteCache()) renderQuote(); else setTimeout(renderQuote, 800);
@@ -452,6 +464,25 @@ function renderHome() {
   renderHomePeriod();
   // 照片墙
   renderWall();
+  // 首次使用：资料还没填全时给一张引导卡，填完自动消失
+  renderProfileGuide();
+}
+// 值得期待的日子点击：周年/生日 → 设置「我们」分区；自定义纪念日 → 纪念日列表页
+function homeCountGo(target) {
+  if (target === 'days') { go('days', null, 'l'); return; }
+  openWhoSettings();
+}
+function renderProfileGuide() {
+  const el = $('profileGuide'); if (!el) return;
+  const miss = [];
+  if (!S.name1 || !S.name2) miss.push('名字');
+  if (!S.anniversary) miss.push('在一起的日子');
+  if (!S.birthday1 || !S.birthday2) miss.push('生日');
+  if (!miss.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.style.display = 'flex';
+  el.innerHTML = `<div class="setup-row"><span style="font-size:20px">💞</span><b style="font-size:14px">完善你们的资料</b></div>`
+    + `<div class="setup-txt">还差：${esc(miss.join('、'))}。填好后首页的天数、生日与纪念日提醒才会完整出现。</div>`
+    + `<div class="setup-row"><button class="btn small" onclick="openWhoSettings()">去完善</button></div>`;
 }
 
 /* ================= 照片墙：自定义上传，首页展示 ================= */

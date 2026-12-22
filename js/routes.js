@@ -52,6 +52,7 @@ function updateFab(p) {
   fab.textContent = cfg ? cfg.ico : '';
   fab.setAttribute('aria-label', cfg ? cfg.label : '');
   fab.classList.toggle('show', !!cfg);
+  if (typeof syncTlFabDot === 'function') syncTlFabDot();
 }
 function fabAction() { const cfg = FAB_CFG[currentPage()]; if (cfg) cfg.act(); }
 /* ================= 软考高项：按需加载 =================
@@ -329,10 +330,12 @@ $('wallInput').addEventListener('change', onWallChange);
 // 搜索防抖 150ms：避免每敲一个字符就全量重建 DOM + 重走照片缓存
 let tlSearchTimer = null;
 $('tlSearch').addEventListener('input', () => { clearTimeout(tlSearchTimer); tlSearchTimer = setTimeout(renderTimeline, 150); });
-// Esc 快速清空搜索（桌面端习惯，移动端不影响）
+// Esc 快速清空搜索（桌面端习惯，移动端不影响）；Enter 立即搜索并记入最近历史
 $('tlSearch').addEventListener('keydown', e => {
-  if (e.key === 'Escape' && $('tlSearch').value) { e.preventDefault(); tlClearSearch(); }
+  if (e.key === 'Escape' && $('tlSearch').value) { e.preventDefault(); tlClearSearch(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); saveTlSearchHist($('tlSearch').value); clearTimeout(tlSearchTimer); renderTimeline(); }
 });
+$('tlSearch').addEventListener('blur', () => { if ($('tlSearch').value.trim()) { saveTlSearchHist($('tlSearch').value); renderTlSearchHist(); } });
 // 时间线正文：Enter 换行；Ctrl/Cmd+Enter 发布。
 // 中文输入法选词时按 Enter 不能触发发布（isComposing / keyCode 229）
 $('tlText').addEventListener('keydown', e => {

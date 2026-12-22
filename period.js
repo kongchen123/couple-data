@@ -14,6 +14,14 @@ const validPeriods = () => _periodsCache || (_periodsCache = (S.periods || []).f
 const PERIOD_REC_KEY = scopedKey('couplePeriodRecorder');
 function markPeriodRecorded() { try { localStorage.setItem(PERIOD_REC_KEY, '1'); } catch (e) {} }
 function periodRecorderClaimed() { try { return localStorage.getItem(PERIOD_REC_KEY) === '1'; } catch (e) { return false; } }
+// 首页是否常显「下次预计」：默认关（只在经期中 / 临近 3 天才出关怀卡），用户可在经期页手动打开
+const PERIOD_SHOW_ALWAYS_KEY = scopedKey('couplePeriodShowAlways');
+function periodShowAlways() { try { return localStorage.getItem(PERIOD_SHOW_ALWAYS_KEY) === '1'; } catch (e) { return false; } }
+function setPeriodShowAlways(on) {
+  try { localStorage.setItem(PERIOD_SHOW_ALWAYS_KEY, on ? '1' : '0'); } catch (e) {}
+  renderPeriods(); renderHomePeriod();
+  toast(on ? '首页平时也会显示下次预计 🙈' : '首页平时不再显示经期卡片 🔒');
+}
 function claimPeriodRecorder() {
   markPeriodRecorded();
   markPeriodsAsMine();
@@ -330,6 +338,8 @@ function renderPeriods() {
     const anyAuthor = (S.periods || []).some(x => x && !x.deleted && x.author);
     recTip.style.display = (!anyAuthor && !periodRecorderClaimed()) ? 'flex' : 'none';
   }
+  const showAlways = $('perShowAlways');
+  if (showAlways) showAlways.checked = periodShowAlways();
   const todayDs = fmtDay(new Date());
   $('perList').innerHTML = ps.length ? ps.map((p, i) => {
     const ongoing = !p.end;

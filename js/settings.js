@@ -426,6 +426,7 @@ function openSettingsTab(name) {
   showSettingsTab(name, true);
 }
 function openSettingsCloud() { openSettingsTab('cloud'); }
+function openWhoSettings() { openSettingsTab('who'); }
 function startCloudSetup() {
   openSettingsTab('cloud');
   setTimeout(() => { try { openCloudSheet(); } catch (e) {} }, 220);
