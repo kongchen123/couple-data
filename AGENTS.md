@@ -159,7 +159,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 ### 语音转文字（独立管线，私有仓 Actions）
 - 触发：`ghPut('couple-data.json')` 的 commit message 里有未删的 `asr==='pending'` 语音时附 ` asr=1`（`js/core.js` ghPut）；私有仓 `asr.yml` 仅当 `asr=1` 且无 `[asr-bot]` 时跑，手动 dispatch 勾 `all` 可全量补历史。
 - 转写：`scripts/asr/transcribe.js`（私有仓）——配 `secrets.ASR_API_KEY` 走 OpenAI 兼容 `/audio/transcriptions`（默认 `vars.ASR_BASE_URL`/`vars.ASR_MODEL`，缺省硅基流动 `FunAudioLLM/SenseVoiceSmall`）；无 key 用本地 faster-whisper（`scripts/asr/local.py`，模型 small，带简体提示词）。结果统一经 `opencc-js`（`opencc-js/t2cn`）繁→简（workflow `npm install opencc-js`；缺失时降级为原样不阻断），再用 `GITHUB_TOKEN` 经 Contents API 回写：只改无文字语音的 `text/asr/asrErr/asrAt/updatedAt`，409/422 重取重试；失败条 `asr:'failed'`+`asrErr`，前端显示重试。
-- 回写 commit message 带 `quiet=1 [asr-bot]`：不触发通知、不再触发转写；GITHUB_TOKEN 提交本身也不触发其它 workflow。前端 `voiceAsrHtml` 渲染文字/「机器转写」标/排队/失败重试；pending 超 5 分钟（`ASR_RETRY_AFTER`）允许重新提交；`transcribeVoice(id)` 走后 `touch+commit('voices')`。
+- 回写 commit message 带 `quiet=1 [asr-bot]`：不触发通知、不再触发转写；GITHUB_TOKEN 提交本身也不触发其它 workflow。前端 `voiceAsrHtml` 渲染文字/「语音小记」标（默认折叠，点展开）/排队/失败重试；pending 超 5 分钟（`ASR_RETRY_AFTER`）允许重新提交；`transcribeVoice(id)` 走后 `touch+commit('voices')`。
 
 ---
 

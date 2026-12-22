@@ -345,13 +345,22 @@ let _voiceNewId = ''; // 刚录完的语音 id：入场动画播一次即清
    旧语音（没有文字也没有 asr 标记）不自动转，点「转文字」手动排队；失败可重试。
    机器转写只新增字段，不动音频原件；pending 超过 5 分钟视为可能卡住，允许重新提交。 */
 const ASR_RETRY_AFTER = 5 * 60 * 1000;
+// 转写成功后的展开态：默认折叠，点一下展开；只存在本机内存，刷新后回到折叠
+const voiceAsrOpen = new Set();
+function toggleVoiceAsr(id) {
+  if (voiceAsrOpen.has(id)) voiceAsrOpen.delete(id); else voiceAsrOpen.add(id);
+  renderVoices();
+}
 function voiceAsrPendingFresh(v) {
   return !!(v && v.asr === 'pending' && Date.now() - (Number(v.asrAt) || Number(v.updatedAt) || 0) < ASR_RETRY_AFTER);
 }
 function voiceAsrHtml(v) {
   const text = String((v && v.text) || '').trim();
   if (text) {
-    return `<div class="voice-asr"><span class="voice-asr-tag">机器转写</span>${esc(text)}</div>`;
+    if (!voiceAsrOpen.has(v.id)) {
+      return `<div class="voice-asr"><button class="voice-asr-btn voice-asr-toggle" onclick="toggleVoiceAsr('${escJs(v.id)}')" aria-expanded="false">✍ 语音小记 · 展开</button></div>`;
+    }
+    return `<div class="voice-asr open"><div class="voice-asr-head"><span class="voice-asr-tag">语音小记</span><button class="voice-asr-btn voice-asr-toggle" onclick="toggleVoiceAsr('${escJs(v.id)}')" aria-expanded="true">收起</button></div><div class="voice-asr-text">${esc(text)}</div></div>`;
   }
   if (v && v.asr === 'pending') {
     if (voiceAsrPendingFresh(v)) return '<div class="voice-asr pending">✍ 正在转文字…</div>';

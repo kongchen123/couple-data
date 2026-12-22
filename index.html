@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-3e2e96fe4b61';</script>
+<script>window.APP_BUILD = 'v-b0f339652ed5';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -104,6 +104,9 @@
   --shadow-card: 0 6px 24px rgba(245,87,127,.1);
   --shadow-hero: 0 10px 30px rgba(245,87,127,.35);
   --shadow-btn: 0 4px 12px rgba(245,87,127,.3);
+  --tabtrack-bg: rgba(255,255,255,.72);
+  --tabtrack-border: rgba(255,255,255,.8);
+  --tabtrack-shadow: 0 6px 18px rgba(233,64,122,.10), inset 0 1px 0 rgba(255,255,255,.6);
   --radius-card: 18px;
   --radius-item: 14px;
 }
@@ -137,6 +140,9 @@ html[data-theme="dark"] {
   --who2-bg: #3a2a31;
   --cache-bg: #243024;
   --shadow-card: 0 6px 24px rgba(0,0,0,.35);
+  --tabtrack-bg: rgba(50,38,44,.78);
+  --tabtrack-border: rgba(255,255,255,.07);
+  --tabtrack-shadow: 0 6px 18px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.05);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -179,11 +185,17 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 .page.active.anim-r { animation: pageInR .26s cubic-bezier(.22,.9,.32,1); }
 .page.active > * { flex-shrink: 0; }
 .page.active > .scroll-area { flex: 1 1 auto; min-height: 0; flex-shrink: 1; }
-.scroll-area { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
-.scroll-area::-webkit-scrollbar { width: 4px; }
-.scroll-area::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 2px; }
-/* 首页/设置页内容本身较长，允许页内整体滚动（body 仍不滚） */
-#page-home.active, #page-settings.active, #page-period.active { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* 全站滚动条统一（与语音列表一致）：细条 + 主题色圆角滑块。
+   首页/设置/经期页是整页滚动，弹层/抽屉也各有滚动区，统一走全局规则，避免默认粗灰条。
+   个别横向滑动条仍由各自的 scrollbar-width:none / ::-webkit-scrollbar{display:none} 隐藏（优先级更高）。 */
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+*::-webkit-scrollbar { width: 4px; height: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 2px; }
+*::-webkit-scrollbar-corner { background: transparent; }
+.scroll-area { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 4px; }
+/* 首页顶部 hero 固定，下方 #homeScroll 局部滚动；设置/经期页仍整页滚动 */
+#page-settings.active, #page-period.active { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 /* 经期页整体滚动：日历卡片高度固定，若列表用局部滚动会被挤成 0 高度（内容显示不出来） */
 #page-period .scroll-area { overflow: visible; flex: none; min-height: 0; padding-bottom: 24px; }
 /* 值得期待的日子：每页最多 4 个（两行），超过滑动翻页 */
@@ -494,6 +506,11 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .voice-item .voice-asr { margin-top: 6px; font-size: 13px; color: var(--text-main); line-height: 1.55; word-break: break-word; }
 .voice-item .voice-asr.pending, .voice-item .voice-asr.failed { font-size: 11.5px; color: var(--text-sub); }
 .voice-item .voice-asr.failed { color: #c0566a; }
+/* 转写成功默认折叠：一行「语音小记 · 展开」，展开后展示正文并可在头部收起 */
+.voice-item .voice-asr-head { display: flex; align-items: center; gap: 6px; }
+.voice-item .voice-asr-head .voice-asr-tag { margin-right: 0; }
+.voice-item .voice-asr-head .voice-asr-btn { margin-left: 0; }
+.voice-item .voice-asr-text { margin-top: 4px; }
 .voice-item .voice-asr-tag { display: inline-block; font-size: 9.5px; font-weight: 700; line-height: 1; padding: 2px 5px; border-radius: 5px; background: var(--bg-soft); color: var(--text-sub); box-shadow: inset 0 0 0 1px var(--border-chip); margin-right: 5px; vertical-align: 1px; white-space: nowrap; }
 .voice-item .voice-asr-btn { font-size: 11px; font-weight: 600; color: var(--primary); background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--border-chip); border: none; border-radius: 8px; padding: 3px 9px; margin-left: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .voice-item .voice-asr-btn:active { transform: scale(.94); }
@@ -750,9 +767,9 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .cloud-help ol { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.65; color: var(--text-sub); }
 .cloud-help li { margin-bottom: 3px; }
 /* ---- 设置页分区标签：把长设置页拆成 5 个一秒能扫完的区 ---- */
-.st-tabs { position: sticky; top: 0; z-index: 12; display: flex; gap: 5px; padding: 8px 2px; margin: 0 -2px 6px; background: var(--bg-page); box-shadow: 0 8px 12px -12px rgba(0,0,0,.25); }
-.st-tab { flex: 1 1 0; min-width: 0; border: 1.5px solid var(--border-chip); background: var(--bg-card); color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 4px; border-radius: 12px; cursor: pointer; white-space: nowrap; text-align: center; transition: background .2s, color .2s, border-color .2s, transform .15s; }
-.st-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 3px 10px rgba(245,87,127,.22); }
+.st-tabs { position: sticky; top: 6px; z-index: 12; display: flex; gap: 4px; padding: 5px; margin: 0 0 8px; border-radius: 16px; background: var(--tabtrack-bg); border: 1px solid var(--tabtrack-border); box-shadow: var(--tabtrack-shadow); backdrop-filter: blur(12px) saturate(1.25); -webkit-backdrop-filter: blur(12px) saturate(1.25); }
+.st-tab { flex: 1 1 0; min-width: 0; border: 1px solid transparent; background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 4px; border-radius: 11px; cursor: pointer; white-space: nowrap; text-align: center; transition: background .2s, color .2s, border-color .2s, box-shadow .2s, transform .15s; }
+.st-tab.on { background: var(--bar-grad); border-color: transparent; color: #fff; box-shadow: 0 4px 12px rgba(233,64,122,.28); text-shadow: 0 1px 1px rgba(0,0,0,.06); }
 .st-tab:active { transform: scale(.96); }
 .st-tab:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 1px; }
 .st-pane { display: none; }
@@ -1403,6 +1420,8 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
       <div class="since" id="hSince" onclick="openWhoSettings()">去「设置」里填上在一起的日子吧</div>
       <div class="lunar-today" id="hLunar">农历</div>
     </div>
+    <!-- 顶部 hero 固定，其下所有卡片放入 .scroll-area 局部滚动（首页不再整页滚动） -->
+    <div class="scroll-area" id="homeScroll">
     <div class="card">
       <h2>🎂 值得期待的日子</h2>
       <div class="count-pager" id="countPager"><div class="count-track" id="countList"></div></div>
@@ -1430,6 +1449,7 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
         <div class="wall-grid" id="wallGrid"></div>
       </div>
       <input type="file" id="wallInput" accept="image/*" multiple class="file-input-off">
+    </div>
     </div>
   </section>
 
