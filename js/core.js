@@ -1,7 +1,7 @@
 
 'use strict';
 /* 前端构建标记：由 scripts/bump-sw.js 与 index.html 里的 APP_BUILD 同步改写（勿手改） */
-const APP_BUILD = 'v-05b88b7d413e';
+const APP_BUILD = 'v-3e2e96fe4b61';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 /* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
    同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储
@@ -814,6 +814,9 @@ async function ghPut(path, content, sha, isBinary) {
   // push-subs.json 成功时误推进基线导致下次真实变更的摘要丢失
   const isDataFile = !isBinary && path === 'couple-data.json';
   const digest = isDataFile ? buildNotifyDigest() : '';
+  // 有待转文字的语音时在 commit message 里带上 asr=1：私有仓的转写 workflow 只据此触发，
+  // 其它提交不跑转写（省 Actions 分钟）；语音保存后首次推送即自动排队
+  const hasAsrPending = isDataFile && (S.voices || []).some(v => v && !v.deleted && v.asr === 'pending' && !String(v.text || '').trim());
   let useSha = sha;
   let lastErr = null;
   for (let attempt = 0; attempt <= GHPUT_RETRY; attempt++) {
@@ -821,6 +824,7 @@ async function ghPut(path, content, sha, isBinary) {
     // 或者内容其实来自刚才的拉取）。带上 quiet=1，workflow 据此跳过通知，
     // 否则 Actions 会用默认文案「点开看看有什么新内容」发一条没头没脑的推送。
     const msg = `sync from=${deviceTag} me=${S.me} at=${new Date().toISOString()}`
+      + (hasAsrPending ? ' asr=1' : '')
       + (digest ? ` add='${digest}'` : ' quiet=1');
     const body = { message: msg, content: payload, branch: c.branch || undefined };
     if (useSha) body.sha = useSha;

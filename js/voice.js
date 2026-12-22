@@ -314,7 +314,7 @@ async function onRecordStop() {
         const path = `voices/${id}.${ext}`;
         await ghPutBinary(path, dataUrl);
         _voiceNewId = id; // 渲染时给这条播入场动画
-        addListItem('voices', { id, by: myName(), audio: path, mime: mime, duration: dur, createdAt: Date.now() });
+        addListItem('voices', { id, by: myName(), audio: path, mime: mime, duration: dur, createdAt: Date.now(), asr: 'pending' }); // asr:'pending' → 推送时带 asr=1，私有仓 Actions 自动转文字
         buzz(20); toast('语音已保存 ❤');
       } catch (e) {
         console.error('语音上传失败：', e);
@@ -339,6 +339,41 @@ async function onRecordStop() {
   reader.readAsDataURL(blob);
 }
 let _voiceNewId = ''; // 刚录完的语音 id：入场动画播一次即清
+/* ---------- 语音转文字（机器转写） ----------
+   流程：新语音保存时带 asr:'pending' → 数据推送的 commit message 带 asr=1 →
+   私有仓 Actions 转写（转写服务或本地 whisper）→ 回写 text/asr 后同步到两台设备。
+   旧语音（没有文字也没有 asr 标记）不自动转，点「转文字」手动排队；失败可重试。
+   机器转写只新增字段，不动音频原件；pending 超过 5 分钟视为可能卡住，允许重新提交。 */
+const ASR_RETRY_AFTER = 5 * 60 * 1000;
+function voiceAsrPendingFresh(v) {
+  return !!(v && v.asr === 'pending' && Date.now() - (Number(v.asrAt) || Number(v.updatedAt) || 0) < ASR_RETRY_AFTER);
+}
+function voiceAsrHtml(v) {
+  const text = String((v && v.text) || '').trim();
+  if (text) {
+    return `<div class="voice-asr"><span class="voice-asr-tag">机器转写</span>${esc(text)}</div>`;
+  }
+  if (v && v.asr === 'pending') {
+    if (voiceAsrPendingFresh(v)) return '<div class="voice-asr pending">✍ 正在转文字…</div>';
+    return `<div class="voice-asr pending">转文字还没完成 <button class="voice-asr-btn" onclick="transcribeVoice('${escJs(v.id)}')">重试</button></div>`;
+  }
+  if (v && v.asr === 'failed') {
+    const why = v.asrErr ? `：${esc(String(v.asrErr).slice(0, 80))}` : '';
+    return `<div class="voice-asr failed">转文字失败${why} <button class="voice-asr-btn" onclick="transcribeVoice('${escJs(v.id)}')">重试</button></div>`;
+  }
+  return `<div class="voice-asr"><button class="voice-asr-btn" onclick="transcribeVoice('${escJs(v.id)}')">✍ 转文字</button></div>`;
+}
+function transcribeVoice(id) {
+  const v = S.voices.find(x => x && x.id === id && !x.deleted);
+  if (!v) return;
+  if (voiceAsrPendingFresh(v)) { toast('文字还在路上，稍等一会儿～'); return; }
+  v.asr = 'pending';
+  delete v.asrErr;
+  v.asrAt = Date.now();
+  touch(v);
+  commit('voices');
+  toast('已提交转文字，完成后会出现在这条语音下方 ✍');
+}
 function renderVoices() {
   const preEnter = voiceEnterNext; voiceEnterNext = false; // 进页入场只消费一次
   const freshVoice = _voiceNewId; _voiceNewId = ''; // 入场动画播一次即清
@@ -405,6 +440,7 @@ function renderVoices() {
       <div class="voice-msg">
         <div class="who"><span class="who-tag">${whoTag}</span>${whoName}<span class="dur">${fmtSecMin1(durSec)}</span></div>
         <div class="sub">${fmtTs(v.createdAt)}${voiceHeard(v) ? ' · 已听' : ''}</div>
+        ${voiceAsrHtml(v)}
       </div>
       ${wave}
       <div class="voice-acts">

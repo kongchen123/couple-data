@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-05b88b7d413e';</script>
+<script>window.APP_BUILD = 'v-3e2e96fe4b61';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -490,6 +490,13 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .voice-item.theirs .who-tag { background: var(--who2-bg); color: #e9407a; }
 .voice-item.mine .play-btn { opacity: .88; }
 .voice-item .voice-msg .sub { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+/* 语音转文字：机器转写结果 / 排队中 / 失败重试（转写在私有仓 Actions 完成，见 AGENTS） */
+.voice-item .voice-asr { margin-top: 6px; font-size: 13px; color: var(--text-main); line-height: 1.55; word-break: break-word; }
+.voice-item .voice-asr.pending, .voice-item .voice-asr.failed { font-size: 11.5px; color: var(--text-sub); }
+.voice-item .voice-asr.failed { color: #c0566a; }
+.voice-item .voice-asr-tag { display: inline-block; font-size: 9.5px; font-weight: 700; line-height: 1; padding: 2px 5px; border-radius: 5px; background: var(--bg-soft); color: var(--text-sub); box-shadow: inset 0 0 0 1px var(--border-chip); margin-right: 5px; vertical-align: 1px; white-space: nowrap; }
+.voice-item .voice-asr-btn { font-size: 11px; font-weight: 600; color: var(--primary); background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--border-chip); border: none; border-radius: 8px; padding: 3px 9px; margin-left: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.voice-item .voice-asr-btn:active { transform: scale(.94); }
 .play-btn { width: 38px; height: 38px; border-radius: 50%; border: none; background: #e9407a; color: #fff; font-size: 14px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: transform .15s; }
 .play-btn:active { transform: scale(.93); }
 .play-btn.loading { background: var(--play-loading); }

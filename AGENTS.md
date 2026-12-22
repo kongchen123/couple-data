@@ -44,7 +44,7 @@
 | `js/tl-actions.js` | 316 | 上传进度条 + 时间线动作面板（长按/⋯ 呼出） |
 | `js/summary-bin.js` | 361 | 年度小结 + 回收站 |
 | `js/wishes.js` | 344 | 心愿 + 时间胶囊 |
-| `js/voice.js` | 529 | 语音留言（录制/播放/精选） |
+| `js/voice.js` | 529 | 语音留言（录制/播放/精选/转文字） |
 | `js/workouts.js` | 151 | 运动记录（情侣打卡） |
 | `period.js` | 386 | 经期记录 & 预测（启动期被渲染依赖，阻塞加载） |
 | `js/settings.js` | 200 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 |
@@ -95,7 +95,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 时间线（js/interact.js） | `renderTimeline`(:444)、`tlItemHtml`(:239)、`tlReactsHtml`(:178)、`tlStdNode`(:255)、`toggleLike`(:51)、`addReply`(:113)、`heartConfetti`(:75) |
 | 照片（js/timeline.js） | `createBlobStore`(:6)、`photoStore`(:107)、`PHOTO_CACHE_MAX`(:103)、`PHOTO_CONCURRENCY`(:176)、`downloadPhoto`(:229)、`applyPhotoUrl`(:331)、`PHOTO_RETRY_DELAYS`(:338)、`getPhotoThumb`、`openLightbox`(lightbox.js) |
 | 心愿/胶囊（js/wishes.js） | `renderWishes`(:29)、`renderCapsules`(:283) |
-| 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay` |
+| 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay`、`voiceAsrHtml`、`transcribeVoice`、`ASR_RETRY_AFTER` |
 | 运动（js/workouts.js） | `renderWorkouts`(:112)、`saveWorkout`、`wkShift` |
 | 设置（js/settings.js） | `renderSettings`(:114)、`renderSyncSummary`(:118)、`renderDayList`(:170) |
 | 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`healSubscription` |
@@ -120,7 +120,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 - `timeline`：`author, text, tag, photos[](权威), photo(首张镜像), date, time, pw, ph, place?`
 - `wishes`：`text, tag, done, period?, dueDate?`
 - `capsules`：`author, text, unlockAt`（`unlocked` 是渲染派生，不存储）
-- `voices`：`by, audio, mime, duration`（`heardAt` 本机、`fav` 同步）
+- `voices`：`by, audio, mime, duration, text?, asr?('pending'|'done'|'failed'), asrErr?, asrAt?`（`heardAt` 本机、`fav` 同步）；新语音保存自动带 `asr:'pending'`，旧语音点「转文字」置 pending；文字由私有仓 `.github/workflows/asr.yml` 转写后回写（见 §7）
 - `periods`：`start, end, author`（`end` 空=进行中；`author` 是录入者，首页据此区分管理态/关怀卡；**认不出按关怀方显示，绝不猜 me===1**）
 - `wall`：`photo`；`workouts`：`date, type, minutes?, note?, author`；`customDays`：`name, date`
 - `reactions`：`tid, kind('like'/'reply'), author, text?`；`tags`：`id('tag:'+名), name, deleted, updatedAt`
@@ -156,6 +156,11 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 
 判定「是不是对方发的」统一用 `author/by !== myName()`，但两条管线独立——改一个不要动另一个的基线时机。
 
+### 语音转文字（独立管线，私有仓 Actions）
+- 触发：`ghPut('couple-data.json')` 的 commit message 里有未删的 `asr==='pending'` 语音时附 ` asr=1`（`js/core.js` ghPut）；私有仓 `asr.yml` 仅当 `asr=1` 且无 `[asr-bot]` 时跑，手动 dispatch 勾 `all` 可全量补历史。
+- 转写：`scripts/asr/transcribe.js`（私有仓）——配 `secrets.ASR_API_KEY` 走 OpenAI 兼容 `/audio/transcriptions`（默认 `vars.ASR_BASE_URL`/`vars.ASR_MODEL`，缺省硅基流动 `FunAudioLLM/SenseVoiceSmall`）；无 key 用本地 faster-whisper（`scripts/asr/local.py`，模型 small）。结果用 `GITHUB_TOKEN` 经 Contents API 回写：只改无文字语音的 `text/asr/asrErr/asrAt/updatedAt`，409/422 重取重试；失败条 `asr:'failed'`+`asrErr`，前端显示重试。
+- 回写 commit message 带 `quiet=1 [asr-bot]`：不触发通知、不再触发转写；GITHUB_TOKEN 提交本身也不触发其它 workflow。前端 `voiceAsrHtml` 渲染文字/「机器转写」标/排队/失败重试；pending 超 5 分钟（`ASR_RETRY_AFTER`）允许重新提交；`transcribeVoice(id)` 走后 `touch+commit('voices')`。
+
 ---
 
 ## 8. 最短路径
@@ -173,6 +178,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 改经期预测 | `period.js`（`nextPeriod/dayState/avgCycle`） |
 | 改路由/手势 | `js/routes.js`（PAGES/go/renderAll）+ `js/keyboard.js` |
 | 改通知推送 | 私有仓 Actions + `scripts/send-push.js` + `js/push.js` |
+| 改语音转文字 | `js/voice.js`（`voiceAsrHtml`/`transcribeVoice`/保存时 `asr:'pending'`）+ `js/core.js` ghPut 的 `asr=1` + 私有仓 `.github/workflows/asr.yml`、`scripts/asr/transcribe.js`、`scripts/asr/local.py` |
 
 ---
 
