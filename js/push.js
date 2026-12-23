@@ -397,18 +397,24 @@ function renderWho() {
   // 生日输入框预填「下一次农历生日」的公历日期，保存时再换算回农历（往返一致）
   const bdRef = (bd) => { const nx = bd && nextLunarBirthday(bd); return nx ? fmtDay(nx) : ''; };
   set('whoBd1', bdRef(S.birthday1)); set('whoBd2', bdRef(S.birthday2));
-  updateBdCur('whoBd1'); updateBdCur('whoBd2');
+  updateBdCur();
   $('whoMePicker').innerHTML = [1, 2].map(n => {
     const nm = (n === 1 ? S.name1 : S.name2) || (n === 1 ? '名字 1' : '名字 2');
     return `<button class="chip ${S.me === n ? 'on' : ''}" onclick="pickWhoMe(${n})">${esc(nm)}</button>`;
   }).join('');
 }
-function updateBdCur(id) {
-  const el = $(id + 'Cur'); if (!el) return;
-  const v = $(id).value;
-  if (!v) { el.textContent = '未设置（清空后保存即删除）'; return; }
-  const l = solarToLunar(parseDay(v));
-  el.textContent = l ? '保存为：' + birthdayLabel(l) : '';
+// 两个生日的农历换算合并成一行预览，只出现一次「保存为」
+function updateBdCur() {
+  const el = $('whoBdCur'); if (!el) return;
+  const v1 = $('whoBd1') ? $('whoBd1').value : '';
+  const v2 = $('whoBd2') ? $('whoBd2').value : '';
+  if (!v1 && !v2) { el.textContent = '未设置生日（选好日期后点保存即可）'; return; }
+  const fmt = (v) => {
+    if (!v) return '未设置';
+    const l = solarToLunar(parseDay(v));
+    return l ? birthdayLabel({ m: l.month, d: l.day, leap: l.isLeap }) : '—';
+  };
+  el.textContent = '保存为：我 ' + fmt(v1) + ' · TA ' + fmt(v2);
 }
 function pickWhoMe(n) { if (S.me === n) return; S.me = n; commit(); toast('本机身份：' + myName()); }
 function saveWho() {

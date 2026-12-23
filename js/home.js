@@ -410,7 +410,23 @@ function renderHomePeriod() {
   body.innerHTML = `<div class="per-home-main ${cls}">${esc(main)}</div><div class="per-home-sub">${esc(sub)}</div>`;
 }
 
+/* 首页滚动后 hero 收成一行小字（只留天数），滚回顶部再展开；带阈值滞回避免边缘抖动 */
+function syncHomeHero() {
+  const page = $('page-home'), sc = $('homeScroll');
+  if (!page || !sc) return;
+  const compact = page.classList.contains('hero-compact');
+  const y = sc.scrollTop;
+  if (!compact && y > 28) page.classList.add('hero-compact');
+  else if (compact && y < 12) page.classList.remove('hero-compact');
+}
+(function bindHomeHeroScroll() {
+  const sc = document.getElementById('homeScroll');
+  if (sc) sc.addEventListener('scroll', syncHomeHero, { passive: true });
+})();
+
 function renderHome() {
+  // 首页滚动后把 hero 收成一行小字，只留天数；滚动回顶部再展开
+  if (typeof syncHomeHero === 'function') syncHomeHero();
   const ann = S.anniversary;
   $('hTitle').textContent = `${S.name1 || '我'} ♥ ${S.name2 || 'TA'}`;
   setDaysCounter($('hDays'), ann ? Math.max(0, diffDays(fmtDay(new Date()), ann)) : '—');

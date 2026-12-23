@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-b0f339652ed5';</script>
+<script>window.APP_BUILD = 'v-18c4438978eb';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -160,12 +160,12 @@ header .back-btn { display: none; width: 40px; height: 40px; border-radius: 50%;
 header .back-btn.show { display: flex; }
 header .back-btn:active { transform: scale(.9); }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 14px 10px; max-width: 560px; width: 100%; margin: 0 auto; }
-.hero { background: var(--hero-grad); color: #fff; border-radius: 22px; padding: 18px 20px 16px; text-align: center; box-shadow: var(--shadow-hero); margin-bottom: 10px; position: relative; overflow: hidden; }
+.hero { background: var(--hero-grad); color: #fff; border-radius: 22px; padding: 18px 20px 16px; text-align: center; box-shadow: var(--shadow-hero); margin-bottom: 10px; position: relative; overflow: hidden; transition: padding .22s ease, margin-bottom .22s ease, border-radius .22s ease; }
 .hero::before, .hero::after { content: "♥"; position: absolute; font-size: 90px; opacity: .12; }
 .hero::before { top: -18px; left: -14px; }
 .hero::after { bottom: -26px; right: -10px; font-size: 120px; }
 .hero .names { font-size: 16px; opacity: .95; }
-.hero .days { font-size: 44px; font-weight: 800; line-height: 1.12; margin: 4px 0 3px; user-select: none; -webkit-user-select: none; }
+.hero .days { font-size: 44px; font-weight: 800; line-height: 1.12; margin: 4px 0 3px; user-select: none; -webkit-user-select: none; transition: font-size .22s ease, margin .22s ease; }
 .hero .days small { font-size: 16px; font-weight: 600; margin-left: 4px; }
 .hero .days:active { opacity: .7; }
 .hero .since { font-size: 12.5px; opacity: .85; }
@@ -208,6 +208,22 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
 .count-dots i { width: 5px; height: 5px; border-radius: 3px; background: #ffd0dc; transition: width .2s, background .2s; cursor: pointer; }
 .count-dots i.on { width: 14px; background: #e9407a; }
 .count-item { min-width: 0; background: var(--bg-soft); border-radius: 12px; padding: 8px 12px; }
+/* 奇数个时完整一页会剩下一张落单；让最后一张跨两列并改成横向一行，视觉更平衡 */
+.count-page > .count-item:last-child:nth-child(odd) { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.count-page > .count-item:last-child:nth-child(odd) .num { margin-top: 0; }
+.count-page > .count-item:last-child:nth-child(odd) .date { margin-left: auto; text-align: right; }
+
+/* 首页 hero 固定：滚动离开顶部后收成一行小字（只留天数），把空间让给下方卡片 */
+#page-home.hero-compact .hero { padding: 8px 16px; margin-bottom: 7px; border-radius: 16px; }
+#page-home.hero-compact .hero .names,
+#page-home.hero-compact .hero .since,
+#page-home.hero-compact .hero .lunar-today,
+#page-home.hero-compact .hero .glow { display: none; }
+#page-home.hero-compact .hero .days { font-size: 18px; line-height: 1.3; margin: 0; font-weight: 700; justify-content: center; }
+#page-home.hero-compact .hero .days small { font-size: 12px; margin-left: 2px; }
+#page-home.hero-compact .hero::before, #page-home.hero-compact .hero::after { font-size: 46px; opacity: .10; }
+#page-home.hero-compact .hero::before { top: -12px; left: -8px; }
+#page-home.hero-compact .hero::after { bottom: -16px; right: -6px; }
 
 /* 首页经期速览：一行主文 + 一行细说，不占额外高度 */
 .per-home-body { background: var(--bg-soft); border-radius: 12px; padding: 10px 12px; }
@@ -782,6 +798,17 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .who-save-hint { font-size: 12px; color: var(--text-faint); min-height: 16px; margin: -4px 0 6px; }
 .who-save-hint.warn { color: #c98a2b; }
 .who-save-hint.ok { color: #5b8f5b; }
+.who-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; position: relative; }
+.who-head h2 { flex: 1; min-width: 0; margin-bottom: 0; }
+.who-help { position: relative; flex: none; }
+.who-help summary { list-style: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: var(--primary); background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--border-chip); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.who-help summary::-webkit-details-marker { display: none; }
+.who-help summary:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
+.who-help-pop { position: absolute; right: 0; top: 30px; z-index: 30; width: min(320px, calc(100vw - 60px)); padding: 10px 12px; border-radius: 14px; background: var(--bg-card); border: 1px solid var(--border-chip); box-shadow: var(--shadow-card); }
+.who-help-pop .tips { margin: 0; font-size: 11.5px; color: var(--text-sub); line-height: 1.65; }
+.who-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-chip); }
+.who-actions .who-save-hint { flex: 1; min-height: 0; margin: 0; }
+.who-actions .btn { margin-left: auto; min-width: 88px; }
 .cache-row .v.warn { color: #c0392b; }
 .cache-row.counts-row { align-items: flex-start; }
 .cache-row.counts-row .k { line-height: 26px; }
@@ -1690,31 +1717,35 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
     </div>
     <div class="st-pane on" data-stab="who" id="stPaneWho" role="tabpanel" aria-labelledby="stTabWho">
       <div class="card">
-        <h2>💑 我们是谁</h2>
+        <div class="who-head">
+          <h2>💑 我们是谁</h2>
+          <details class="who-help">
+            <summary aria-label="填写说明" title="填写说明">?</summary>
+            <div class="who-help-pop">
+              <p class="tips">生日按公历选择，保存时自动换算成农历；清空日期后保存即可删除。名字与「在一起的日子」清空只在本机生效，不会同步到对方设备（同步规则是非空值优先）；需要两边都清空时请各自清空后保存。</p>
+            </div>
+          </details>
+        </div>
         <div class="who-field-row">
           <div class="who-field"><span class="bd-label">我的名字</span><input type="text" id="whoName1" placeholder="我的名字" maxlength="10" aria-label="我的名字"></div>
           <div class="who-field"><span class="bd-label">TA 的名字</span><input type="text" id="whoName2" placeholder="TA 的名字" maxlength="10" aria-label="TA 的名字"></div>
         </div>
         <div class="who-field-row">
           <div class="who-field"><span class="bd-label">在一起的日子</span><input type="date" id="whoAnn" readonly onclick="openDatePicker('whoAnn')" title="在一起的日子" aria-label="在一起的日子"></div>
-          <button class="btn small" onclick="saveWho()">保存</button>
         </div>
-        <div class="who-save-hint" id="whoSaveHint"></div>
-        <div class="who-bd-row">
-          <span class="bd-label">🎂 我的生日</span>
-          <input type="date" id="whoBd1" readonly onclick="openDatePicker('whoBd1')">
+        <div class="who-field-row">
+          <div class="who-field"><span class="bd-label">🎂 我的生日</span><input type="date" id="whoBd1" readonly onclick="openDatePicker('whoBd1')"></div>
+          <div class="who-field"><span class="bd-label">🎂 TA 的生日</span><input type="date" id="whoBd2" readonly onclick="openDatePicker('whoBd2')"></div>
         </div>
-        <div class="bd-cur" id="whoBd1Cur"></div>
-        <div class="who-bd-row">
-          <span class="bd-label">🎂 TA 的生日</span>
-          <input type="date" id="whoBd2" readonly onclick="openDatePicker('whoBd2')">
-        </div>
-        <div class="bd-cur" id="whoBd2Cur"></div>
+        <div class="bd-cur" id="whoBdCur"></div>
         <div class="who-me-row">
           <span class="bd-label">这台设备属于</span>
           <span class="tag-picker" id="whoMePicker"></span>
         </div>
-        <p class="tips">生日按公历选择，保存时自动换算成农历；清空日期后保存即可删除。名字与「在一起的日子」清空只在本机生效，不会同步到对方设备（同步规则是非空值优先）；需要两边都清空时请各自清空后保存。</p>
+        <div class="who-actions">
+          <div class="who-save-hint" id="whoSaveHint"></div>
+          <button class="btn" onclick="saveWho()">保存</button>
+        </div>
       </div>
     </div>
     <div class="st-pane" data-stab="cloud" id="stPaneCloud" role="tabpanel" aria-labelledby="stTabCloud">

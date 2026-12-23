@@ -169,7 +169,7 @@ function go(p, btn, dir, opts) {
   if (opts.restore) restoreScroll(p);
   else { const el = activeScroller(); if (el) el.scrollTop = 0; }
   if (!opts.silent) pushHist(p);
-  if (p === 'home') { syncCountHeight(); setTimeout(syncCountHeight, 60); } // 切回首页时补量高度（隐藏时量不到；rAF 在部分 WebView 会被节流，用直接调用+短延时兜底）
+  if (p === 'home') { syncCountHeight(); setTimeout(syncCountHeight, 60); if (typeof syncHomeHero === 'function') syncHomeHero(); setTimeout(() => { if (typeof syncHomeHero === 'function') syncHomeHero(); }, 60); } // 切回首页时补量高度（隐藏时量不到；rAF 在部分 WebView 会被节流，用直接调用+短延时兜底）
   if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') { tlEnterNext = true; renderTimeline(); } else { voiceEnterNext = animOK(); renderVoices(); } } // 进页消费未读：熄红点 + 重渲染出「新」标（时间线/语音带进页入场）
   if (p === 'voice') { scheduleVoicePrefetch(300); }
   if (p === 'period') renderPeriods(); // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
@@ -373,8 +373,8 @@ $('capText').addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addCapsule(); }
 });
 $('dayName').addEventListener('keydown', e => { if (e.key === 'Enter') addDay(); });
-$('whoBd1').addEventListener('change', () => updateBdCur('whoBd1'));
-$('whoBd2').addEventListener('change', () => updateBdCur('whoBd2'));
+$('whoBd1').addEventListener('change', () => updateBdCur());
+$('whoBd2').addEventListener('change', () => updateBdCur());
 
 // 默认时间线日期 = 今天；录音提示文案与 MAX_SECONDS 保持单一来源；语音播放器事件只需绑定一次
 (() => { $('tlDate').value = fmtDay(new Date()); $('recTip').textContent = `点击开始录音，最长 ${MAX_SECONDS} 秒`; renderTlTagPicker(); })();
