@@ -317,14 +317,11 @@ function renderAll() {
 }
 
 $('tlPhoto').addEventListener('change', onPhotoChange);
-$('tlEditPhoto').addEventListener('change', onTlEditPhotoChange);
 $('tlText').addEventListener('input', () => { scheduleSaveTlDraft(); tlSyncInputUI(); });
 $('tlDate').addEventListener('change', scheduleSaveTlDraft);
 // 地点输入联想：打字实时过滤历史地点 chips；聚焦空框弹全量历史
 $('tlPlace').addEventListener('input', () => { scheduleSaveTlDraft(); filterPlaceChips('tlPlace'); });
 $('tlPlace').addEventListener('focus', () => { if (!$('tlPlace').value.trim()) renderPlaceChips('tlPlace'); });
-$('tlEditPlace').addEventListener('input', () => filterPlaceChips('tlEditPlace'));
-$('tlEditPlace').addEventListener('focus', () => { if (!$('tlEditPlace').value.trim()) renderPlaceChips('tlEditPlace'); });
 $('wallInput').addEventListener('change', onWallChange);
 // 同步入口：顶部进度线只做「过程反馈」不可点；需要操作时由 #syncBar 横幅提供「立即同步 / 去设置」
 // 搜索防抖 150ms：避免每敲一个字符就全量重建 DOM + 重走照片缓存
@@ -340,7 +337,7 @@ $('tlSearch').addEventListener('blur', () => { if ($('tlSearch').value.trim()) {
 // 中文输入法选词时按 Enter 不能触发发布（isComposing / keyCode 229）
 $('tlText').addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) return;
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addTimeline(); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); tlComposeSubmit(); }
 });
 // 粘贴 / 拖拽图片进输入框：直接进待上传队列（复用 9 张上限与压缩逻辑）
 $('tlText').addEventListener('paste', e => {
@@ -356,13 +353,6 @@ $('tlText').addEventListener('dragover', e => { e.preventDefault(); });
 $('tlText').addEventListener('drop', e => {
   const fs = (e.dataTransfer && e.dataTransfer.files) ? Array.prototype.slice.call(e.dataTransfer.files) : [];
   if (fs.length) { e.preventDefault(); tlAddFiles(fs); }
-});
-// 编辑面板：同上方规则，Enter 换行、Ctrl/Cmd+Enter 保存
-document.addEventListener('keydown', e => {
-  if (e.target && e.target.id === 'tlEditText') {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); tlEditSave(); }
-  }
 });
 $('wishText').addEventListener('keydown', e => { if (e.key === 'Enter') addWish(); });
 $('tagInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmAddTag(); } });

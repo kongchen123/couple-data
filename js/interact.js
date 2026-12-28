@@ -656,6 +656,20 @@ let tlNewId = ''; // 刚发布记录的 id：渲染时加 new 类做入场动画
 })();
 let pendingSwapIdx = -1; // 点序号交换：选中的待交换预览下标
 let tlPhotoDragEndedAt = 0; // 触屏拖拽刚结束的时间戳：抑制松手后误触发的 click（别把大图弹出来）
+let tlComposeMode = 'add'; // 'add' 新增 / 'edit' 编辑：共用同一个发布面板
+function tlEditActive() { return tlComposeMode === 'edit' && !!tlEditId; }
+function tlSetComposeMode(mode) {
+  const edit = mode === 'edit';
+  tlComposeMode = edit ? 'edit' : 'add';
+  const h2 = $('tlSheetTitle'); if (h2) h2.textContent = edit ? '✏️ 编辑记录' : '📖 记录此刻';
+  const add = $('tlAdd'); if (add) add.textContent = edit ? '保存' : '发布';
+  const share = $('tlShareTool'); if (share) share.style.display = edit ? '' : 'none';
+  const panel = $('tlComposePanel'); if (panel) panel.setAttribute('aria-label', edit ? '编辑记录' : '写一条记录');
+}
+function tlComposeSubmit() {
+  if (tlComposeMode === 'edit') { if (typeof tlEditSave === 'function') tlEditSave(); return; }
+  addTimeline();
+}
 function pendingPhotoSwap(i) {
   if (pendingSwapIdx < 0) { pendingSwapIdx = i; toast('再点另一张的序号交换位置'); renderPendingPhotos(); return; }
   if (pendingSwapIdx === i) { pendingSwapIdx = -1; renderPendingPhotos(); return; }
@@ -666,6 +680,7 @@ function pendingPhotoSwap(i) {
 }
 function renderPendingPhotos() {
   const box = $('tlPreview'); if (!box) return;
+  if (tlEditActive()) { renderTlEditPreview(); return; }
   box.classList.toggle('show', pendingPhotos.length > 0);
   box.innerHTML = pendingPhotos.map((p, i) =>
     `<div class="thumb${pendingSwapIdx === i ? ' sel' : ''}" draggable="true" data-idx="${i}" onclick="openPendingPreview(${i})">` +
@@ -687,7 +702,7 @@ function bindThumbDrag(box, arr, rerender) {
   // 触屏按住期间始终禁用原生 HTML5 drag（含按到序号/删除按钮、滚动、多指等未进入自定义拖拽的情况）：
   // 否则手指停住够久会被浏览器拉起原生拖拽虚影（照片变灰像被「选中」）
   let touchDown = false;
-  const restoreDraggable = () => box.querySelectorAll('.thumb').forEach(x => { x.draggable = true; });
+  const restoreDraggable = () => box.querySelectorAll('.thumb[data-idx]').forEach(x => { x.draggable = true; });
   box.addEventListener('touchstart', () => { touchDown = true; }, { capture: true, passive: true });
   box.addEventListener('touchend', e => {
     if (!e.touches || e.touches.length === 0) { touchDown = false; restoreDraggable(); }
@@ -698,7 +713,9 @@ function bindThumbDrag(box, arr, rerender) {
   box.addEventListener('dragstart', e => {
     if (touchDown || tIdx >= 0 || tActive) { e.preventDefault(); return; } // 触屏期间屏蔽原生 HTML5 drag
     const t = e.target.closest('.thumb'); if (!t) return;
+    if (t.dataset.idx == null) { e.preventDefault(); return; } // 编辑预览不接受拖拽排序
     from = Number(t.dataset.idx);
+    if (!Number.isFinite(from)) { e.preventDefault(); return; }
     t.classList.add('dragging');
     try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from)); } catch (err) {}
   });
@@ -748,11 +765,13 @@ function bindThumbDrag(box, arr, rerender) {
     const tg = e.target;
     if (!tg || !tg.closest) return;
     const t = tg.closest('.thumb');
-    if (!t || !box.contains(t)) return;
+    if (!t || t.dataset.idx == null || !box.contains(t)) return; // 编辑预览不参与拖拽排序
+    if (t.dataset.idx == null) return; // 编辑预览不被拖拽逻辑接管
     t.draggable = false; // 按住就禁用原生 drag（按在序号/删除按钮上也一样），松手统一恢复
     if (tg.closest('button')) return; // 序号/删除按钮走点击，不触发拖拽
     resetTouch();
     tIdx = Number(t.dataset.idx);
+    if (!Number.isFinite(tIdx)) return;
     tEl = t;
     tStartX = e.touches[0].clientX; tStartY = e.touches[0].clientY;
     tTimer = setTimeout(() => {
@@ -841,13 +860,16 @@ function openDataUrlPreview(dataUrl, caption) {
 async function tlAddFiles(files) {
   const list = [...files].filter(f => f && f.type && f.type.indexOf('image/') === 0);
   if (!list.length) return;
-  const room = Math.max(0, 9 - pendingPhotos.length);
-  if (!room) { toast('一次最多 9 张照片'); return; }
+  const editing = tlEditActive();
+  const keptCount = editing ? tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p)).length : 0;
+  const room = Math.max(0, 9 - (editing ? keptCount + tlEditAdded.length : pendingPhotos.length));
+  if (!room) { toast('一条记录最多 9 张照片'); return; }
   if (list.length > room) toast('最多 9 张，多的先不处理');
   for (const file of list.slice(0, room)) {
     try {
       const out = await compressToTarget(file, { maxSide: 1600, targetBytes: 320 * 1024 });
-      pendingPhotos.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
+      if (editing) tlEditAdded.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
+      else pendingPhotos.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
       renderPendingPhotos();
       syncTlFabDot();
     } catch (err) { console.warn('照片处理失败：', err); toast('有照片读取失败，换一张试试'); }
@@ -880,9 +902,14 @@ function tlSyncInputUI() {
   tlTextAutoGrow(); updateTlCount();
   const el = $('tlText'), btn = $('tlClear');
   if (el && btn) btn.style.display = el.value ? 'flex' : 'none';
-  // 发布按钮：空内容（无文字也无照片）时禁用，避免点下去白 toast 一次
+  // 发布/保存按钮：空内容（无文字也无照片）时禁用，避免点下去白 toast 一次
   const add = $('tlAdd');
-  if (add && !uploading) add.disabled = !(el && el.value.trim()) && !pendingPhotos.length;
+  if (add && !uploading) {
+    const hasPhoto = tlEditActive()
+      ? (tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p)).length + tlEditAdded.length) > 0
+      : pendingPhotos.length > 0;
+    add.disabled = !(el && el.value.trim()) && !hasPhoto;
+  }
 }
 function tlRotatePh() {
   const el = $('tlText'); if (!el || el.value) return;
@@ -890,6 +917,9 @@ function tlRotatePh() {
 }
 function tlClearText() {
   const el = $('tlText'); if (!el) return;
+  if (tlEditActive()) { // 编辑态只清文字和新加的照片，不动已有照片
+    el.value = ''; tlEditAdded = []; renderPendingPhotos(); tlSyncInputUI(); el.focus(); return;
+  }
   el.value = ''; clearTlDraft(); clearPhoto();
   tlSyncInputUI(); el.focus();
 }
@@ -1071,6 +1101,7 @@ function syncTlFabDot() {
   fab.classList.toggle('has-draft', !!has);
 }
 function saveTlDraft() {
+  if (tlEditActive()) return; // 编辑内容不当新增草稿保存
   try {
     const text = $('tlText').value;
     if (!text.trim()) { localStorage.removeItem(TL_DRAFT_KEY); tlDraftSavedTip(''); syncTlFabDot(); return; }
@@ -1080,7 +1111,10 @@ function saveTlDraft() {
     syncTlFabDot();
   } catch (e) {}
 }
-function scheduleSaveTlDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300); }
+function scheduleSaveTlDraft() {
+  if (tlEditActive()) return;
+  clearTimeout(draftTimer); draftTimer = setTimeout(saveTlDraft, 300);
+}
 /* 草稿时长标签：恢复时告诉用户这份草稿放了多久（分钟/小时/天） */
 function tlDraftAgo(at) {
   const ms = Date.now() - (Number(at) || 0);
@@ -1107,8 +1141,26 @@ function applyTlDraft(d) {
   tlSyncInputUI(); tlDateChipSync(); syncTlFabDot();
 }
 function clearTlDraft() { try { localStorage.removeItem(TL_DRAFT_KEY); } catch (e) {} tlDraftSavedTip(''); syncTlFabDot(); }
+/* 退出编辑态后恢复「新增」表单：清空编辑内容，但保留新增草稿（在 localStorage）与新增待传照片 */
+function tlResetComposeForAdd() {
+  tlSetComposeMode('add');
+  const t = $('tlText'); if (t) t.value = '';
+  const p = $('tlPlace'); if (p) p.value = '';
+  const d = $('tlDate'); if (d) d.value = fmtDay(new Date());
+  const chips = $('tlPlaceChips'); if (chips) { chips.innerHTML = ''; chips.style.display = 'none'; }
+  tlTag = '日常'; renderTlTagPicker();
+  tlDraftSavedTip('');
+  pendingSwapIdx = -1;
+  tlSheetReset();
+  if (typeof tlDateChipSync === 'function') tlDateChipSync();
+  const chipRow = $('tlDateChipRow'); if (chipRow) chipRow.style.display = 'none';
+  renderPendingPhotos();
+  tlSyncInputUI();
+}
 /* 发布面板开关：FAB 唤起；点遮罩/发布完成关闭 */
 function tlComposeOpen() {
+  if (tlEditActive()) return;
+  tlSetComposeMode('add');
   const draft = !$('tlText').value ? readTlDraft() : null;
   const restored = !!(draft && !draft.stale);
   if (restored) applyTlDraft(draft.d);

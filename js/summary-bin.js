@@ -295,29 +295,16 @@ function askEmptyBin() {
     renderBin();
   }, '清空');
 }
-async function onTlEditPhotoChange(e) {
-  const files = [...(e.target.files || [])]; e.target.value = '';
-  if (!files.length) return;
-  const keptCount = tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p)).length;
-  const room = Math.max(0, 9 - keptCount - tlEditAdded.length);
-  if (!room) { toast('一条记录最多 9 张照片'); return; }
-  for (const f of files.slice(0, room)) {
-    try {
-      const out = await compressToTarget(f, { maxSide: 1600, targetBytes: 320 * 1024 });
-      tlEditAdded.push({ dataUrl: out.dataUrl, w: out.w, h: out.h });
-      renderTlEditPreview();
-    } catch (err) { console.warn('照片处理失败：', err); toast('有照片读取失败'); }
-  }
-}
 async function tlEditSave() {
-  if (!tlEditId) return;
+  if (!tlEditId || uploading) return;
   const it = S.timeline.find(x => x.id === tlEditId && !x.deleted);
-  if (!it) { tlEditClose(); return; }
-  const text = $('tlEditText').value.trim();
+  if (!it) { tlComposeClose(); return; }
+  const text = $('tlText').value.trim();
   const kept = tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p));
   const removed = tlEditOrigPhotos.filter(p => tlEditRemoved.has(p));
   const addedPaths = [];
   if (tlEditAdded.length) {
+    uploading = true;
     showUpload(`正在上传 1/${tlEditAdded.length}…`);
     try {
       const slotList = tlEditAdded.map((it2, i) => ({ it: it2, i, path: `photos/${uid()}-${i}.jpg` }));
@@ -335,7 +322,7 @@ async function tlEditSave() {
         return;
       }
       slotAdded.forEach(v => { if (v) addedPaths.push(v); });
-    } catch (e) { hideUpload(); toast('照片上传失败，稍后重试 ❌'); return; } finally { hideUpload(); }
+    } catch (e) { hideUpload(); toast('照片上传失败，稍后重试 ❌'); return; } finally { uploading = false; hideUpload(); tlSyncInputUI(); }
     if (uploadCancelled) { addedPaths.forEach(p => { if (!S.trash.some(t => t.path === p)) S.trash.push({ id: uid(), path: p, at: Date.now(), updatedAt: Date.now() }); }); toast('已取消保存'); return; }
   }
   const photos = kept.concat(addedPaths);
@@ -346,16 +333,16 @@ async function tlEditSave() {
   if (photos.length === 1 && kept.length === 1 && tlEditOrigPhotos[0] === kept[0]) { /* 保留原第一张的尺寸 */ }
   else if (photos.length === 1 && addedPaths.length === 1) { it.pw = tlEditAdded[0].w || 0; it.ph = tlEditAdded[0].h || 0; }
   else { it.pw = 0; it.ph = 0; }
-  it.text = text; it.tag = tlEditTag;
-  const ep = ($('tlEditPlace').value || '').trim().slice(0, 50);
+  it.text = text; it.tag = tlTag;
+  const ep = ($('tlPlace').value || '').trim().slice(0, 50);
   if (ep) { it.place = ep; rememberPlace(ep); } else delete it.place; // 清空 = 移除地点
-  const dateChanged = ($('tlEditDate').value || it.date) !== it.date;
-  it.date = $('tlEditDate').value || it.date;
+  const dateChanged = ($('tlDate').value || it.date) !== it.date;
+  it.date = $('tlDate').value || it.date;
   touch(it);
   // 日期没变：只换这一条的节点；日期变了要重排，交给全量渲染
   if (!dateChanged && tlIncrementalUpdate(it)) tlSkipRender = 1;
   commit('timeline', 'trash');
-  tlEditClose();
+  tlComposeClose();
   toast('已保存 ✏️');
 }
 

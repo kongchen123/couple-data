@@ -38,11 +38,11 @@
 | `js/sync.js` | 476 | 同步链路（payload/合并/推送/拉取/boot）、通用 add/del、`commit`、`RENDERERS` |
 | `js/home.js` | 691 | 首页渲染、动效档位与进场编排、照片墙、今日情话 |
 | `js/timeline.js` | 545 | **照片缓存基础设施**（IndexedDB/下载/缩略图/重试）+ 时间线滚动辅助 |
-| `js/interact.js` | 835 | ❤ 赞/评论 + **时间线渲染**（`renderTimeline`/`tlItemHtml`） |
+| `js/interact.js` | 835 | ❤ 赞/评论 + **时间线渲染**（`renderTimeline`/`tlItemHtml`）+ 共用发布/编辑面板（`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`/`tlAddFiles`） |
 | `js/place.js` | 198 | 地点快捷选择（历史/筛选/反查） |
 | `lightbox.js` | 127 | 灯箱手势（`lb*`） |
-| `js/tl-actions.js` | 316 | 上传进度条 + 时间线动作面板（长按/⋯ 呼出） |
-| `js/summary-bin.js` | 361 | 年度小结 + 回收站 |
+| `js/tl-actions.js` | 316 | 上传进度条 + 时间线动作面板（长按/⋯ 呼出）+ 编辑态入口（`tlEditOpen`/`renderTlEditPreview`/`shareTlEdit`） |
+| `js/summary-bin.js` | 361 | 年度小结 + 回收站 + 编辑保存（`tlEditSave`） |
 | `js/wishes.js` | 344 | 心愿 + 时间胶囊 |
 | `js/voice.js` | 529 | 语音留言（录制/播放/精选/转文字） |
 | `js/workouts.js` | 151 | 运动记录（情侣打卡） |
@@ -92,7 +92,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 数据层（js/core.js） | `S`(:33 初始化)、`persist`(:75)、`KEY/GH_KEY/SHA_KEY`、`ghGet`(:432)、`ghPut`(:658)、`ghPutBinary`(:730)、`ghGetBinary`(:748)、`trackTheirNew`(:542)、`renderTabDots`(:564) |
 | 同步（js/sync.js） | `buildPayload`(:3)、`mergeList`(:75)、`importData`(:104)、`schedulePush`(:139)、`flushPush`(:180)、`pullLatest`(:222)、`syncOnEnter`(:261)、`boot`(:288)、`RENDERERS`(:370)、`commit`(:396 箭头函数) |
 | 首页（js/home.js） | `applyMotion`(:85)、`initMotion`(:112)、`renderMotionRow`(:96)、`renderHome`(:409)、`renderWall`(:583)、`compressToTarget`、`animatePageEnter`、`staggerIn`、`observeRiseIn`、`syncHomeHero`、`renderSetupChecklist`、`dismissSetupChecklist` |
-| 时间线（js/interact.js） | `renderTimeline`(:444)、`tlItemHtml`(:239)、`tlReactsHtml`(:178)、`tlStdNode`(:255)、`toggleLike`(:51)、`addReply`(:113)、`heartConfetti`(:75) |
+| 时间线（js/interact.js） | `renderTimeline`(:444)、`tlItemHtml`(:239)、`tlReactsHtml`(:178)、`tlStdNode`(:255)、`toggleLike`(:51)、`addReply`(:113)、`heartConfetti`(:75)；**发布/编辑共用面板**：`tlComposeMode`/`tlEditActive`/`tlSetComposeMode`/`tlComposeSubmit`/`tlComposeOpen`/`tlComposeClose`(place.js)/`tlResetComposeForAdd`/`tlAddFiles`/`renderPendingPhotos` |
 | 照片（js/timeline.js） | `createBlobStore`(:6)、`photoStore`(:107)、`PHOTO_CACHE_MAX`(:103)、`PHOTO_CONCURRENCY`(:176)、`downloadPhoto`(:229)、`applyPhotoUrl`(:331)、`PHOTO_RETRY_DELAYS`(:338)、`getPhotoThumb`、`openLightbox`(lightbox.js) |
 | 心愿/胶囊（js/wishes.js） | `renderWishes`(:29)、`renderCapsules`(:283) |
 | 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay`、`voiceAsrHtml`、`transcribeVoice`、`ASR_RETRY_AFTER` |
@@ -171,6 +171,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 加列表型字段 | `schema.js`(LIST_FIELDS/defaultData) → `renderXxx` → `js/sync.js` RENDERERS |
 | 加新页面 | HTML section → `js/routes.js` PAGES(title/tab/sub/fab) → `renderXxx` → RENDERERS → （如需）FAB |
 | 改同步逻辑 | `js/sync.js`（buildPayload/mergeList/flushPush/pullLatest） |
+| 改时间线编辑/新增面板 | `js/interact.js`（共用 `#tlComposePanel`：`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`）、`js/tl-actions.js`（`tlEditOpen`/`renderTlEditPreview`）、`js/summary-bin.js`（`tlEditSave`）、`js/place.js`（`tlComposeClose`/`tlResetComposeForAdd`） |
 | 改照片/缓存 | `js/timeline.js`（照片基础设施）+ `lightbox.js` |
 | 改录音格式 | `js/voice.js` `pickRecMime`（MP4/AAC 优先） |
 | 改照片压缩 | `js/home.js` `compressToTarget`（长边 1600、目标 320KB、质量下限 0.55） |

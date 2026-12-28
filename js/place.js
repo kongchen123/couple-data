@@ -28,7 +28,7 @@ function refocusPlace(targetInput) {
 // 渲染历史 chips：免打字选地点——80% 的记录发生在 10 个常用地点内，点一下即可；
 // 输入时按已打文字实时过滤联想（见 filterPlaceChips）。
 function renderPlaceChips(targetInput) {
-  const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  const box = $('tlPlaceChips');
   const ipt = $(targetInput);
   if (!box || !ipt) return;
   const hist = loadPlaceHist();
@@ -41,7 +41,7 @@ function renderPlaceChips(targetInput) {
 // 输入联想：按已打文字过滤历史地点（包含匹配，不区分大小写），实时刷新 chips
 // 空输入 → 全量历史；无匹配 → 收起；命中 → chips 常驻可点
 function filterPlaceChips(targetInput) {
-  const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  const box = $('tlPlaceChips');
   const ipt = $(targetInput);
   if (!box || !ipt) return;
   const q = ipt.value.trim().toLowerCase();
@@ -56,7 +56,7 @@ function pickPlaceChip(targetInput, btn) {
   const place = (typeof btn === 'string' ? btn : (btn && btn.getAttribute ? btn.getAttribute('data-place') : btn) || '').trim();
   const ipt = $(targetInput);
   if (ipt && place) { ipt.value = place; ipt.dispatchEvent(new Event('input', { bubbles: true })); }
-  const box = $(targetInput === 'tlEditPlace' ? 'tlEditPlaceChips' : 'tlPlaceChips');
+  const box = $('tlPlaceChips');
   if (box) box.style.display = 'none';
   // 填入后焦点/键盘立即回来，可直接继续打字修正或跳到正文
   refocusPlace(targetInput);
@@ -77,12 +77,19 @@ function ensureVisibleInPanel(panelId) {
 }
 function tlComposeClose(e) {
   if (e && e.target && e.target.id !== 'tlComposeMask') return; // 面板内部点击不关闭
-  saveTlDraft();
+  if (uploading) { toast('正在上传，稍等一下…'); return; }
+  const wasEdit = tlComposeMode === 'edit';
+  if (!wasEdit) saveTlDraft();
   $('tlComposeMask').classList.remove('show');
   $('tlComposePanel').classList.remove('show');
   $('tlComposePanel').classList.remove('full');
   const chipRow = $('tlDateChipRow'); if (chipRow) chipRow.style.display = 'none'; // 收面板时连 chip 一起收
   ovPop('compose');
+  if (wasEdit) {
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+    tlEditId = null; tlEditOrigPhotos = []; tlEditAdded = []; tlEditRemoved = new Set();
+    tlResetComposeForAdd();
+  }
 }
 // 日期 chip 同步：今天 → 整行隐藏；≠今天 → 显示「🗓 记录于 MM-DD · 点可改」并橙色高亮
 function tlDateChipSync() {

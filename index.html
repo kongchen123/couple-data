@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-00cbb87f9d31';</script>
+<script>window.APP_BUILD = 'v-0750de4c6093';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -104,9 +104,8 @@
   --shadow-card: 0 6px 24px rgba(245,87,127,.1);
   --shadow-hero: 0 10px 30px rgba(245,87,127,.35);
   --shadow-btn: 0 4px 12px rgba(245,87,127,.3);
-  --tabtrack-bg: rgba(255,255,255,.72);
-  --tabtrack-border: rgba(255,255,255,.8);
-  --tabtrack-shadow: 0 6px 18px rgba(233,64,122,.10), inset 0 1px 0 rgba(255,255,255,.6);
+  --tabtrack-bg: rgba(255,255,255,.68);
+  --tabtrack-shadow: 0 4px 14px rgba(233,64,122,.09);
   --radius-card: 18px;
   --radius-item: 14px;
 }
@@ -140,9 +139,8 @@ html[data-theme="dark"] {
   --who2-bg: #3a2a31;
   --cache-bg: #243024;
   --shadow-card: 0 6px 24px rgba(0,0,0,.35);
-  --tabtrack-bg: rgba(50,38,44,.78);
-  --tabtrack-border: rgba(255,255,255,.07);
-  --tabtrack-shadow: 0 6px 18px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.05);
+  --tabtrack-bg: rgba(50,38,44,.74);
+  --tabtrack-shadow: 0 4px 14px rgba(0,0,0,.28);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -553,18 +551,18 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .wave .bar:nth-child(7) { animation-duration: .7s; animation-delay: -.38s; }
 .wave .bar:nth-child(8) { animation-duration: .8s; animation-delay: -.62s; }
 /* 待上传缩略图：从 60px 小方块改成 84px，加序号角标，拖动时有落点提示 */
-#tlPreview.show, #tlEditPreview.show { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
-#tlPreview .thumb, #tlEditPreview .thumb {
+#tlPreview.show { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+#tlPreview .thumb {
   position: relative; width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
   background: var(--bg-soft); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-#tlPreview .thumb:active, #tlEditPreview .thumb:active { transform: scale(.97); }
-#tlPreview .thumb.dragging, #tlEditPreview .thumb.dragging { opacity: .45; }
+#tlPreview .thumb:active { transform: scale(.97); }
+#tlPreview .thumb.dragging { opacity: .45; }
 /* 触屏拖拽：长按后缩略图跟手浮起（去掉过渡，否则跟手会延迟） */
 #tlPreview .thumb.tdrag { opacity: .95; z-index: 5; box-shadow: 0 8px 22px rgba(0,0,0,.28); transition: none; }
-#tlPreview .thumb.over, #tlEditPreview .thumb.over { box-shadow: inset 0 0 0 2px #ff8fa8; }
-#tlPreview .thumb .ord, #tlEditPreview .thumb .ord {
+#tlPreview .thumb.over { box-shadow: inset 0 0 0 2px #ff8fa8; }
+#tlPreview .thumb .ord {
   position: absolute; left: 4px; bottom: 4px; min-width: 17px; height: 17px; padding: 0 4px;
   border-radius: 9px; background: rgba(0,0,0,.55); color: #fff; font-size: 10.5px; font-weight: 700;
   line-height: 17px; text-align: center; pointer-events: none;
@@ -575,17 +573,17 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 #tlPreview .thumb.sel { box-shadow: 0 0 0 2px var(--primary); }
 #tlPreview .thumb.sel .ord { background: var(--primary); }
 /* 删除钮：热区 44x44 完全留在容器内（父级 overflow:hidden 不裁剪），视觉圆仍为 20px */
-#tlPreview .thumb .x, #tlEditPreview .thumb .x {
+#tlPreview .thumb .x {
   position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: none;
   background: transparent; color: #fff; cursor: pointer; padding: 0;
   display: flex; align-items: flex-start; justify-content: flex-end; font-size: 0;
 }
-#tlPreview .thumb .x::before, #tlEditPreview .thumb .x::before {
+#tlPreview .thumb .x::before {
   content: "✕"; display: block; width: 20px; height: 20px; margin: 3px;
   border-radius: 50%; background: rgba(0,0,0,.55); color: #fff;
   font-size: 11px; line-height: 20px; text-align: center; font-weight: 400;
 }
-#tlPreview .thumb img, #tlEditPreview .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#tlPreview .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 长按拖拽待传照片时别被浏览器「选字/原生图片拖拽」抢走：图片不接收指针事件（拖动由 .thumb 承载），关掉点击高亮 */
 #tlPreview .thumb { -webkit-tap-highlight-color: transparent; }
 #tlPreview .thumb img { pointer-events: none; -webkit-user-drag: none; user-drag: none; }
@@ -731,7 +729,7 @@ body.wall-selecting .wall-sel-fab { background: #e9407a; color: #fff; border-col
 .fab.show { transform: none; opacity: 1; pointer-events: auto; }
 .fab:active { transform: scale(.92); }
 /* 弹层 / 键盘出现时自动隐藏（纯 CSS 状态感知，无需 JS 同步） */
-body:has(#dpMask.show) .fab, body:has(#wpMask.show) .fab, body:has(#examPanel.show) .fab, body:has(#cfMask.show) .fab, body:has(#asMask.show) .fab, body:has(#tlEditMask.show) .fab, body:has(#tlComposeMask.show) .fab, body:has(#lightbox.show) .fab, body:has(#swMask.show) .fab, body:has(#cloudMask.show) .fab, body:has(#pairMask.show) .fab, body:has(#importMask.show) .fab { opacity: 0; pointer-events: none; transform: translateY(6px) scale(.9); }
+body:has(#dpMask.show) .fab, body:has(#wpMask.show) .fab, body:has(#examPanel.show) .fab, body:has(#cfMask.show) .fab, body:has(#asMask.show) .fab, body:has(#tlComposeMask.show) .fab, body:has(#lightbox.show) .fab, body:has(#swMask.show) .fab, body:has(#cloudMask.show) .fab, body:has(#pairMask.show) .fab, body:has(#importMask.show) .fab { opacity: 0; pointer-events: none; transform: translateY(6px) scale(.9); }
 /* 有 FAB 的页面给列表底部留白，避免遮挡最后一条记录的操作按钮 */
 #page-timeline .scroll-area, #page-wishes .scroll-area, #page-capsule .scroll-area { padding-bottom: 92px; }
 .sync-bar { display: none; width: 100%; max-width: 560px; margin: 0 auto; padding: env(safe-area-inset-top) 14px 0; }
@@ -791,11 +789,11 @@ body.wall-selecting .wall-item.sel { outline: 3px solid #e9407a; outline-offset:
 .cloud-help ol { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.65; color: var(--text-sub); }
 .cloud-help li { margin-bottom: 3px; }
 /* ---- 设置页分区标签：把长设置页拆成 5 个一秒能扫完的区 ---- */
-.st-tabs { position: sticky; top: 6px; z-index: 12; display: flex; gap: 4px; padding: 5px; margin: 0 0 8px; border-radius: 16px; background: var(--tabtrack-bg); border: 1px solid var(--tabtrack-border); box-shadow: var(--tabtrack-shadow); backdrop-filter: blur(12px) saturate(1.25); -webkit-backdrop-filter: blur(12px) saturate(1.25); }
-.st-tab { flex: 1 1 0; min-width: 0; border: 1px solid transparent; background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 4px; border-radius: 11px; cursor: pointer; white-space: nowrap; text-align: center; transition: background .2s, color .2s, border-color .2s, box-shadow .2s, transform .15s; }
-.st-tab.on { background: var(--bar-grad); border-color: transparent; color: #fff; box-shadow: 0 4px 12px rgba(233,64,122,.28); text-shadow: 0 1px 1px rgba(0,0,0,.06); }
+.st-tabs { position: sticky; top: 6px; z-index: 12; display: flex; gap: 2px; padding: 4px; margin: 0 0 8px; border-radius: 15px; background: var(--tabtrack-bg); box-shadow: var(--tabtrack-shadow); backdrop-filter: blur(12px) saturate(1.25); -webkit-backdrop-filter: blur(12px) saturate(1.25); overflow: hidden; }
+.st-tab { flex: 1 1 0; min-width: 0; border: 0; background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 700; padding: 8px 4px; border-radius: 11px; cursor: pointer; white-space: nowrap; text-align: center; transition: background .2s, color .2s, box-shadow .2s, transform .15s; }
+.st-tab.on { background: var(--bar-grad); color: #fff; box-shadow: 0 1px 3px rgba(233,64,122,.22); text-shadow: 0 1px 1px rgba(0,0,0,.06); }
 .st-tab:active { transform: scale(.96); }
-.st-tab:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 1px; }
+.st-tab:focus-visible { outline: 2px solid var(--primary-light); outline-offset: -2px; }
 .st-pane { display: none; }
 .st-pane.on { display: block; }
 /* ---- 设置页表单标签 / 保存提示 / 危险按钮 ---- */
@@ -1020,21 +1018,21 @@ input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); bac
 #undoToast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); pointer-events: auto; }
 #undoToast .undo-btn { border: none; background: #ff8fa8; color: #fff; font-size: 12.5px; font-weight: 700; border-radius: 14px; padding: 5px 13px; cursor: pointer; flex-shrink: 0; }
 /* ---- 时间线动作面板 & 编辑面板：底部弹层（长按记录或点 ⋯ 呼出） ---- */
-#asMask, #tlEditMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility .2s; }
-#asMask.show, #tlEditMask.show, #tlComposeMask.show { opacity: 1; visibility: visible; }
+#asMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility .2s; }
+#asMask.show, #tlComposeMask.show { opacity: 1; visibility: visible; }
 /* bottom 用 --kb（键盘高度）：iOS/安卓键盘弹出时 fixed 元素默认不被推起，
    靠 JS 监听 visualViewport 写入 --kb 把面板整体抬高，否则输入框会被键盘盖住 */
-#asPanel, #tlEditPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); opacity: 0; width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15);
+#asPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); opacity: 0; width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15);
   /* 统一入场：0.2s 上滑 + 淡入（进出同曲线，去掉原来的回弹过冲） */
   transition: transform .2s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out; }
-#asPanel.show, #tlEditPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+#asPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); opacity: 1; }
 .as-title { font-size: 13px; color: var(--text-sub); text-align: center; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .as-item { display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--border-chip); background: var(--bg-soft); border-radius: var(--radius-item); padding: 12px 14px; font-size: 14.5px; font-weight: 700; color: var(--text-main); cursor: pointer; transition: background .2s, transform .15s; }
 .as-item:active { transform: scale(.98); background: var(--bg-active); }
 .as-item.danger { color: #e05070; }
 .as-item .ico { font-size: 18px; }
-#tlEditPanel h2, #tlComposePanel h2 { font-size: 15px; margin-bottom: 10px; }
+#tlComposePanel h2 { font-size: 15px; margin-bottom: 10px; }
 /* 地点输入框：textarea 与 tag-picker 之间的轻量一行，非必填 */
 .place-ipt { width: 100%; border: 1.5px solid var(--border-input); border-radius: 10px; padding: 8px 11px; font-size: 13px; color: var(--text-main); background: var(--bg-input); outline: none; margin-bottom: 8px; }
 .place-ipt:focus-visible { border-color: #ff7e9d; }
@@ -1044,8 +1042,8 @@ input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); bac
 .place-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .place-chip { border: 1.5px solid var(--border-chip); background: var(--bg-soft); color: var(--text-main); border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place-chip:active { background: var(--bg-active); transform: scale(.96); }
-#tlEditText, #tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
-#tlEditText:focus, #tlText:focus { border-color: #ff7e9d; }
+#tlText { width: 100%; min-height: 100px; border: 1.5px solid var(--border-input); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-family: inherit; resize: vertical; outline: none; background: var(--bg-textarea); }
+#tlText:focus { border-color: #ff7e9d; }
 nav.tabbar { flex: none; background: var(--bg-card); display: flex; box-shadow: 0 -4px 16px rgba(245,87,127,.08); padding-bottom: env(safe-area-inset-bottom); max-width: 560px; width: 100%; margin: 0 auto; }
 nav.tabbar button { flex: 1; border: none; background: none; padding: 10px 0 9px; font-size: 11px; color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 nav.tabbar button .ico { font-size: 19px; }
@@ -1380,7 +1378,7 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 .tl-date-chip:active, .del:active, .text-toggle:active, .x-del:active, .wish-roll:active,
 .nt-toc-btn:active { transform: scale(.98); }
 /* 弹层：遮罩轻微模糊联动（与底部面板的过冲曲线配套） */
-#asMask.show, #tlEditMask.show, #tlComposeMask.show { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+#asMask.show, #tlComposeMask.show { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 /* 氛围层：hero 光斑缓慢漂移。只动 transform/opacity，不用 filter: blur（iOS 上会掉帧） */
 .hero .glow { position: absolute; width: 240px; height: 240px; border-radius: 50%; right: -80px; top: -90px; pointer-events: none; background: radial-gradient(circle, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 70%); opacity: .35; }
 .hero .glow.ambient { animation: drift 14s ease-in-out infinite alternate; }
@@ -2025,8 +2023,8 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
   <div class="tl-sheet-grab" aria-hidden="true"></div>
   <div class="tl-sheet-head">
     <button type="button" class="tl-sheet-cancel" onclick="tlComposeClose()">取消</button>
-    <h2>📖 记录此刻</h2>
-    <button class="btn small" id="tlAdd" onclick="addTimeline()" disabled>发布</button>
+    <h2 id="tlSheetTitle">📖 记录此刻</h2>
+    <button class="btn small" id="tlAdd" onclick="tlComposeSubmit()" disabled>发布</button>
   </div>
   <div class="tl-sheet-body">
     <div class="tl-text-wrap">
@@ -2075,24 +2073,7 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
     <button type="button" class="tl-tool on" id="tlToolTag" onclick="tlSheetTool('tag')">🏷 标签</button>
     <button type="button" class="tl-tool" id="tlToolPlace" onclick="tlSheetTool('place')">📍 地点</button>
     <button type="button" class="tl-tool" id="tlToolDate" onclick="openDatePicker('tlDate')">🗓 <span id="tlToolDateLabel">今天</span></button>
-  </div>
-</div>
-<!-- 时间线编辑面板：修改文字与日期 -->
-<div id="tlEditMask" onclick="tlEditClose(event)"></div>
-<div id="tlEditPanel" role="dialog" aria-modal="true" aria-label="编辑记录">
-  <h2>✏️ 编辑记录</h2>
-  <textarea id="tlEditText" placeholder="记录你们的点点滴滴…"></textarea>
-  <div class="tag-picker" id="tlEditTagPicker"></div>
-  <div class="place-chips" id="tlEditPlaceChips" style="display:none"></div>
-  <div class="place-row">
-    <input type="text" id="tlEditPlace" class="place-ipt" maxlength="50" placeholder="📍 在哪儿（可空，输入时联想常用地点）" autocomplete="off">
-  </div>
-  <div class="photo-preview multi" id="tlEditPreview"></div>
-  <div class="composer-row">
-    <label class="btn small ghost" style="display:inline-block">📷 添加照片<input type="file" id="tlEditPhoto" accept="image/*" multiple hidden></label>
-    <input type="date" id="tlEditDate" readonly onclick="openDatePicker('tlEditDate')">
-    <button class="btn small ghost" onclick="shareTlEdit()" title="把这条记录分享出去">分享</button>
-    <button class="btn small" onclick="tlEditSave()">保存</button>
+    <button type="button" class="tl-tool" id="tlShareTool" style="display:none" onclick="shareTlEdit()">↗ 分享</button>
   </div>
 </div>
 <div id="lightbox" role="dialog" aria-modal="true" aria-label="照片预览" onclick="if (event.target.id === 'lightbox') closeLightbox()">

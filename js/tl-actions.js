@@ -205,16 +205,11 @@ async function tlCopy(id) {
     document.body.removeChild(ta);
   }
 }
-/* ---- 编辑面板：改文字 / 改日期，保存走统一 commit（时间戳更新，双端合并安全） ---- */
-let tlEditId = null, tlEditTag = '';
+/* ---- 编辑记录：复用发布面板（同一套文字/标签/地点/日期/照片/分享） ---- */
+let tlEditId = null;
 let tlEditOrigPhotos = [], tlEditAdded = [], tlEditRemoved = new Set();
-function renderTlEditTagPicker() {
-  const tags = allTags();
-  $('tlEditTagPicker').innerHTML = tags.map(t => `<button class="chip ${tlEditTag === t ? 'on' : ''}" data-tag="${esc(t)}" onclick="pickTlEditTag(this.dataset.tag)">${esc(t)}</button>`).join('');
-}
-function pickTlEditTag(t) { tlEditTag = t; renderTlEditTagPicker(); }
 function renderTlEditPreview() {
-  const box = $('tlEditPreview'); if (!box) return;
+  const box = $('tlPreview'); if (!box) return;
   const kept = tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p));
   const total = kept.length + tlEditAdded.length;
   box.classList.toggle('show', total > 0);
@@ -229,6 +224,7 @@ function renderTlEditPreview() {
     const url = await getPhotoThumb(el.getAttribute('data-photo')); // 面板里的预览用缩略图就够
     const img = el.querySelector('img'); if (img && url) img.src = url;
   });
+  tlSyncInputUI();
 }
 function openEditPreviewOrig(path, i) {
   const kept = tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p));
@@ -253,36 +249,35 @@ function tlEditOpen(id) {
   const it = S.timeline.find(x => x.id === id && !x.deleted);
   if (!it) return;
   closeActionSheet();
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
   tlEditId = id;
-  tlEditTag = it.tag || '日常';
   tlEditOrigPhotos = itemPhotos(it);
   tlEditAdded = []; tlEditRemoved = new Set();
-  $('tlEditText').value = it.text || '';
-  $('tlEditPlace').value = it.place || '';
-  $('tlEditDate').value = it.date || fmtDay(new Date());
+  tlSetComposeMode('edit');
+  const t = $('tlText'); if (t) t.value = it.text || '';
+  const p = $('tlPlace'); if (p) p.value = it.place || '';
+  const d = $('tlDate'); if (d) d.value = it.date || fmtDay(new Date());
+  tlTag = it.tag || '日常'; renderTlTagPicker();
+  tlDraftSavedTip('');
+  tlSheetReset(); bindSheetGrab();
+  if ($('tlPlace') && $('tlPlace').value) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
   renderTlEditPreview();
-  renderTlEditTagPicker();
-  $('tlEditMask').classList.add('show');
-  $('tlEditPanel').classList.add('show');
-  ovPush('edit');
-}
-function tlEditClose(e) {
-  if (e && e.target && e.target.id !== 'tlEditMask') return;
-  $('tlEditMask').classList.remove('show');
-  $('tlEditPanel').classList.remove('show');
-  tlEditId = null; tlEditOrigPhotos = []; tlEditAdded = []; tlEditRemoved = new Set();
-  ovPop('edit');
+  tlSyncInputUI(); tlDateChipSync();
+  $('tlComposeMask').classList.add('show');
+  $('tlComposePanel').classList.add('show');
+  ovPush('compose');
+  setTimeout(() => { if (t) t.focus(); ensureVisibleInPanel('tlComposePanel'); }, 280);
 }
 /* 编辑面板内的分享：直接复用列表分享逻辑（用编辑中的最新文案） */
 function shareTlEdit() {
   if (!tlEditId) return;
   const it = S.timeline.find(x => x.id === tlEditId && !x.deleted);
   if (!it) { toast('这条记录不存在了'); return; }
-  const text = $('tlEditText').value.trim();
+  const text = $('tlText').value.trim();
   const photos = tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p)).length + tlEditAdded.length;
-  const body = text || (photos ? `📷 分享了 ${photos} 张照片` : (tlEditTag || ''));
+  const body = text || (photos ? `📷 分享了 ${photos} 张照片` : (tlTag || ''));
   if (!body) { toast('这条记录还没有内容，先写点什么吧'); return; }
-  const date = $('tlEditDate').value || it.date || '';
+  const date = $('tlDate').value || it.date || '';
   const author = it.author ? `${it.author} · ` : '';
   buzz(15);
   shareText(`${author}${body}\n\n— ${date || '未注明日期'} · 第 ${annDays()} 天`);
