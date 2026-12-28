@@ -512,7 +512,9 @@ function renderTimeline() {
     tlFadeNext = false;
     if (tlObserver) { tlObserver.disconnect(); tlObserver = null; }
     const filtered = !!kw || !!tlFilter;
-    $('tlList').innerHTML = `<div class="empty"><i class="ico">${filtered ? '🔍' : '✍️'}</i>${filtered ? '没有匹配的记录<br><button class="btn small" onclick="tlResetFilter()">清除筛选</button>' : '还没有记录<br>写下第一条吧<br><button class="btn small" onclick="tlComposeOpen()">✍️ 写第一条</button>'}</div>`;
+    $('tlList').innerHTML = filtered
+      ? '<div class="empty"><i class="ico">🔍</i>没有匹配的记录<br><button class="btn small" onclick="tlResetFilter()">清除筛选</button></div>'
+      : '<div class="empty tl-empty"><i class="ico">✍️</i><div class="empty-title">还没有记录</div><div class="empty-sub">写下今天的小事，以后翻回来都是回忆</div><div class="empty-example">比如：「今天一起吃了火锅，辣得直吸气」<br>或者：「下班路上看到很好看的晚霞」</div><button class="btn small" onclick="tlComposeOpen()">✍️ 写第一条</button></div>';
     return;
   }
   // 列表已按日期倒序，同月记录必然相邻，直接顺序分组
@@ -825,12 +827,15 @@ function openPendingPreview(i) {
 let lbStaticCaption = '';
 function openDataUrlPreview(dataUrl, caption) {
   if (!dataUrl) return;
-  $('lightboxImg').src = dataUrl;
+  if (typeof lbCancelPending === 'function') lbCancelPending();
+  const im = $('lightboxImg'); if (im) im.src = dataUrl;
   curWallId = null;
   lbList = []; lbIndex = 0;
   lbStaticCaption = caption || '';
   lbChrome(); resetLbZoom();
-  $('lightbox').classList.add('show');
+  const lb = $('lightbox');
+  if (lb) { lb.classList.remove('lb-loading'); lb.classList.add('show'); }
+  lbImgReady = true;
   ovPush('lightbox');
 }
 async function tlAddFiles(files) {

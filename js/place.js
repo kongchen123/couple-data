@@ -131,38 +131,14 @@ async function openLightbox(items, index, originEl) {
   lbStaticCaption = '';
   lbIndex = Math.max(0, Math.min(items.length - 1, index || 0));
   const it = lbList[lbIndex];
-  let url = it._dataUrl || '';
-  if (!url && it.photo) {
-    // 先看缩略图缓存（内存 → IndexedDB，通常秒回）：点开大图不再整屏等原图
-    const memo = photoCache.get(it.photo + THUMB_SUFFIX);
-    if (memo) url = memo;
-    else {
-      try { const tb = await photoStore.get(it.photo + THUMB_SUFFIX); if (tb) url = rememberPhotoUrl(it.photo + THUMB_SUFFIX, tb); } catch (e) { /* 降级走原图 */ }
-    }
-    if (!url) { try { url = (await getPhotoCached(it.photo)) || ''; } catch (e) { url = ''; } }
-  }
-  if (!url) {
-    // 失败可重试：toast 里挂一个「重试」按钮，点照片也行
-    toast('照片加载失败 ❌', 3200, '重试', () => { setTimeout(() => openLightbox(items, index, originEl), 60); });
-    return;
-  }
-  $('lightboxImg').src = url;
   curWallId = it.wallId || null;
   lbChrome(); resetLbZoom();
+  // 立即打开灯箱并铺上模糊占位，不等网络/IndexedDB 取图
+  const token = lbShowLoading(lbOriginSrc(originEl));
   $('lightbox').classList.add('show');
-  lbFlipIn(fromRect);
   ovPush('lightbox');
-  // 缩略图先顶上，原图在后台替换（不打断 FLIP/手势）
-  if (it.photo && !it._dataUrl) {
-    getPhotoCached(it.photo).then(fullUrl => {
-      if (!fullUrl || lbList[lbIndex] !== it) return;
-      const im = $('lightboxImg');
-      if (!im || !$('lightbox').classList.contains('show')) return;
-      if (im.getAttribute('src') === fullUrl) return;
-      im.src = fullUrl;
-      im.classList.add('loaded');
-    }).catch(() => {});
-  }
+  // 缩略图先顶上，原图在后台替换（不打断手势）
+  lbLoadPhoto(it, token, fromRect);
 }
 /* 灯箱 FLIP：从被点的缩略图位置放大进场。
    用完即弃的 WAAPI 动画，结束后自动交还 transform，不与 lightbox.js 的 pan/zoom 抢样式 */

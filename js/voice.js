@@ -403,10 +403,15 @@ function renderVoices() {
     filterBar.style.display = all.length > 3 ? 'flex' : 'none'; // 太少不占位
   }
   if (!list.length) {
-    const emptyMsg = voiceFilter === 'heard' ? '还没有听完过一条<br>点播放听完就会出现在这里'
-      : voiceFilter === 'fav' ? '还没有精选的语音<br>长按或点 ⭐ 收藏值得重听的'
-      : '<br>录一段今晚的晚安，或者一句想说的话';
-    $('voiceList').innerHTML = `<div class="empty"><i class="ico">🎙</i>${emptyMsg}</div>`;
+    let emptyHtml;
+    if (voiceFilter === 'heard') {
+      emptyHtml = '<i class="ico">❤</i>还没有听完过一条<br>点播放听完就会出现在这里<br><button class="btn small" onclick="pickVoiceFilter(\'\')">查看全部语音</button>';
+    } else if (voiceFilter === 'fav') {
+      emptyHtml = '<i class="ico">⭐</i>还没有精选的语音<br>长按或点 ⭐ 收藏值得重听的<br><button class="btn small" onclick="pickVoiceFilter(\'\')">查看全部语音</button>';
+    } else {
+      emptyHtml = '<i class="ico">🎙</i><div class="empty-title">还没有语音留言</div><div class="empty-sub">录一段今晚的晚安，或者一句想说的话</div><button class="btn small" onclick="toggleRecord()">🎤 录第一句</button>';
+    }
+    $('voiceList').innerHTML = `<div class="empty">${emptyHtml}</div>`;
     if (preEnter) { $('voiceList').querySelectorAll('.voice-item').forEach(el => el.classList.add('voice-pre')); }
     return;
   }

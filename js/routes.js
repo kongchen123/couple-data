@@ -312,7 +312,7 @@ onSwipe(document.querySelector('main'), {
 
 function renderAll() {
   renderHome(); renderTimeline(); renderWishes(); renderCapsules(); renderVoices(); renderPeriods(); renderSettings();
-  refreshCacheUI(); renderSetupHint(); // 数据一变就同步刷新「本地缓存」卡片
+  refreshCacheUI(); renderSetupChecklist(); // 数据一变就同步刷新首页三步清单
   renderTabDots(); // 红点跟随最新数据（删除/对方撤回后未读集合可能失效）
 }
 

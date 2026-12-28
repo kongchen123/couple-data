@@ -321,6 +321,7 @@ function copyNotifyDiag() {
 }
 // 渲染通知卡片状态
 function renderNotifyState() {
+  if (typeof renderSetupChecklist === 'function') renderSetupChecklist();
   const badge = $('notifyBadge');
   const whoEl = $('notifyWho');
   const chEl = $('notifyChannel');
@@ -464,7 +465,7 @@ function renderSyncState() {
     el.classList.toggle('err', err);
   }
   renderSyncBar();
-  renderSetupHint();
+  if (typeof renderSetupChecklist === 'function') renderSetupChecklist();
 }
 // 同步状态条：待上传 / 异常常驻在页头下方；用户点 × 关掉后，同一条提示不再自动弹
 let syncBarDismissed = '';
@@ -511,12 +512,24 @@ async function syncNow() {
   renderSyncBar();
   return r;
 }
-// 首次配置引导：没 Token 时在首页给一个明确入口
-function renderSetupHint() {
-  const el = $('setupHint'); if (!el) return;
-  let dismissed = false;
-  try { dismissed = localStorage.getItem('coupleSetupDismissed') === '1'; } catch (e) {}
-  el.style.display = (cloudReady() || dismissed) ? 'none' : 'flex';
+// 通知步骤是否完成：支持通知且权限已授予
+function setupNotifyDone() {
+  try { return !!(typeof pushSupported === 'function' && pushSupported() && Notification.permission === 'granted'); }
+  catch (e) { return false; }
 }
-function dismissSetupHint() { try { localStorage.setItem('coupleSetupDismissed', '1'); } catch (e) {} renderSetupHint(); }
+// 初始化清单第 3 步：按环境选择直接开启，或打开通知分区查看指引
+function startNotifySetup() {
+  if (!cloudReady()) {
+    toast('先完成第 2 步：连接 GitHub 同步，才能开启通知 🔔');
+    startCloudSetup();
+    return;
+  }
+  let perm = 'default';
+  try { perm = Notification.permission; } catch (e) {}
+  if (!pushSupported() || (!isStandalone() && !isAndroid()) || perm === 'denied') {
+    if (typeof openSettingsTab === 'function') openSettingsTab('notify');
+    return;
+  }
+  enablePush();
+}
 

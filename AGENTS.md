@@ -91,14 +91,14 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 |---|---|
 | 数据层（js/core.js） | `S`(:33 初始化)、`persist`(:75)、`KEY/GH_KEY/SHA_KEY`、`ghGet`(:432)、`ghPut`(:658)、`ghPutBinary`(:730)、`ghGetBinary`(:748)、`trackTheirNew`(:542)、`renderTabDots`(:564) |
 | 同步（js/sync.js） | `buildPayload`(:3)、`mergeList`(:75)、`importData`(:104)、`schedulePush`(:139)、`flushPush`(:180)、`pullLatest`(:222)、`syncOnEnter`(:261)、`boot`(:288)、`RENDERERS`(:370)、`commit`(:396 箭头函数) |
-| 首页（js/home.js） | `applyMotion`(:85)、`initMotion`(:112)、`renderMotionRow`(:96)、`renderHome`(:409)、`renderWall`(:583)、`compressToTarget`、`animatePageEnter`、`staggerIn`、`observeRiseIn`、`syncHomeHero` |
+| 首页（js/home.js） | `applyMotion`(:85)、`initMotion`(:112)、`renderMotionRow`(:96)、`renderHome`(:409)、`renderWall`(:583)、`compressToTarget`、`animatePageEnter`、`staggerIn`、`observeRiseIn`、`syncHomeHero`、`renderSetupChecklist`、`dismissSetupChecklist` |
 | 时间线（js/interact.js） | `renderTimeline`(:444)、`tlItemHtml`(:239)、`tlReactsHtml`(:178)、`tlStdNode`(:255)、`toggleLike`(:51)、`addReply`(:113)、`heartConfetti`(:75) |
 | 照片（js/timeline.js） | `createBlobStore`(:6)、`photoStore`(:107)、`PHOTO_CACHE_MAX`(:103)、`PHOTO_CONCURRENCY`(:176)、`downloadPhoto`(:229)、`applyPhotoUrl`(:331)、`PHOTO_RETRY_DELAYS`(:338)、`getPhotoThumb`、`openLightbox`(lightbox.js) |
 | 心愿/胶囊（js/wishes.js） | `renderWishes`(:29)、`renderCapsules`(:283) |
 | 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay`、`voiceAsrHtml`、`transcribeVoice`、`ASR_RETRY_AFTER` |
 | 运动（js/workouts.js） | `renderWorkouts`(:112)、`saveWorkout`、`wkShift` |
 | 设置（js/settings.js） | `renderSettings`(:114)、`renderSyncSummary`(:118)、`renderDayList`(:170) |
-| 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`healSubscription`、`renderWho`、`updateBdCur`、`saveWho` |
+| 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`healSubscription`、`renderWho`、`updateBdCur`、`saveWho`、`setupNotifyDone`、`startNotifySetup` |
 | 路由（js/routes.js） | `PAGES`(:4 单一注册表：title/tab/sub/fab)、`ensureExamLoaded`(:80)、`go`(:130)、`renderAll`(:312)、启动段(:385 末尾) |
 | 键盘（js/keyboard.js） | `setupKeyboardAvoid`（IIFE） |
 | 农历/灯箱/经期 | lunar.js / lightbox.js(`lb*`) / period.js(`nextPeriod`/`dayState`/`renderPeriods`/`avgCycle`) |
@@ -127,7 +127,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 - 读图一律 `itemPhotos(t)`（`photos[]` 权威，`photo` 只是镜像）；`voices.duration` 不是秒语义；`capsules.unlockAt` 不是 date。
 
 ### 5.4 存储键
-`coupleStationData`(S) / `coupleGithubConfig`(token 只存这里) / `coupleRemoteSha` / `coupleStationMeta` / `coupleStationCache` / `coupleNotifySnap` / `coupleTheirSeen` / `couplePlaceHist` / `coupleIpLocCache` / `coupleDaysRollAt` / `couplePeriodRecorder` / `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` / `coupleWkType` / `coupleQuoteCache`。
+`coupleStationData`(S) / `coupleGithubConfig`(token 只存这里) / `coupleRemoteSha` / `coupleStationMeta` / `coupleStationCache` / `coupleNotifySnap` / `coupleTheirSeen` / `couplePlaceHist` / `coupleIpLocCache` / `coupleDaysRollAt` / `couplePeriodRecorder` / `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` / `coupleSetupChecklistDismissed` / `coupleWkType` / `coupleQuoteCache`。
 
 ### 5.5 IndexedDB
 `couplePhotoCache` / `coupleVoiceCache`（`createBlobStore`，不可用降级不抛错）。照片缓存：原图 30 张/60MB、缩略图 300 张/30MB，key 带 `#s` 后缀，LRU 用 `touchPhotoUrl`。

@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-18c4438978eb';</script>
+<script>window.APP_BUILD = 'v-00cbb87f9d31';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -354,6 +354,9 @@ input:focus { border-color: #ff7e9d; }
 /* ---- 空状态缺省图：全列表通用，统一居中展示 ---- */
 .empty { text-align: center; color: var(--text-sub); font-size: 13px; line-height: 2; padding: 36px 20px; }
 .empty .btn { margin-top: 10px; }
+.empty .empty-example { margin: 10px auto 2px; max-width: 320px; padding: 9px 12px; border-radius: 12px; background: var(--bg-soft); border: 1px dashed var(--border-chip); color: var(--text-sub); font-size: 12px; line-height: 1.65; text-align: left; }
+.empty .empty-title { font-size: 14px; font-weight: 700; color: var(--text-main); line-height: 1.6; }
+.empty .empty-sub { font-size: 12px; color: var(--text-sub); line-height: 1.6; margin-bottom: 4px; }
 /* ---- 照片墙：首页 3 列方格展示，点击放大、右上角删除 ---- */
 .wall-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .wall-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg-input); }
@@ -367,6 +370,11 @@ input:focus { border-color: #ff7e9d; }
 #lbDel.show { display: inline-block; }
 #lbDel:active { background: rgba(255,255,255,.28); }
 .wall-empty { grid-column: 1 / -1; text-align: center; color: var(--text-sub); font-size: 13px; line-height: 2; padding: 16px 0; }
+.wall-empty-act { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px 12px; border-radius: 14px; border: 1px dashed var(--border-chip); cursor: pointer; }
+.wall-empty-act .wall-empty-ico { font-size: 28px; line-height: 1.2; }
+.wall-empty-act .wall-empty-title { font-size: 13px; font-weight: 700; color: var(--text-main); line-height: 1.5; }
+.wall-empty-act .wall-empty-sub { font-size: 12px; color: var(--text-sub); line-height: 1.5; }
+.wall-empty-act .btn { margin-top: 6px; }
 /* 多选入口：放在照片墙标题行右侧，与「＋」并排，不覆盖任何照片 */
 .wall-wrap { position: relative; }
 .wall-hd { gap: 8px; }
@@ -884,6 +892,20 @@ input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); bac
 .setup-card { display: flex; flex-direction: column; gap: 8px; }
 .setup-card .setup-row { display: flex; align-items: center; gap: 10px; }
 .setup-card .setup-txt { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-sub); }
+/* 初始化三步清单：一个入口替代多个分散横幅 */
+.setup-steps .ss-head { display: flex; align-items: center; gap: 8px; }
+.setup-steps .ss-head h2 { margin: 0; flex: 1; font-size: 14px; }
+.setup-steps .ss-progress { flex: none; font-size: 11px; font-weight: 700; color: var(--text-sub); background: var(--bg-soft); border-radius: 999px; padding: 2px 9px; }
+.setup-step { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 12px; background: var(--bg-soft); border: 1px solid var(--border-chip); }
+.setup-step .ss-ico { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: var(--text-faint); background: var(--bg-card); border: 1.5px solid var(--border-chip); }
+.setup-step.done .ss-ico { background: var(--primary); border-color: var(--primary); color: #fff; }
+.setup-step .ss-body { flex: 1; min-width: 0; }
+.setup-step .ss-title { font-size: 13px; font-weight: 700; color: var(--text-main); line-height: 1.4; }
+.setup-step.done .ss-title { color: var(--text-sub); }
+.setup-step .ss-desc { margin-top: 1px; font-size: 11px; line-height: 1.45; color: var(--text-sub); overflow-wrap: anywhere; }
+.setup-step .btn { flex: none; padding: 6px 10px; min-height: 34px; font-size: 11.5px; }
+.setup-steps .ss-foot { display: flex; justify-content: flex-end; }
+.setup-steps .ss-foot button { border: none; background: none; padding: 2px 0 0; color: var(--text-faint); font-size: 11px; cursor: pointer; }
 .pull-hint { display: flex; align-items: center; justify-content: center; gap: 6px; height: 0; overflow: hidden; color: var(--text-sub); font-size: 13px; transition: height .25s ease; }
 .pull-hint .ico { display: inline-block; transition: transform .25s; }
 .pull-hint.ready .ico { transform: rotate(180deg); }
@@ -1077,7 +1099,21 @@ nav.tabbar { position: relative; }
 #tlList .tl-item.tl-pre { opacity: 0; transform: translateY(10px); }
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center; z-index: 115; opacity: 0; visibility: hidden; transition: opacity .18s ease-in, visibility .18s; touch-action: none; overflow: hidden; }
 #lightbox.show { opacity: 1; visibility: visible; }
-#lightbox img { max-width: 94vw; max-height: 84vh; border-radius: 8px; transform-origin: 50% 50%; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+#lightbox img { max-width: 94vw; max-height: 84vh; border-radius: 8px; transform-origin: 50% 50%; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+#lightboxImg { opacity: 0; transition: opacity .2s ease-out; }
+#lightbox:not(.lb-loading) #lightboxImg { opacity: 1; }
+/* 未缓存照片先显示模糊占位 + 旋转提示，避免黑屏干等 */
+#lbPh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s; background: #1a1518; }
+#lightbox.lb-loading #lbPh { opacity: 1; visibility: visible; }
+#lbPh::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.07) 50%, transparent 70%); background-size: 200% 100%; animation: lbShimmer 1.4s linear infinite; }
+#lbPhImg { width: 100%; height: 100%; object-fit: cover; transform: scale(1.08); filter: blur(20px) brightness(.55) saturate(1.15); display: none; }
+#lbSpin { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; border: 3px solid rgba(255,255,255,.22); border-top-color: #fff; animation: lbSpin .8s linear infinite; opacity: 0; visibility: hidden; pointer-events: none; }
+#lbLoadTxt { position: absolute; left: 0; right: 0; top: calc(50% + 30px); text-align: center; color: rgba(255,255,255,.72); font-size: 12px; opacity: 0; visibility: hidden; pointer-events: none; }
+#lightbox.lb-loading #lbSpin, #lightbox.lb-loading #lbLoadTxt { opacity: 1; visibility: visible; }
+#lightbox.lb-failed #lbPh { opacity: 1; visibility: visible; }
+#lightbox.lb-failed #lbLoadTxt { opacity: 1; visibility: visible; }
+@keyframes lbSpin { to { transform: rotate(360deg); } }
+@keyframes lbShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 #lbPrev, #lbNext { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border: none; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; display: none; align-items: center; justify-content: center; }
 #lbPrev { left: 8px; } #lbNext { right: 8px; }
 #lbPrev.show, #lbNext.show { display: flex; }
@@ -1397,7 +1433,6 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 /* 首页资料引导 / 可点入口 */
 .hero .names, .hero .days, .hero .since { cursor: pointer; }
 .count-item[role="button"] { cursor: pointer; }
-#profileGuide { margin-bottom: 12px; }
 /* 经期页：隐私说明与首页常显开关 */
 .per-privacy { margin: 10px 0 12px; padding: 10px 14px; border-radius: 14px; background: var(--bg-soft); border: 1px solid var(--border-input); font-size: 12px; line-height: 1.55; color: var(--text-sub); }
 .per-privacy-opt { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
@@ -1434,12 +1469,6 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
 <main>
   <!-- ============ 首页 ============ -->
   <section class="page" id="page-home">
-    <div class="card setup-card" id="setupHint" style="display:none">
-      <div class="setup-row"><span style="font-size:20px">☁️</span><b style="font-size:14px">想和 TA 同步？（可选）</b></div>
-      <div class="setup-txt">不连接也能一直单机使用；连接同一个私有 GitHub 仓库后，两台设备的数据会自动合并。</div>
-      <div class="setup-row"><button class="btn small" onclick="startCloudSetup()">连接云端</button><button class="btn ghost small" onclick="dismissSetupHint()">先用单机版</button></div>
-    </div>
-    <div class="card setup-card" id="profileGuide" style="display:none"></div>
     <div class="hero">
       <div class="glow ambient" aria-hidden="true"></div>
       <div class="names" id="hTitle" onclick="openWhoSettings()">我 ♥ TA</div>
@@ -1449,6 +1478,7 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
     </div>
     <!-- 顶部 hero 固定，其下所有卡片放入 .scroll-area 局部滚动（首页不再整页滚动） -->
     <div class="scroll-area" id="homeScroll">
+    <div class="card setup-card setup-steps" id="setupChecklist" style="display:none"></div>
     <div class="card">
       <h2>🎂 值得期待的日子</h2>
       <div class="count-pager" id="countPager"><div class="count-track" id="countList"></div></div>
@@ -2066,13 +2096,16 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
   </div>
 </div>
 <div id="lightbox" role="dialog" aria-modal="true" aria-label="照片预览" onclick="if (event.target.id === 'lightbox') closeLightbox()">
+  <div id="lbPh" aria-hidden="true"><img id="lbPhImg" alt=""></div>
   <img id="lightboxImg" alt="照片预览">
+  <div id="lbSpin" aria-hidden="true"></div>
+  <div id="lbLoadTxt">照片加载中…</div>
   <button id="lbClose" aria-label="关闭" onclick="closeLightbox()">✕</button>
   <div id="lbCount"></div>
   <button id="lbPrev" aria-label="上一张" onclick="lbStep(-1)">‹</button>
   <button id="lbNext" aria-label="下一张" onclick="lbStep(1)">›</button>
   <button id="lbDel" onclick="delWallPhoto()">删除这张照片</button>
-  <div id="lbZoomTip">双击 / 双指缩放 · 左右滑动切换 · 点按关闭</div>
+  <div id="lbZoomTip">双击缩放 · 左右滑动切换 · 下滑关闭 · 长按保存</div>
 </div>
 <!-- 自制日期选择面板：农历 + 法定假期标注（替代原生日期控件） -->
 <div id="dpMask" onclick="closeDatePicker()"></div>

@@ -480,25 +480,77 @@ function renderHome() {
   renderHomePeriod();
   // 照片墙
   renderWall();
-  // 首次使用：资料还没填全时给一张引导卡，填完自动消失
-  renderProfileGuide();
+  // 首次使用：把资料/同步/通知合成一张三步清单，完成一项勾一项
+  renderSetupChecklist();
 }
 // 值得期待的日子点击：周年/生日 → 设置「我们」分区；自定义纪念日 → 纪念日列表页
 function homeCountGo(target) {
   if (target === 'days') { go('days', null, 'l'); return; }
   openWhoSettings();
 }
-function renderProfileGuide() {
-  const el = $('profileGuide'); if (!el) return;
-  const miss = [];
-  if (!S.name1 || !S.name2) miss.push('名字');
-  if (!S.anniversary) miss.push('在一起的日子');
-  if (!S.birthday1 || !S.birthday2) miss.push('生日');
-  if (!miss.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+// 初始化清单：填资料 → 连同步 → 开通知。完成一项勾一项，全部完成或用户选择暂不设置时隐藏
+function renderSetupChecklist() {
+  const el = $('setupChecklist'); if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('coupleSetupChecklistDismissed') === '1'; } catch (e) {}
+  const profileDone = !!(S.name1 && S.name2 && S.anniversary);
+  const cloudDone = typeof cloudReady === 'function' ? cloudReady() : false;
+  const notifyDone = typeof setupNotifyDone === 'function' ? setupNotifyDone() : false;
+  const allDone = profileDone && cloudDone && notifyDone;
+  if (allDone || dismissed) {
+    el.style.display = 'none'; el.innerHTML = ''; el.dataset.sig = '';
+    return;
+  }
+  const cfg = (typeof ghCfg === 'function' && ghCfg()) || {};
+  let notifyPerm = 'unsupported';
+  try { if (typeof pushSupported === 'function' && pushSupported()) notifyPerm = Notification.permission || 'default'; } catch (e) {}
+  const notifyReadyEnv = typeof isStandalone === 'function' && (isStandalone() || (typeof isAndroid === 'function' && isAndroid()));
+  const sig = JSON.stringify([profileDone, cloudDone, notifyDone, notifyPerm, notifyReadyEnv,
+    S.name1 || '', S.name2 || '', S.anniversary || '', cfg.owner || '', cfg.repo || '']);
   el.style.display = 'flex';
-  el.innerHTML = `<div class="setup-row"><span style="font-size:20px">💞</span><b style="font-size:14px">完善你们的资料</b></div>`
-    + `<div class="setup-txt">还差：${esc(miss.join('、'))}。填好后首页的天数、生日与纪念日提醒才会完整出现。</div>`
-    + `<div class="setup-row"><button class="btn small" onclick="openWhoSettings()">去完善</button></div>`;
+  if (el.dataset.sig === sig && el.innerHTML) return;
+  el.dataset.sig = sig;
+  const doneN = (profileDone ? 1 : 0) + (cloudDone ? 1 : 0) + (notifyDone ? 1 : 0);
+  const miss = [];
+  if (!S.name1 || !S.name2) miss.push('两个人的名字');
+  if (!S.anniversary) miss.push('在一起的日子');
+  const pDesc = profileDone
+    ? `已填好：${S.name1} ♥ ${S.name2} · ${S.anniversary}`
+    : `还差：${miss.join('、')}（生日可选，填了会提醒）`;
+  const cDesc = cloudDone
+    ? `已连接：${cfg.owner}/${cfg.repo}`
+    : '两台设备共用同一个私有仓库，数据自动合并（可选）';
+  let nDesc = 'TA 发新内容时，第一时间收到提醒';
+  let nLabel = '开启通知';
+  let nAct = 'startNotifySetup()';
+  if (!cloudDone) {
+    nDesc = '先完成第 2 步，再开启通知';
+    nLabel = '去连接';
+    nAct = 'startCloudSetup()';
+  } else if (notifyPerm === 'unsupported') {
+    nDesc = '当前环境不支持通知：iPhone 需先添加到主屏幕';
+    nLabel = '查看方法'; nAct = "openSettingsTab('notify')";
+  } else if (notifyPerm === 'denied') {
+    nDesc = '通知权限被拒绝，请到系统设置里允许后回来';
+    nLabel = '查看方法'; nAct = "openSettingsTab('notify')";
+  } else if (!notifyReadyEnv) {
+    nDesc = '先添加到主屏幕，从桌面图标打开再开启';
+    nLabel = '查看方法'; nAct = "openSettingsTab('notify')";
+  }
+  const step = (n, done, title, desc, label, act) =>
+    `<div class="setup-step${done ? ' done' : ''}"><span class="ss-ico">${done ? '✓' : n}</span>`
+    + `<div class="ss-body"><div class="ss-title">${esc(title)}</div><div class="ss-desc">${esc(desc)}</div></div>`
+    + (done ? '' : `<button class="btn small" type="button" onclick="${act}">${esc(label)}</button>`)
+    + '</div>';
+  el.innerHTML = `<div class="ss-head"><h2>🚀 三步开启情侣小站</h2><span class="ss-progress">已完成 ${doneN}/3</span></div>`
+    + step(1, profileDone, '填好你们的名字和纪念日', pDesc, '去填写', 'openWhoSettings()')
+    + step(2, cloudDone, '连接 GitHub 同步', cDesc, '去连接', 'startCloudSetup()')
+    + step(3, notifyDone, '开启通知', nDesc, nLabel, nAct)
+    + '<div class="ss-foot"><button type="button" onclick="dismissSetupChecklist()">暂不设置，先这样</button></div>';
+}
+function dismissSetupChecklist() {
+  try { localStorage.setItem('coupleSetupChecklistDismissed', '1'); } catch (e) {}
+  renderSetupChecklist();
 }
 
 /* ================= 照片墙：自定义上传，首页展示 ================= */
@@ -630,7 +682,14 @@ function deleteWallSelected() {
 function renderWall() {
   const grid = $('wallGrid'); if (!grid) return;
   const list = [...S.wall].filter(w => !w.deleted).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  if (!list.length) { grid.innerHTML = '<div class="wall-empty">还没有照片<br>点右上角 ＋ 上传你们的合影吧</div>'; return; }
+  if (!list.length) {
+    grid.innerHTML = '<div class="wall-empty-act" role="button" tabindex="0" onclick="wallPick()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();wallPick();}">'
+      + '<div class="wall-empty-ico">📷</div>'
+      + '<div class="wall-empty-title">还没有照片</div>'
+      + '<div class="wall-empty-sub">点这里选一张你们的合照，放进照片墙</div>'
+      + '<span class="btn small">＋ 添加第一张照片</span></div>';
+    return;
+  }
   grid.innerHTML = list.map(w =>
     `<div class="wall-item${wallSelected.has(w.id) ? ' sel' : ''}" data-id="${esc(w.id)}" onclick="wallTap(event,'${escJs(w.id)}')"><img data-photo="${esc(w.photo)}" alt="照片墙照片" loading="lazy" decoding="async"><time>${esc(fmtTs(w.createdAt))}</time><span class="sel-mark">✓</span></div>`
   ).join('');
