@@ -218,6 +218,6 @@ async function exifPlaceName(lat, lon) {
   } else {
     for (const p of [big, osm]) { try { name = await p; break; } catch (e) {} }
   }
-  exifGeoCache[key] = name;
+  if (name) exifGeoCache[key] = name; // 只缓存成功结果，失败的可重试
   return name;
 }
