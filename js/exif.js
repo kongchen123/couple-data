@@ -293,7 +293,7 @@ function exifDiagPick() {
         try { ex = await readPhotoExif(file); } catch (e) {}
         const gpsTxt = !ex ? '读取失败/不是 JPEG'
           : (ex.lat != null && ex.lon != null) ? ('有 GPS ' + ex.lat.toFixed(4) + ',' + ex.lon.toFixed(4))
-          : ex.gps === 'zero' ? 'GPS 字段为 0,0（占位，视为无定位）'
+          : ex.gps === 'zero' ? 'GPS 字段为 0,0（占位，视为无定位；常见于系统照片选择器的转码副本，改用「📁 原图」从文件里选）'
           : ex.gps === 'bad' ? 'GPS 字段不完整/不可用'
           : ex.gps === 'xmp' ? 'XMP 里的 GPS'
           : '文件里没有 GPS 字段';

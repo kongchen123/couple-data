@@ -947,11 +947,12 @@ async function tlApplyPhotoExif(list) {
   const canDate = !dateEl.value || dateEl.value === today; // 日期是默认今天才覆盖
   const canPlace = !placeEl.value.trim();
   if (!canDate && !canPlace) return;
-  let exDate = '', exLat = null, exLon = null;
+  let exDate = '', exLat = null, exLon = null, exGps = '';
   for (const f of list) {
     let ex = null;
     try { ex = await readPhotoExif(f); } catch (e) { ex = null; }
     if (!ex) continue;
+    if (!exGps && ex.gps) exGps = ex.gps;
     if (canDate && !exDate && ex.date && /^\d{4}-\d{2}-\d{2}$/.test(ex.date)) exDate = ex.date;
     if (canPlace && exLat == null && typeof ex.lat === 'number' && typeof ex.lon === 'number'
         && (Math.abs(ex.lat) > 1e-6 || Math.abs(ex.lon) > 1e-6)) { exLat = ex.lat; exLon = ex.lon; }
@@ -970,7 +971,9 @@ async function tlApplyPhotoExif(list) {
   if (exLat == null) {
     if (parts.length) {
       // 读到了日期却没有 GPS：多半是照片本身没写定位（相册详情里的地点可能只存在相册数据库）
-      tlExifShowNote(parts, '（照片文件里没有可读取的定位信息）');
+      tlExifShowNote(parts, exGps === 'zero'
+        ? '（这张照片的定位是 0,0 占位，系统的「照片」选择器可能清掉了定位；改用「📁 原图」从文件里选原图）'
+        : '（照片文件里没有可读取的定位信息）');
       if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
       toast('已从照片读取' + parts.join('、') + '，可修改或点「不用了」');
     }
@@ -1022,7 +1025,8 @@ function tlUndoPhotoExif() {
   if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
 }
 async function tlAddFiles(files) {
-  const list = [...files].filter(f => f && f.type && f.type.indexOf('image/') === 0);
+  const list = [...files].filter(f => f && (f.type ? f.type.indexOf('image/') === 0
+    : /\.(jpe?g|jpe|png|webp|heic|heif|gif|bmp|tiff?)$/i.test(f.name || '')));
   if (!list.length) return;
   const editing = tlEditActive();
   const keptCount = editing ? tlEditOrigPhotos.filter(p => !tlEditRemoved.has(p)).length : 0;
@@ -1408,6 +1412,7 @@ function tlSheetTool(kind, noFocus) {
   if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
 }
 function tlPickPhoto() { const i = $('tlPhoto'); if (i) i.click(); }
+function tlPickPhotoRaw() { const i = $('tlPhotoRaw'); if (i) i.click(); }
 /* 底部 Sheet 跟手拖拽：
    - 半屏上拉 → 跟着手指长高；到顶后继续上拉有橡皮筋阻尼
    - 半屏下拉 → 整体跟着手指下移（超过一定距离后阻尼），松手按速度/距离吸附回半屏或关闭

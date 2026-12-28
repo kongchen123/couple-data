@@ -381,6 +381,7 @@ function applyRouteParams(p, params) {
 }
 
 $('tlPhoto').addEventListener('change', onPhotoChange);
+$('tlPhotoRaw').addEventListener('change', onPhotoChange);
 $('tlText').addEventListener('input', () => { scheduleSaveTlDraft(); tlSyncInputUI(); });
 $('tlDate').addEventListener('change', scheduleSaveTlDraft);
 // 地点输入联想：打字实时过滤历史地点 chips；聚焦空框弹全量历史
