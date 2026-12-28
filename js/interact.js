@@ -927,12 +927,22 @@ function openDataUrlPreview(dataUrl, caption) {
   lbImgReady = true;
   ovPush('lightbox');
 }
-/* 从本批新照片的 EXIF 预填日期/地点（仅新增；压缩会剥离 EXIF，必须在压缩前读） */
+/* 从本批新照片的 EXIF 预填日期/地点（仅新增；压缩会剥离 EXIF，必须在压缩前读）
+   日期本地解析，立刻回填；地名要联网反查，查到再回填——不阻塞照片缩略图出现。
+   地名查不到时退而填经纬度，至少让用户看到「照片有定位」，可手动改成地点名。 */
 let tlExifUndo = null; // 预填前的日期/地点，供「不用了」恢复
+let tlExifLookupSeq = 0; // 面板重置 / 「不用了」/ 删图草稿重建时递增，作废进行中的反查
+function tlExifShowNote(parts, tail) {
+  const note = $('tlExifNote'), noteTxt = $('tlExifNoteTxt');
+  if (!note) return;
+  if (noteTxt) noteTxt.textContent = '📷 ' + parts.join('、') + '来自照片拍摄信息' + (tail || '');
+  note.style.display = '';
+}
 async function tlApplyPhotoExif(list) {
   if (typeof exifAutoEnabled !== 'function' || !exifAutoEnabled()) return;
-  const dateEl = $('tlDate'), placeEl = $('tlPlace'), note = $('tlExifNote'), noteTxt = $('tlExifNoteTxt');
+  const dateEl = $('tlDate'), placeEl = $('tlPlace'), note = $('tlExifNote');
   if (!dateEl || !placeEl || !note) return;
+  const seq = ++tlExifLookupSeq;
   const today = fmtDay(new Date());
   const canDate = !dateEl.value || dateEl.value === today; // 日期是默认今天才覆盖
   const canPlace = !placeEl.value.trim();
@@ -946,26 +956,43 @@ async function tlApplyPhotoExif(list) {
     if (canPlace && exLat == null && typeof ex.lat === 'number' && typeof ex.lon === 'number') { exLat = ex.lat; exLon = ex.lon; }
     if ((!canDate || exDate) && (!canPlace || exLat != null)) break;
   }
-  let exPlace = '';
-  if (exLat != null) { try { exPlace = await exifPlaceName(exLat, exLon); } catch (e) { exPlace = ''; } }
-  if (!exDate && !exPlace) return;
   const before = { date: dateEl.value, place: placeEl.value };
   const parts = [];
-  if (exDate) { dateEl.value = exDate; parts.push('日期'); }
-  if (exPlace) { placeEl.value = exPlace.slice(0, 50); parts.push('地点'); }
-  tlExifUndo = before;
-  if (noteTxt) noteTxt.textContent = '📷 ' + parts.join('、') + '来自照片拍摄信息';
-  note.style.display = '';
-  if (typeof tlDateChipSync === 'function') tlDateChipSync();
-  if (exPlace) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
-  if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
-  if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
-  toast('已从照片读取' + parts.join('、') + '，可修改或点「不用了」');
+  if (exDate) {
+    dateEl.value = exDate;
+    parts.push('日期');
+    tlExifUndo = before;
+    tlExifShowNote(parts);
+    if (typeof tlDateChipSync === 'function') tlDateChipSync();
+    if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
+  }
+  if (exLat == null) {
+    if (parts.length) {
+      if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
+      toast('已从照片读取' + parts.join('、') + '，可修改或点「不用了」');
+    }
+    return;
+  }
+  exifPlaceName(exLat, exLon).then((name) => {
+    if (seq !== tlExifLookupSeq) return; // 面板已关/重置或已点「不用了」
+    if (placeEl.value.trim()) return; // 期间用户手动填了地点，不覆盖
+    const named = !!name;
+    const val = named ? name : (exLat.toFixed(4) + ', ' + exLon.toFixed(4));
+    if (!tlExifUndo) tlExifUndo = before;
+    placeEl.value = val.slice(0, 50);
+    tlExifShowNote(parts.concat(named ? ['地点'] : ['坐标']), named ? '' : '（地名查询失败，已填坐标，可改成地点名）');
+    if (typeof renderPlaceChips === 'function') renderPlaceChips('tlPlace');
+    if (typeof tlSheetTool === 'function') tlSheetTool('place', true);
+    if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
+    if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
+    toast(named ? '已从照片读取地点，可修改或点「不用了」' : '已读取照片定位（地名查询失败，已填坐标）');
+  }).catch(() => {});
 }
 /* 放弃本次 EXIF 预填：恢复预填前的日期/地点，并收起说明条 */
 function tlUndoPhotoExif() {
   const st = tlExifUndo;
   tlExifUndo = null;
+  tlExifLookupSeq++;
   const dateEl = $('tlDate'), placeEl = $('tlPlace'), note = $('tlExifNote');
   if (st) {
     if (dateEl) dateEl.value = st.date || fmtDay(new Date());
@@ -1341,6 +1368,7 @@ function tlSheetReset() {
   }
   tlSheetHalfH = 0;
   tlExifUndo = null;
+  tlExifLookupSeq++; // 面板重置：作废还在路上的地名反查
   const note = $('tlExifNote'); if (note) note.style.display = 'none';
   const tag = $('tlOptTag'), place = $('tlOptPlace');
   if (tag) tag.classList.add('on');

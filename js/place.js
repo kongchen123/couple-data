@@ -80,6 +80,7 @@ function tlComposeClose(e) {
   if (uploading) { toast('正在上传，稍等一下…'); return; }
   const wasEdit = tlComposeMode === 'edit';
   if (!wasEdit) saveTlDraft();
+  if (typeof tlExifLookupSeq !== 'undefined') tlExifLookupSeq++; // 关面板：作废还在路上的地名反查
   $('tlComposeMask').classList.remove('show');
   $('tlComposePanel').classList.remove('show');
   $('tlComposePanel').classList.remove('full');

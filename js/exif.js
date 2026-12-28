@@ -143,30 +143,81 @@ function parseTiff(dv, tiff, len) {
   }
   return out;
 }
-/* 坐标 → 中文地点名：OpenStreetMap 反查；失败/超时返回空（不拿坐标当地点，避免把定位写进云端） */
+/* 坐标 → 中文地点名
+   主用 BigDataCloud（国内网络可达、免 Key、支持 CORS），OSM Nominatim 兜底；
+   两家并发、谁先返回中文地名用谁。都查不到返回空，由调用方决定是否用坐标兜底。 */
 let exifGeoCache = {};
+function exifFetchJson(url, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => { finish(reject, new Error('timeout')); try { if (ctrl) ctrl.abort(); } catch (e) {} }, timeoutMs || 5000);
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    function finish(fn, v) {
+      if (settled) return;
+      settled = true;
+      try { clearTimeout(timer); } catch (e) {}
+      fn(v);
+    }
+    try {
+      fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } })
+        .then((res) => {
+          if (!res || !res.ok) throw new Error('http ' + (res && res.status));
+          return res.json();
+        })
+        .then((j) => finish(resolve, j), (err) => finish(reject, err));
+    } catch (e) { finish(reject, e); }
+  });
+}
+function exifNameFromBigData(j) {
+  if (!j || typeof j !== 'object') return '';
+  const clean = (s) => String(s == null ? '' : s).trim();
+  const admin = (j.localityInfo && Array.isArray(j.localityInfo.administrative)) ? j.localityInfo.administrative : [];
+  const findAdmin = (lvl) => {
+    for (const a of admin) { if (a && a.adminLevel === lvl && clean(a.name)) return clean(a.name); }
+    return '';
+  };
+  const city = clean(j.city) || findAdmin(5);
+  const district = clean(j.locality);
+  const prov = clean(j.principalSubdivision) || findAdmin(4);
+  const country = clean(j.countryName);
+  const parts = [];
+  const push = (s) => { if (s && parts.indexOf(s) < 0) parts.push(s); };
+  if (city) push(city);
+  if (district && district !== city) push(district);
+  if (!parts.length) { push(prov || country); push(country); }
+  return parts.slice(0, 2).join(' ');
+}
+async function exifPlaceFromBigData(lat, lon) {
+  const url = 'https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + encodeURIComponent(lat.toFixed(6))
+    + '&longitude=' + encodeURIComponent(lon.toFixed(6)) + '&localityLanguage=zh-Hans';
+  const j = await exifFetchJson(url, 5000);
+  return exifNameFromBigData(j);
+}
+async function exifPlaceFromOsm(lat, lon) {
+  const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=zh-CN&lat='
+    + encodeURIComponent(lat.toFixed(6)) + '&lon=' + encodeURIComponent(lon.toFixed(6));
+  const j = await exifFetchJson(url, 5000);
+  const a = (j && j.address) || {};
+  const parts = [];
+  [a.state, a.city || a.town || a.village || a.county, a.city_district || a.suburb || a.neighbourhood].forEach((s) => {
+    s = String(s || '').trim();
+    if (s && parts.indexOf(s) < 0 && parts.join(' ').indexOf(s) < 0) parts.push(s);
+  });
+  if (parts.length) return parts.slice(0, 2).join(' ');
+  if (j && j.display_name) return String(j.display_name).split(',').slice(0, 2).join(' ').trim();
+  return '';
+}
 async function exifPlaceName(lat, lon) {
   const key = lat.toFixed(3) + ',' + lon.toFixed(3);
   if (Object.prototype.hasOwnProperty.call(exifGeoCache, key)) return exifGeoCache[key];
   let name = '';
-  try {
-    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : 0;
-    try {
-      const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=zh-CN&lat='
-        + encodeURIComponent(lat.toFixed(6)) + '&lon=' + encodeURIComponent(lon.toFixed(6));
-      const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } });
-      if (res && res.ok) {
-        const j = await res.json();
-        const a = (j && j.address) || {};
-        const parts = [];
-        [a.state, a.city || a.town || a.village || a.county, a.city_district || a.suburb || a.county || a.neighbourhood]
-          .forEach((s) => { s = String(s || '').trim(); if (s && parts.indexOf(s) < 0 && parts.join(' ').indexOf(s) < 0) parts.push(s); });
-        if (parts.length) name = parts.slice(0, 2).join(' ');
-        else if (j && j.display_name) name = String(j.display_name).split(',').slice(0, 2).join(' ').trim();
-      }
-    } finally { if (timer) clearTimeout(timer); }
-  } catch (e) {}
+  const big = exifPlaceFromBigData(lat, lon).then((s) => { if (!s) throw new Error('empty'); return s; });
+  const osm = exifPlaceFromOsm(lat, lon).then((s) => { if (!s) throw new Error('empty'); return s; });
+  if (typeof Promise.any === 'function') {
+    try { name = await Promise.any([big, osm]); } catch (e) { name = ''; }
+  } else {
+    for (const p of [big, osm]) { try { name = await p; break; } catch (e) {} }
+  }
   exifGeoCache[key] = name;
   return name;
 }

@@ -40,7 +40,7 @@
 | `js/timeline.js` | 545 | **照片缓存基础设施**（IndexedDB/下载/缩略图/重试）+ 时间线滚动辅助 |
 | `js/interact.js` | 835 | ❤ 赞/评论 + **时间线渲染**（`renderTimeline`/`tlItemHtml`）+ 共用发布/编辑面板（`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`/`tlAddFiles`） |
 | `js/place.js` | 198 | 地点快捷选择（历史/筛选/反查） |
-| `js/exif.js` | 172 | 照片拍摄信息本机读取（JPEG APP1/EXIF：拍摄日期 + GPS），坐标反查中文地点（Nominatim，失败静默）；开关 `coupleExifAuto` |
+| `js/exif.js` | 216 | 照片拍摄信息本机读取（JPEG APP1/EXIF：拍摄日期 + GPS），坐标反查中文地点（BigDataCloud 主 + OSM Nominatim 并发兜底，各 5s 超时；都失败由 `tlApplyPhotoExif` 填经纬度坐标）；开关 `coupleExifAuto` |
 | `lightbox.js` | 127 | 灯箱手势（`lb*`） |
 | `js/tl-actions.js` | 316 | 上传进度条 + 时间线动作面板（长按/⋯ 呼出）+ 编辑态入口（`tlEditOpen`/`renderTlEditPreview`/`shareTlEdit`） |
 | `js/summary-bin.js` | 361 | 年度小结 + 回收站 + 编辑保存（`tlEditSave`） |
@@ -92,8 +92,8 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 数据层（js/core.js） | `S`(:33 初始化)、`persist`(:75)、`KEY/GH_KEY/SHA_KEY`、`ghGet`(:432)、`ghPut`(:658)、`ghPutBinary`(:730)、`ghGetBinary`(:748)、`trackTheirNew`(:542)、`renderTabDots`(:564) |
 | 同步（js/sync.js） | `buildPayload`(:3)、`mergeList`(:75)、`importData`(:104)、`schedulePush`(:139)、`flushPush`(:180)、`pullLatest`(:222)、`syncOnEnter`(:261)、`boot`(:288)、`RENDERERS`(:370)、`commit`(:396 箭头函数) |
 | 首页（js/home.js） | `applyMotion`(:85)、`initMotion`(:112)、`renderMotionRow`(:96)、`renderHome`(:409)、`renderWall`(:583)、`compressToTarget`、`animatePageEnter`、`staggerIn`、`observeRiseIn`、`syncHomeHero`、`renderSetupChecklist`、`dismissSetupChecklist` |
-| 时间线（js/interact.js） | `renderTimeline`、`tlItemHtml`、`tlReactsHtml`、`tlStdNode`、`toggleLike`、`addReply`、`heartConfetti`；**发布/编辑共用面板**：`tlComposeMode`/`tlEditActive`/`tlSetComposeMode`/`tlComposeSubmit`/`tlComposeOpen`/`tlComposeClose`(place.js)/`tlResetComposeForAdd`/`tlAddFiles`/`renderPendingPhotos`；**EXIF 预填**：`tlApplyPhotoExif`/`tlUndoPhotoExif`；**Sheet 拖拽**：`bindSheetGrab`/`tlSheetReset`/`tlSheetTool`/`tlSheetMeasureHalf`/`tlSheetFullH`/`tlSheetHalfH`/`tlSheetDragEnd`；**直达深链**：`applyTimelineDeepLink`/`tryTimelineDeepLink`/`clearTimelineDeepLink`/`tlLinkFor`/`copyTlLink`/`tlDeepId`/`tlDeepNoted`（高亮 `tlDeepId` 定位成功后清空） |
-| 照片信息（js/exif.js） | `EXIF_PREF_KEY('coupleExifAuto')`、`exifAutoEnabled`、`setExifAuto`、`readPhotoExif`（只读文件头 512KB）、`parseExifFromBuffer`、`parseTiff`、`exifPlaceName`（Nominatim 反查，6s 超时，失败返回空） |
+| 时间线（js/interact.js） | `renderTimeline`、`tlItemHtml`、`tlReactsHtml`、`tlStdNode`、`toggleLike`、`addReply`、`heartConfetti`；**发布/编辑共用面板**：`tlComposeMode`/`tlEditActive`/`tlSetComposeMode`/`tlComposeSubmit`/`tlComposeOpen`/`tlComposeClose`(place.js)/`tlResetComposeForAdd`/`tlAddFiles`/`renderPendingPhotos`；**EXIF 预填**：`tlApplyPhotoExif`（日期本地解析立刻回填；地名反查异步回填，不阻塞缩略图；日期/地点都填时分别显示在 `#tlExifNote`）/`tlUndoPhotoExif`/`tlExifLookupSeq`（面板重置/关闭/「不用了」时递增作废在途反查）；**Sheet 拖拽**：`bindSheetGrab`/`tlSheetReset`/`tlSheetTool`/`tlSheetMeasureHalf`/`tlSheetFullH`/`tlSheetHalfH`/`tlSheetDragEnd`；**直达深链**：`applyTimelineDeepLink`/`tryTimelineDeepLink`/`clearTimelineDeepLink`/`tlLinkFor`/`copyTlLink`/`tlDeepId`/`tlDeepNoted`（高亮 `tlDeepId` 定位成功后清空） |
+| 照片信息（js/exif.js） | `EXIF_PREF_KEY('coupleExifAuto')`、`exifAutoEnabled`、`setExifAuto`、`readPhotoExif`（只读文件头 512KB）、`parseExifFromBuffer`、`parseTiff`、`exifFetchJson`、`exifNameFromBigData`、`exifPlaceFromBigData`、`exifPlaceFromOsm`、`exifPlaceName`（BigDataCloud `zh-Hans` 优先 + OSM 并发兜底，谁先返回用谁，5s 超时，都失败返回空） |
 | 照片（js/timeline.js） | `createBlobStore`(:6)、`photoStore`(:107)、`PHOTO_CACHE_MAX`(:103)、`PHOTO_CONCURRENCY`(:176)、`downloadPhoto`(:229)、`applyPhotoUrl`(:331)、`PHOTO_RETRY_DELAYS`(:338)、`getPhotoThumb`、`openLightbox`(lightbox.js) |
 | 心愿/胶囊（js/wishes.js） | `renderWishes`(:29)、`renderCapsules`(:283) |
 | 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay`、`voiceAsrHtml`、`transcribeVoice`、`ASR_RETRY_AFTER` |
