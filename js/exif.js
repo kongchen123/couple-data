@@ -37,6 +37,7 @@ function parseExifFromBuffer(buf) {
     if (dv.getUint16(0) !== 0xFFD8) return null; // 非 JPEG（HEIC/PNG 等暂不解析）
     let off = 2;
     const len = dv.byteLength;
+    let exifOut = null, xmpOut = null;
     while (off + 4 <= len) {
       if (dv.getUint8(off) !== 0xFF) break;
       let marker = dv.getUint8(off + 1);
@@ -46,17 +47,70 @@ function parseExifFromBuffer(buf) {
       if (off + 4 > len) break;
       const segLen = dv.getUint16(off + 2);
       const dataOff = off + 4;
+      const segEnd = Math.min(len, off + 2 + segLen);
       if (marker === 0xE1 && dataOff + 6 <= len
         && dv.getUint8(dataOff) === 0x45 && dv.getUint8(dataOff + 1) === 0x78
         && dv.getUint8(dataOff + 2) === 0x69 && dv.getUint8(dataOff + 3) === 0x66
         && dv.getUint8(dataOff + 4) === 0x00 && dv.getUint8(dataOff + 5) === 0x00) {
-        return parseTiff(dv, dataOff + 6, len);
+        if (!exifOut) exifOut = parseTiff(dv, dataOff + 6, len);
+      } else if (marker === 0xE1 && exifXmpHead(dv, dataOff, segEnd)) {
+        if (!xmpOut) xmpOut = parseXmpGps(dv, dataOff + 29, segEnd);
       }
       if (segLen < 2) break;
       off += 2 + segLen;
+      // EXIF 里已有定位就不用再找 XMP
+      if (exifOut && (exifOut.lat != null || xmpOut)) break;
     }
+    if (!exifOut && !xmpOut) return null;
+    const out = exifOut || { date: null, lat: null, lon: null };
+    if (out.lat == null && xmpOut) { out.lat = xmpOut.lat; out.lon = xmpOut.lon; }
+    return out;
   } catch (e) {}
   return null;
+}
+/* XMP（APP1 `http://ns.adobe.com/xap/1.0/\0`）：部分手机把定位只写进 XMP 而不写 EXIF GPS IFD，
+   这里兜底解析 exif:GPSLatitude / exif:GPSLongitude（兼容 `30,16.446N` 与 `30,16,26.76N`，属性/元素均可）。 */
+function exifXmpHead(dv, off, end) {
+  const s = 'http://ns.adobe.com/xap/1.0/';
+  if (off + s.length + 1 > end) return false;
+  for (let i = 0; i < s.length; i++) { if (dv.getUint8(off + i) !== s.charCodeAt(i)) return false; }
+  return dv.getUint8(off + s.length) === 0;
+}
+function parseXmpGps(dv, start, end) {
+  try {
+    const n = Math.min(Math.max(0, end - start), 256 * 1024);
+    if (n <= 0) return null;
+    const bytes = new Uint8Array(dv.buffer, dv.byteOffset + start, n);
+    let s = '';
+    if (typeof TextDecoder !== 'undefined') {
+      try { s = new TextDecoder('utf-8').decode(bytes); } catch (e) { s = ''; }
+    }
+    if (!s) { for (let i = 0; i < n; i++) s += String.fromCharCode(bytes[i]); }
+    const grab = (tag) => {
+      const m1 = new RegExp('(?:exif:|exifEX:)?' + tag + '\\s*=\\s*["\']([^"\']+)["\']', 'i').exec(s);
+      if (m1) return m1[1];
+      const m2 = new RegExp('<(?:exif:|exifEX:)?' + tag + '>([^<]+)<', 'i').exec(s);
+      return m2 ? m2[1] : '';
+    };
+    const toDeg = (v, refTag) => {
+      v = String(v || '').trim();
+      if (!v) return null;
+      let ref = '';
+      const rm = /([NSEW])\s*$/i.exec(v);
+      if (rm) { ref = rm[1].toUpperCase(); v = v.slice(0, rm.index); }
+      if (!ref) { ref = String(grab(refTag) || '').trim().toUpperCase(); }
+      const nums = v.split(',').map((x) => parseFloat(x));
+      if (!nums.length || nums.some((x) => !isFinite(x))) return null;
+      let deg = (nums[0] || 0) + (nums[1] || 0) / 60 + (nums[2] || 0) / 3600;
+      if (ref === 'S' || ref === 'W') deg = -deg;
+      return deg;
+    };
+    const la = toDeg(grab('GPSLatitude'), 'GPSLatitudeRef');
+    const lo = toDeg(grab('GPSLongitude'), 'GPSLongitudeRef');
+    if (la == null || lo == null || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+    if (la === 0 && lo === 0) return null;
+    return { lat: la, lon: lo };
+  } catch (e) { return null; }
 }
 function parseTiff(dv, tiff, len) {
   if (tiff + 8 > len) return null;

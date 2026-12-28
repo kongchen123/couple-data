@@ -968,24 +968,40 @@ async function tlApplyPhotoExif(list) {
   }
   if (exLat == null) {
     if (parts.length) {
+      // 读到了日期却没有 GPS：多半是照片本身没写定位（相册详情里的地点可能只存在相册数据库）
+      tlExifShowNote(parts, '（照片文件里没有可读取的定位信息）');
       if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
       toast('已从照片读取' + parts.join('、') + '，可修改或点「不用了」');
     }
     return;
   }
+  // 有 GPS：先把经纬度填进去（立即可见、不依赖网络），再异步升级成中文地名
+  const coordText = exLat.toFixed(4) + ', ' + exLon.toFixed(4);
+  if (!placeEl.value.trim()) {
+    if (!tlExifUndo) tlExifUndo = before;
+    placeEl.value = coordText;
+    tlExifShowNote(parts.concat('坐标'), '，正在查询地名…');
+    if (typeof renderPlaceChips === 'function') renderPlaceChips('tlPlace');
+    if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
+    if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
+  }
   exifPlaceName(exLat, exLon).then((name) => {
     if (seq !== tlExifLookupSeq) return; // 面板已关/重置或已点「不用了」
-    if (placeEl.value.trim()) return; // 期间用户手动填了地点，不覆盖
-    const named = !!name;
-    const val = named ? name : (exLat.toFixed(4) + ', ' + exLon.toFixed(4));
-    if (!tlExifUndo) tlExifUndo = before;
-    placeEl.value = val.slice(0, 50);
-    tlExifShowNote(parts.concat(named ? ['地点'] : ['坐标']), named ? '' : '（地名查询失败，已填坐标，可改成地点名）');
+    if (!name) {
+      if (placeEl.value.trim() === coordText) {
+        tlExifShowNote(parts.concat('坐标'), '（地名查询失败，已填坐标，可改成地点名）');
+        toast('已读取照片定位（地名查询失败，已填坐标）');
+      }
+      return;
+    }
+    if (placeEl.value.trim() !== coordText) return; // 期间用户填过/改过，不覆盖
+    placeEl.value = name.slice(0, 50);
+    tlExifShowNote(parts.concat('地点'));
     if (typeof renderPlaceChips === 'function') renderPlaceChips('tlPlace');
     if (typeof tlSheetTool === 'function') tlSheetTool('place', true);
     if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
     if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
-    toast(named ? '已从照片读取地点，可修改或点「不用了」' : '已读取照片定位（地名查询失败，已填坐标）');
+    toast('已从照片读取地点，可修改或点「不用了」');
   }).catch(() => {});
 }
 /* 放弃本次 EXIF 预填：恢复预填前的日期/地点，并收起说明条 */
