@@ -1,7 +1,7 @@
 
 'use strict';
 /* 前端构建标记：由 scripts/bump-sw.js 与 index.html 里的 APP_BUILD 同步改写（勿手改） */
-const APP_BUILD = 'v-e2d8378e3fcc';
+const APP_BUILD = 'v-69a00303bb64';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 /* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
    同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储
@@ -308,7 +308,12 @@ function openDatePicker(id) {
 }
 function closeDatePicker() { $('dpMask').classList.remove('show'); $('dpPanel').classList.remove('show'); dpTarget = null; dpYmOpen = false; ovPop('dp'); }
 function dpShift(n) { dpView.m += n; if (dpView.m < 0) { dpView.m = 11; dpView.y--; } else if (dpView.m > 11) { dpView.m = 0; dpView.y++; } dpYmOpen = false; dpRender(); }
-function dpGoToday() { const t = new Date(); dpView = { y: t.getFullYear(), m: t.getMonth() }; dpYmOpen = false; dpRender(); }
+/* 「今天」= 选中今天并收起面板（与 dpPick 一致）；原来只把视图跳回本月，在当前月里点它毫无反馈 */
+function dpGoToday() {
+  const key = fmtDay(new Date());
+  if (dpTarget) { dpTarget.value = key; dpTarget.dispatchEvent(new Event('change', { bubbles: true })); }
+  closeDatePicker();
+}
 /* ---- 年月选择视图：点标题展开/收起，选中年份可翻年，点月份直接跳转 ---- */
 function dpToggleYm() { dpYmOpen = !dpYmOpen; dpRender(); }
 function dpYmShift(n) { dpView.y += n; dpRender(); }
