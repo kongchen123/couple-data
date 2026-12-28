@@ -190,7 +190,9 @@ function parseTiff(dv, tiff, len) {
       let lo = lon[0] + lon[1] / 60 + lon[2] / 3600;
       if (latRef === 'S') la = -la;
       if (lonRef === 'W') lo = -lo;
-      if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+      // 有些机型（如小米）在 EXIF 里写 GPS 占位 0,0；视为没有定位，避免被反查成「大西洋」
+      if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180
+          && (Math.abs(la) > 1e-6 || Math.abs(lo) > 1e-6)) {
         out.lat = la; out.lon = lo;
       }
     }

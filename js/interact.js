@@ -953,7 +953,8 @@ async function tlApplyPhotoExif(list) {
     try { ex = await readPhotoExif(f); } catch (e) { ex = null; }
     if (!ex) continue;
     if (canDate && !exDate && ex.date && /^\d{4}-\d{2}-\d{2}$/.test(ex.date)) exDate = ex.date;
-    if (canPlace && exLat == null && typeof ex.lat === 'number' && typeof ex.lon === 'number') { exLat = ex.lat; exLon = ex.lon; }
+    if (canPlace && exLat == null && typeof ex.lat === 'number' && typeof ex.lon === 'number'
+        && (Math.abs(ex.lat) > 1e-6 || Math.abs(ex.lon) > 1e-6)) { exLat = ex.lat; exLon = ex.lon; }
     if ((!canDate || exDate) && (!canPlace || exLat != null)) break;
   }
   const before = { date: dateEl.value, place: placeEl.value };
