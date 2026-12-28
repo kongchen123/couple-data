@@ -560,6 +560,15 @@ function renderThemeRow() {
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
 }
+function renderExifRow() {
+  const row = $('exifRow'); if (!row) return;
+  const auto = (typeof exifAutoEnabled === 'function') ? exifAutoEnabled() : true;
+  row.querySelectorAll('.chip').forEach((b) => {
+    const on = (b.getAttribute('data-v') === 'on') === auto;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
 try {
   const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
   if (mq) {
@@ -571,6 +580,7 @@ try {
 function renderSettings() {
   renderWho(); renderSyncSummary(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderNotifyState(); renderMotionRow(); renderSnapshots();
   applySettingsTab(); renderInstallGuide(); renderCloudState(); renderThemeRow();
+  if (typeof renderExifRow === 'function') renderExifRow();
   if (typeof updateBuildInfo === 'function') updateBuildInfo();
   if (typeof renderUpdateCheckedAt === 'function') renderUpdateCheckedAt();
 }

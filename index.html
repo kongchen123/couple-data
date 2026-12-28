@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-0750de4c6093';</script>
+<script>window.APP_BUILD = 'v-762b56da4e9f';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -975,6 +975,17 @@ input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); bac
 .sum-quote .sq-when { display: block; font-size: 11px; color: var(--text-faint); margin-top: 3px; }
 .sum-empty { text-align: center; color: var(--text-faint); font-size: 13px; padding: 26px 10px; }
 .sum-empty .se-ico { font-size: 30px; display: block; margin-bottom: 8px; }
+/* 月度小结切换条 */
+.sum-mnav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.sum-mnav .sm-btn { flex: none; width: 34px; height: 34px; border-radius: 999px; border: 1.5px solid var(--border-chip); background: var(--bg-card); color: var(--text-main); font-size: 18px; line-height: 1; cursor: pointer; }
+.sum-mnav .sm-btn:disabled { opacity: .35; cursor: default; }
+.sum-mnav .sm-label { flex: 1 1 auto; text-align: center; font-size: 14px; font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; }
+.sum-mnav .sm-year { flex: none; border: 1.5px solid var(--border-chip); background: var(--bg-soft); color: var(--text-sub); border-radius: 999px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.sum-mchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sum-mchips .chip { font-size: 12px; padding: 5px 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+/* 深链直达某条记录时的定位高亮 */
+@keyframes tlHl { 0% { box-shadow: 0 0 0 0 rgba(245,87,127,.55); } 25% { box-shadow: 0 0 0 7px rgba(245,87,127,.26); background: var(--bg-soft); } 100% { box-shadow: 0 0 0 0 rgba(245,87,127,0); } }
+.tl-item.tl-hl { animation: tlHl 2.4s ease-out; }
 /* ---- 回收站：最近删除 ---- */
 .bin-tip { font-size: 11.5px; color: var(--text-faint); line-height: 1.55; padding: 9px 11px; background: var(--bg-soft); border-radius: 9px; margin-bottom: 10px; }
 .bin-group { margin-bottom: 12px; }
@@ -1023,8 +1034,8 @@ input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); bac
 /* bottom 用 --kb（键盘高度）：iOS/安卓键盘弹出时 fixed 元素默认不被推起，
    靠 JS 监听 visualViewport 写入 --kb 把面板整体抬高，否则输入框会被键盘盖住 */
 #asPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); opacity: 0; width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15);
-  /* 统一入场：0.2s 上滑 + 淡入（进出同曲线，去掉原来的回弹过冲） */
-  transition: transform .2s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out; }
+  /* 统一入场：0.2s 上滑 + 淡入；bottom 跟随 --kb 时同段过渡（键盘升降不再瞬移） */
+  transition: transform .2s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out, bottom .2s cubic-bezier(.22,.8,.28,1); }
 #asPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); opacity: 1; }
 .as-title { font-size: 13px; color: var(--text-sub); text-align: center; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
@@ -1402,7 +1413,12 @@ nav.tabbar button:active, .chip:active { transform: scale(.94); }
 @supports (height: 100dvh) { #tlComposePanel.full { height: calc(100dvh - var(--kb, 0px)); } }
 .tl-sheet-grab { flex: none; height: 18px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
 .tl-sheet-grab::before { content: ''; width: 40px; height: 4px; border-radius: 2px; background: var(--border-input); }
-.tl-sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.tl-sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; touch-action: none; }
+#tlComposePanel.dragging { transition: none !important; }
+/* 照片拍摄信息说明条（EXIF 自动预填后显示，可点「不用了」撤销） */
+.tl-exif-note { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg-soft); color: var(--text-sub); font-size: 12px; line-height: 1.4; }
+.tl-exif-note span { flex: 1 1 auto; min-width: 0; }
+.tl-exif-note button { flex: none; background: none; border: 1.5px solid var(--border-chip); border-radius: 999px; color: var(--text-sub); font-size: 11.5px; padding: 3px 9px; cursor: pointer; touch-action: manipulation; }
 .tl-sheet-head h2 { flex: 1; text-align: center; font-size: 15px; margin: 0; }
 .tl-sheet-cancel { background: none; border: 0; color: var(--text-sub); font-size: 14px; padding: 6px 2px; cursor: pointer; }
 .tl-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 10px; }
@@ -1893,6 +1909,14 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
         <p class="tips" id="motionSysTip" style="display:none"></p>
         <p class="tips">「克制」只关掉光斑这类氛围动画；「关闭」等同于系统「减弱动态效果」。没选过时默认跟随系统偏好。</p>
       </div>
+      <div class="card">
+        <h2>📷 照片拍摄信息</h2>
+        <div class="motion-row" id="exifRow">
+          <button class="chip" data-v="on" onclick="setExifAuto(true)">读取并预填</button>
+          <button class="chip" data-v="off" onclick="setExifAuto(false)">关闭</button>
+        </div>
+        <p class="tips">选新照片时在本机读取拍摄日期和定位，自动填入记录日期/地点，并在发布面板标注「来自照片拍摄信息」，可随时修改或撤销。地点名称需联网反查（不会保存照片定位）。仅影响这台设备。</p>
+      </div>
     </div>
   </section>
 </main>
@@ -2027,6 +2051,7 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
     <button class="btn small" id="tlAdd" onclick="tlComposeSubmit()" disabled>发布</button>
   </div>
   <div class="tl-sheet-body">
+    <div id="tlExifNote" class="tl-exif-note" style="display:none"><span id="tlExifNoteTxt"></span><button type="button" onclick="tlUndoPhotoExif()">不用了</button></div>
     <div class="tl-text-wrap">
       <textarea id="tlText" placeholder="记录你们的点点滴滴…" maxlength="888"></textarea>
       <button type="button" class="tl-clear" id="tlClear" aria-label="清空" onclick="tlClearText()">✕</button>
@@ -2159,6 +2184,7 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
 <script src="js/timeline.js"></script>
 <script src="js/interact.js"></script>
 <script src="js/place.js"></script>
+<script src="js/exif.js"></script>
 <script src="lightbox.js"></script>
 <script src="js/tl-actions.js"></script>
 <script src="js/summary-bin.js"></script>

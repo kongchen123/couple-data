@@ -2,21 +2,60 @@
 /* 年度小结分享卡片：renderSummary 每次渲染时把统计结果暂存到 SUM_STATS，
    点「生成分享图」时用它画 canvas（不重新统计，保证看到的=分享出去的） */
 let SUM_STATS = null;
+let SUM_MONTH = ''; // '' = 年度视图；'YYYY-MM' = 月度小报（可跨年；不能超过当前月）
+function sumThisMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function sanitizeSummaryMonth(m) {
+  m = String(m || '').trim();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) return '';
+  return m <= sumThisMonth() ? m : sumThisMonth();
+}
+/* 地址栏同步月份（replaceState 不新增历史；只有在小结页时才改） */
+function sumSyncHash() {
+  if (typeof currentPage !== 'function' || currentPage() !== 'summary') return;
+  const h = SUM_MONTH ? '#summary?month=' + SUM_MONTH : '#summary';
+  try {
+    history.replaceState({ p: 'summary', params: SUM_MONTH ? { month: SUM_MONTH } : null }, '', h);
+    if (typeof curRouteKey !== 'undefined') curRouteKey = h;
+  } catch (e) {}
+}
+function sumSetMonth(m, opts) {
+  opts = opts || {};
+  SUM_MONTH = sanitizeSummaryMonth(m);
+  if (!opts.noHash) sumSyncHash();
+  if (!opts.noRender) renderSummary();
+}
+function sumShiftMonth(delta) {
+  const base = SUM_MONTH || sumThisMonth();
+  const d = new Date(Number(base.slice(0, 4)), Number(base.slice(5, 7)) - 1 + delta, 1);
+  const target = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  if (target > sumThisMonth()) return;
+  sumSetMonth(target);
+}
+function sumShowYear() { sumSetMonth(''); }
+function sumOpenMonth() { sumSetMonth(SUM_MONTH || sumThisMonth()); }
 function renderSummary() {
   const root = $('sumRoot');
   if (!root) return;
   const now = new Date(), Y = now.getFullYear();
-  const inYear = (d) => d >= `${Y}-01-01` && d <= `${Y}-12-31`;
+  const month = sanitizeSummaryMonth(SUM_MONTH);
+  SUM_MONTH = month;
+  const inMonth = !!month;
+  const mLabel = inMonth ? `${month.slice(0, 4)} 年 ${Number(month.slice(5, 7))} 月` : '';
+  const inYear = (d) => { d = String(d || ''); return inMonth ? d.slice(0, 7) === month : (d >= `${Y}-01-01` && d <= `${Y}-12-31`); };
   const tl = (S.timeline || []).filter(x => !x.deleted);
   const voices = (S.voices || []).filter(x => !x.deleted);
   const wall = (S.wall || []).filter(x => !x.deleted);
   const caps = (S.capsules || []).filter(x => !x.deleted);
   const wishes = (S.wishes || []).filter(x => !x.deleted);
-  // 时间线：按记录内的 date 字段归年；没有 date 的按 createdAt
-  const tlY = tl.filter(t => inYear(t.date) || (!t.date && t.createdAt && inYear(fmtDay(new Date(t.createdAt)))));
+  // 时间线：按记录内的 date 字段归年（或归月）；没有 date 的按 createdAt
+  const dayOf = (x) => x.date || (x.createdAt ? fmtDay(new Date(x.createdAt)) : '');
+  const tlY = tl.filter(t => inYear(dayOf(t)));
   const vY = voices.filter(v => v.createdAt && inYear(fmtDay(new Date(v.createdAt))));
   const wY = wall.filter(p => p.createdAt && inYear(fmtDay(new Date(p.createdAt))));
-  const cY = caps.filter(c => c.unlockAt && inYear(c.unlockAt));
+  const cY = caps.filter(c => c.unlockAt && inYear(String(c.unlockAt).slice(0, 10)));
   const wshY = wishes.filter(w => w.createdAt && inYear(fmtDay(new Date(w.createdAt))));
   // 连续记录天数：按 date 排序后的最长连续段（同一天多条算一天）
   const daySet = new Set(tlY.map(t => t.date).filter(Boolean));
@@ -46,33 +85,56 @@ function renderSummary() {
   const last = withDate.length ? withDate.sort((a, b) => a.date > b.date ? -1 : 1)[0] : null;
   const total = annDays(); // 总天数（不分年）
   const a = S.name1 || '我', b = S.name2 || 'TA';
-  SUM_STATS = { Y, a, b, records: tlY.length, streak: maxStreak, total,
-    voices: vY.length, voiceStr: vStr, wall: wY.length, caps: cY.length,
+  const photoCount = tlY.reduce((s, t) => s + itemPhotos(t).length, 0) + wY.length;
+  SUM_STATS = { Y, a, b, month, M: inMonth ? Number(month.slice(5, 7)) : 0, records: tlY.length, streak: maxStreak, total,
+    voices: vY.length, voiceStr: vStr, wall: wY.length, photos: photoCount, caps: cY.length,
     wishDone: wshY.filter(w => w.done).length, wishNew: wshY.length,
     tags: topTags, places: topPlaces };
+  // 导航：年度 → 有数据的月份快捷入口；月度 → 上月/下月/全年
+  let nav = '';
+  if (inMonth) {
+    const nd = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1);
+    const canNext = `${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, '0')}` <= sumThisMonth();
+    nav = `<div class="sum-mnav"><button class="sm-btn" onclick="sumShiftMonth(-1)" aria-label="上个月">‹</button><span class="sm-label">${mLabel}</span><button class="sm-btn" onclick="sumShiftMonth(1)" aria-label="下个月"${canNext ? '' : ' disabled'}>›</button><button class="sm-year" onclick="sumShowYear()">全年</button></div>`;
+  } else {
+    const monthCounts = {};
+    const addM = (d) => { const m = String(d || '').slice(0, 7); if (m.slice(0, 4) === String(Y)) monthCounts[m] = (monthCounts[m] || 0) + 1; };
+    tl.forEach(t => addM(dayOf(t)));
+    voices.forEach(v => addM(v.createdAt ? fmtDay(new Date(v.createdAt)) : ''));
+    wall.forEach(p => addM(p.createdAt ? fmtDay(new Date(p.createdAt)) : ''));
+    const mks = Object.keys(monthCounts).sort();
+    nav = `<div class="sum-mnav"><span class="sm-label">${Y} 年全年</span><button class="sm-year" onclick="sumOpenMonth()">看本月</button></div>` +
+      (mks.length ? `<div class="sum-mchips">${mks.map(mm => `<button class="chip" onclick="sumSetMonth('${mm}')">${Number(mm.slice(5))} 月 · ${monthCounts[mm]} 条</button>`).join('')}</div>` : '');
+  }
+  const scopeWord = inMonth ? '这个月' : '今年';
+  const scopeEnd = inMonth ? '这个月的两端' : '这一年的两端';
   root.innerHTML = `
   <div class="sum-head">
-    <div class="sum-yr">${a} ♥ ${b} · ${Y} 年度小结</div>
+    <div class="sum-yr">${a} ♥ ${b} · ${inMonth ? mLabel + ' 小报' : Y + ' 年度小结'}</div>
     <div class="sum-big">${tlY.length} 条记录</div>
     <div class="sum-sub">最长连续 ${maxStreak} 天 · 我们在一起的总天数第 ${total} 天</div>
     <button class="sum-share-btn" onclick="shareSummary()">📸 生成分享图</button>
   </div>
+  ${nav}
   <div class="sum-grid">
     <div class="sum-cell"><div class="sc-num">${vY.length}<small>段</small></div><div class="sc-lab">语音留言 · 共 ${vStr}</div></div>
-    <div class="sum-cell"><div class="sc-num">${wY.length}<small>张</small></div><div class="sc-lab">照片墙新增</div></div>
-    <div class="sum-cell"><div class="sc-num">${cY.length}<small>封</small></div><div class="sc-lab">时间胶囊（本年到期）</div></div>
+    ${inMonth
+      ? `<div class="sum-cell"><div class="sc-num">${photoCount}<small>张</small></div><div class="sc-lab">照片 · 记录与照片墙</div></div>`
+      : `<div class="sum-cell"><div class="sc-num">${wY.length}<small>张</small></div><div class="sc-lab">照片墙新增</div></div>`}
+    <div class="sum-cell"><div class="sc-num">${cY.length}<small>封</small></div><div class="sc-lab">时间胶囊（${inMonth ? '本月' : '本年'}到期）</div></div>
     <div class="sum-cell"><div class="sc-num">${wshY.filter(w => w.done).length}<small>/ ${wshY.length}</small></div><div class="sc-lab">心愿完成 / 新增</div></div>
   </div>
-  ${topTags.length ? `<div class="sum-card"><h3>今年最常用的标签</h3>${topTags.map(([t, n]) => `<span class="chip on" style="margin:0 6px 4px 0">${esc(t)} ×${n}</span>`).join('')}</div>` : ''}
-  ${topPlaces.length ? `<div class="sum-card"><h3>今年一起去过的地方 · ${topPlaces.length} 个</h3>${topPlaces.map(([pl, n]) => `<span class="chip on" style="margin:0 6px 4px 0">📍${esc(pl)}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div>` : ''}
-  ${first || last ? `<div class="sum-card"><h3>这一年的两端</h3>${first ? `<div class="sum-quote">${esc(first.text || (itemPhotos(first).length ? `📷 ${itemPhotos(first).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(first.date)} · ${esc(first.author || '')} 写下</span></div>` : ''}${last && last.id !== first.id ? `<div class="sum-quote">${esc(last.text || (itemPhotos(last).length ? `📷 ${itemPhotos(last).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(last.date)} · ${esc(last.author || '')} 写下</span></div>` : ''}</div>` : ''}
-  ${tlY.length || vY.length || wY.length ? '' : `<div class="sum-empty"><span class="se-ico">🌱</span>${Y} 年还没有记录。<br>从今天开始，一起把这一年填满吧。</div>`}`;
+  ${topTags.length ? `<div class="sum-card"><h3>${scopeWord}最常用的标签</h3>${topTags.map(([t, n]) => `<span class="chip on" style="margin:0 6px 4px 0">${esc(t)} ×${n}</span>`).join('')}</div>` : ''}
+  ${topPlaces.length ? `<div class="sum-card"><h3>${scopeWord}一起去过的地方 · ${topPlaces.length} 个</h3>${topPlaces.map(([pl, n]) => `<span class="chip on" style="margin:0 6px 4px 0">📍${esc(pl)}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div>` : ''}
+  ${first || last ? `<div class="sum-card"><h3>${scopeEnd}</h3>${first ? `<div class="sum-quote">${esc(first.text || (itemPhotos(first).length ? `📷 ${itemPhotos(first).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(first.date)} · ${esc(first.author || '')} 写下</span></div>` : ''}${last && last.id !== first.id ? `<div class="sum-quote">${esc(last.text || (itemPhotos(last).length ? `📷 ${itemPhotos(last).length} 张照片` : '（无文字）'))}<span class="sq-when">${esc(last.date)} · ${esc(last.author || '')} 写下</span></div>` : ''}</div>` : ''}
+  ${tlY.length || vY.length || wY.length ? '' : `<div class="sum-empty"><span class="se-ico">🌱</span>${inMonth ? mLabel + ' 还没有记录。' : Y + ' 年还没有记录。<br>从今天开始，一起把这一年填满吧。'}</div>`}`;
 }
 /* ---- 年度小结分享卡片：纯 canvas 绘制（无照片依赖，离线可生成） ---- */
 async function shareSummary() {
-  if (!SUM_STATS) { toast('先打开年度小结页'); return; }
+  if (!SUM_STATS) { toast('先打开小结页'); return; }
   const st = SUM_STATS;
-  toast('正在生成年度分享图…');
+  const isMonth = !!st.month;
+  toast(isMonth ? '正在生成月度分享图…' : '正在生成年度分享图…');
   const W = 1080, H = 1440;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -82,7 +144,7 @@ async function shareSummary() {
   bg.addColorStop(0, '#ff8fa8'); bg.addColorStop(0.6, '#f5577f'); bg.addColorStop(1, '#e9407a');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   // 装饰爱心（淡白，随机分布，固定种子避免每次生成不同）
-  let seed = st.Y * 7919;
+  let seed = st.month ? parseInt(st.month.replace('-', ''), 10) : st.Y * 7919;
   const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   ctx.globalAlpha = 0.12; ctx.fillStyle = '#fff';
   for (let i = 0; i < 14; i++) {
@@ -93,7 +155,7 @@ async function shareSummary() {
   ctx.globalAlpha = 1;
   // 标题区
   let y = scDrawLine(ctx, `${st.a} ♥ ${st.b}`, 84, 170, '#fff', '700 64px -apple-system, sans-serif');
-  y = scDrawLine(ctx, `${st.Y} 年度小结`, 84, y + 96, 'rgba(255,255,255,.92)', '600 46px -apple-system, sans-serif');
+  y = scDrawLine(ctx, isMonth ? `${st.Y} 年 ${st.M} 月小报` : `${st.Y} 年度小结`, 84, y + 96, 'rgba(255,255,255,.92)', '600 46px -apple-system, sans-serif');
   // 大数字
   y = scDrawLine(ctx, String(st.records), 84, y + 190, '#fff', '800 200px -apple-system, sans-serif');
   const rw = ctx.measureText(String(st.records)).width;
@@ -105,7 +167,7 @@ async function shareSummary() {
   const px = 84, pw = W - 168, py = y + 40;
   const rows = [
     ['🎙', `语音留言 ${st.voices} 段 · 共 ${st.voiceStr}`],
-    ['📷', `照片墙新增 ${st.wall} 张`],
+    ['📷', isMonth ? `照片 ${st.photos} 张` : `照片墙新增 ${st.wall} 张`],
     ['⏳', `时间胶囊 ${st.caps} 封到期`],
     ['💫', `心愿完成 ${st.wishDone} / 新增 ${st.wishNew}`],
   ];
@@ -126,7 +188,7 @@ async function shareSummary() {
   let sy = py + phh + 56;
   if (st.places.length) {
     const placeStr = st.places.slice(0, 4).map(p => p[0] + (p[1] > 1 ? '×' + p[1] : '')).join(' · ');
-    sy = scDrawLine(ctx, `📍 今年去过 ${st.places.length} 个地方`, px, sy, '#fff', '600 38px -apple-system, sans-serif');
+    sy = scDrawLine(ctx, `📍 ${isMonth ? '这个月' : '今年'}去过 ${st.places.length} 个地方`, px, sy, '#fff', '600 38px -apple-system, sans-serif');
     scDrawLine(ctx, placeStr, px, sy + 56, 'rgba(255,255,255,.85)', '34px -apple-system, sans-serif');
   }
   // 底部落款
@@ -134,17 +196,20 @@ async function shareSummary() {
   const dataUrl = cv.toDataURL('image/jpeg', 0.92);
   const blob = dataUrlToBlob(dataUrl);
   if (!blob) { toast('生成失败，请重试'); return; }
-  const file = new File([blob], `annual-${st.Y}.jpg`, { type: 'image/jpeg' });
+  const file = new File([blob], isMonth ? `month-${st.month}.jpg` : `annual-${st.Y}.jpg`, { type: 'image/jpeg' });
+  const shareText = isMonth
+    ? `${st.a} ♥ ${st.b} 的 ${st.Y} 年 ${st.M} 月小报：${st.records} 条记录，最长连续 ${st.streak} 天 ❤`
+    : `${st.a} ♥ ${st.b} 的 ${st.Y}：${st.records} 条记录，最长连续 ${st.streak} 天 ❤`;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], text: `${st.a} ♥ ${st.b} 的 ${st.Y}：${st.records} 条记录，最长连续 ${st.streak} 天 ❤`, title: '年度小结' });
+      await navigator.share({ files: [file], text: shareText, title: isMonth ? '月度小报' : '年度小结' });
       buzz(15);
       return;
     } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
   }
-  openDataUrlPreview(dataUrl, '年度分享图已生成：长按或右键保存');
+  openDataUrlPreview(dataUrl, isMonth ? '月度分享图已生成：长按或右键保存' : '年度分享图已生成：长按或右键保存');
 }
 /* ================= 回收站（最近删除） =================
    删除一律是打墓碑（deleted=true）且保留 30 天，所以回收站不另建数据结构，

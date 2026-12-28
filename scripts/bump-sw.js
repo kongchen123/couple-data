@@ -51,6 +51,7 @@ const FILES = [
   'js/timeline.js',
   'js/interact.js',
   'js/place.js',
+  'js/exif.js',
   'js/tl-actions.js',
   'js/summary-bin.js',
   'js/wishes.js',

@@ -549,6 +549,76 @@ function renderTimeline() {
   if (tlNewId) { tlNewId = ''; $('tlList').querySelector('.tl-item.new')?.addEventListener('animationend', function once() { this.classList.remove('new'); }, { once: true }); }
 }
 function tlClearSearch() { saveTlSearchHist($('tlSearch').value); $('tlSearch').value = ''; $('tlSearchClear').classList.remove('show'); tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
+/* ---- 记录深链（#timeline?id=xxx）：滚动定位 + 高亮；数据未同步到时等 renderAll 再试 ---- */
+let tlDeepId = '';
+let tlDeepNoted = false;
+let tlDeepHlTimer = 0;
+function applyTimelineDeepLink(id) {
+  tlDeepId = String(id || '').trim();
+  tlDeepNoted = false;
+  tryTimelineDeepLink();
+}
+function clearTimelineDeepLink() { tlDeepId = ''; tlDeepNoted = false; }
+function tryTimelineDeepLink() {
+  if (!tlDeepId) return false;
+  const id = tlDeepId;
+  const t = (S.timeline || []).find(x => x && x.id === id && !x.deleted);
+  if (!t) {
+    if (!tlDeepNoted) { tlDeepNoted = true; toast('这条记录还没同步到本机，正在同步…'); }
+    return false;
+  }
+  tlDeepId = ''; tlDeepNoted = false;
+  // 目标可能被标签筛选/搜索隐藏：先清掉再重渲染
+  const search = $('tlSearch');
+  if ((typeof tlFilter !== 'undefined' && tlFilter) || (search && search.value.trim())) {
+    if (typeof tlFilter !== 'undefined') tlFilter = '';
+    if (search) search.value = '';
+    if ($('tlSearchClear')) $('tlSearchClear').classList.remove('show');
+    renderTimeline();
+  }
+  // 目标不在已渲染批次里时，一次补渲染到目标所在位置
+  let el = tlFindItemEl($('tlList'), id);
+  if (!el && typeof tlUnits !== 'undefined' && tlUnits.length) {
+    let idx = -1;
+    for (let i = 0; i < tlUnits.length; i++) { if (tlUnits[i] && tlUnits[i].t && tlUnits[i].t.id === id) { idx = i; break; } }
+    if (idx >= tlRenderPos) tlRenderBatch(idx - tlRenderPos + 1);
+    el = tlFindItemEl($('tlList'), id);
+  }
+  if (!el) { renderTimeline(); el = tlFindItemEl($('tlList'), id); }
+  if (!el) return false;
+  el.classList.remove('tl-hl');
+  void el.offsetWidth;
+  el.classList.add('tl-hl');
+  clearTimeout(tlDeepHlTimer);
+  tlDeepHlTimer = setTimeout(() => { if (el.isConnected) el.classList.remove('tl-hl'); }, 2600);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try { el.scrollIntoView({ block: 'center', behavior: (typeof animOK === 'function' && animOK()) ? 'smooth' : 'auto' }); }
+    catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+  }));
+  return true;
+}
+/* 生成/复制某条记录的直达链接（只带记录 id，不暴露其它数据） */
+function tlLinkFor(id) {
+  const base = (location.origin && location.origin !== 'null' ? location.origin : '') + location.pathname + (location.search || '');
+  return base + '#timeline?id=' + encodeURIComponent(id || '');
+}
+function copyTlLink(id) {
+  if (!id) return;
+  const url = tlLinkFor(id);
+  const done = () => { try { buzz(15); } catch (e) {} toast('链接已复制，发给 TA 直达这条记录 🔗'); };
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.style.top = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) done(); else toast('复制失败，请手动复制：' + url, 5000);
+    } catch (e) { toast('复制失败，请手动复制：' + url, 5000); }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+  else fallback();
+}
 // 清掉搜索与标签筛选，回到全量视图（空状态按钮用）
 function tlResetFilter() { saveTlSearchHist($('tlSearch').value); $('tlSearch').value = ''; tlFilter = ''; tlFadeNext = true; renderTimeline(); const sc = activeScroller(); if (sc) sc.scrollTop = 0; }
 /* 「展开全文」校准：是否截断以实际溢出为准。
@@ -857,6 +927,56 @@ function openDataUrlPreview(dataUrl, caption) {
   lbImgReady = true;
   ovPush('lightbox');
 }
+/* 从本批新照片的 EXIF 预填日期/地点（仅新增；压缩会剥离 EXIF，必须在压缩前读） */
+let tlExifUndo = null; // 预填前的日期/地点，供「不用了」恢复
+async function tlApplyPhotoExif(list) {
+  if (typeof exifAutoEnabled !== 'function' || !exifAutoEnabled()) return;
+  const dateEl = $('tlDate'), placeEl = $('tlPlace'), note = $('tlExifNote'), noteTxt = $('tlExifNoteTxt');
+  if (!dateEl || !placeEl || !note) return;
+  const today = fmtDay(new Date());
+  const canDate = !dateEl.value || dateEl.value === today; // 日期是默认今天才覆盖
+  const canPlace = !placeEl.value.trim();
+  if (!canDate && !canPlace) return;
+  let exDate = '', exLat = null, exLon = null;
+  for (const f of list) {
+    let ex = null;
+    try { ex = await readPhotoExif(f); } catch (e) { ex = null; }
+    if (!ex) continue;
+    if (canDate && !exDate && ex.date && /^\d{4}-\d{2}-\d{2}$/.test(ex.date)) exDate = ex.date;
+    if (canPlace && exLat == null && typeof ex.lat === 'number' && typeof ex.lon === 'number') { exLat = ex.lat; exLon = ex.lon; }
+    if ((!canDate || exDate) && (!canPlace || exLat != null)) break;
+  }
+  let exPlace = '';
+  if (exLat != null) { try { exPlace = await exifPlaceName(exLat, exLon); } catch (e) { exPlace = ''; } }
+  if (!exDate && !exPlace) return;
+  const before = { date: dateEl.value, place: placeEl.value };
+  const parts = [];
+  if (exDate) { dateEl.value = exDate; parts.push('日期'); }
+  if (exPlace) { placeEl.value = exPlace.slice(0, 50); parts.push('地点'); }
+  tlExifUndo = before;
+  if (noteTxt) noteTxt.textContent = '📷 ' + parts.join('、') + '来自照片拍摄信息';
+  note.style.display = '';
+  if (typeof tlDateChipSync === 'function') tlDateChipSync();
+  if (exPlace) { renderPlaceChips('tlPlace'); tlSheetTool('place', true); }
+  if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
+  if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
+  toast('已从照片读取' + parts.join('、') + '，可修改或点「不用了」');
+}
+/* 放弃本次 EXIF 预填：恢复预填前的日期/地点，并收起说明条 */
+function tlUndoPhotoExif() {
+  const st = tlExifUndo;
+  tlExifUndo = null;
+  const dateEl = $('tlDate'), placeEl = $('tlPlace'), note = $('tlExifNote');
+  if (st) {
+    if (dateEl) dateEl.value = st.date || fmtDay(new Date());
+    if (placeEl) placeEl.value = st.place || '';
+  }
+  if (note) note.style.display = 'none';
+  if (typeof tlDateChipSync === 'function') tlDateChipSync();
+  if (typeof filterPlaceChips === 'function') filterPlaceChips('tlPlace');
+  if (typeof scheduleSaveTlDraft === 'function') scheduleSaveTlDraft();
+  if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
+}
 async function tlAddFiles(files) {
   const list = [...files].filter(f => f && f.type && f.type.indexOf('image/') === 0);
   if (!list.length) return;
@@ -865,6 +985,8 @@ async function tlAddFiles(files) {
   const room = Math.max(0, 9 - (editing ? keptCount + tlEditAdded.length : pendingPhotos.length));
   if (!room) { toast('一条记录最多 9 张照片'); return; }
   if (list.length > room) toast('最多 9 张，多的先不处理');
+  // 新增照片：先试读 EXIF 预填（编辑旧记录不动日期/地点；开关关闭时跳过）
+  if (!editing) { try { await tlApplyPhotoExif(list.slice(0, room)); } catch (e) { console.warn('照片拍摄信息读取失败：', e); } }
   for (const file of list.slice(0, room)) {
     try {
       const out = await compressToTarget(file, { maxSide: 1600, targetBytes: 320 * 1024 });
@@ -1193,9 +1315,33 @@ function tlComposeOpen() {
   setTimeout(() => { $('tlText').focus(); ensureVisibleInPanel('tlComposePanel'); }, 280);
   ovPush('compose');
 }
-/* 记录此刻 sheet：默认半屏 + 标签行展开；拖柄或点拖柄可上拉全屏（桌面可点） */
+/* 记录此刻 sheet：默认半屏 + 标签行展开；可上拉全屏（桌面可点），也支持跟手拖拽 */
+let tlSheetHalfH = 0; // 半屏高度基准（拖到全屏后仍记得回半屏的目标）
+let tlSheetDragEnd = 0; // 最近一次拖拽结束时刻（抑制松手后的误触 click）
+let tlSheetMeasureTimer = 0;
+function tlSheetFullH() {
+  let kb = 0;
+  try { kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0; } catch (e) {}
+  return Math.max(120, Math.round(window.innerHeight - kb));
+}
+/* 面板内容变化（如地点 chips 展开）后半屏高度会变，重新记一次基准 */
+function tlSheetMeasureHalf() {
+  const p = $('tlComposePanel'); if (!p) return;
+  clearTimeout(tlSheetMeasureTimer);
+  tlSheetMeasureTimer = setTimeout(() => {
+    if (!p || p.classList.contains('full') || p.classList.contains('dragging') || !p.classList.contains('show')) return;
+    tlSheetHalfH = Math.round(p.getBoundingClientRect().height);
+  }, 160);
+}
 function tlSheetReset() {
-  const p = $('tlComposePanel'); if (p) p.classList.remove('full');
+  const p = $('tlComposePanel');
+  if (p) {
+    p.classList.remove('full', 'dragging');
+    p.style.height = ''; p.style.maxHeight = ''; p.style.transform = ''; p.style.transition = '';
+  }
+  tlSheetHalfH = 0;
+  tlExifUndo = null;
+  const note = $('tlExifNote'); if (note) note.style.display = 'none';
   const tag = $('tlOptTag'), place = $('tlOptPlace');
   if (tag) tag.classList.add('on');
   if (place) place.classList.remove('on');
@@ -1214,22 +1360,137 @@ function tlSheetTool(kind, noFocus) {
   if (bt) bt.classList.toggle('on', next === 'tag');
   if (bp) bp.classList.toggle('on', next === 'place');
   if (next === 'place' && !noFocus) setTimeout(() => { const i = $('tlPlace'); if (i) i.focus(); }, 30);
+  if (typeof tlSheetMeasureHalf === 'function') tlSheetMeasureHalf();
 }
 function tlPickPhoto() { const i = $('tlPhoto'); if (i) i.click(); }
+/* 底部 Sheet 跟手拖拽：
+   - 半屏上拉 → 跟着手指长高；到顶后继续上拉有橡皮筋阻尼
+   - 半屏下拉 → 整体跟着手指下移（超过一定距离后阻尼），松手按速度/距离吸附回半屏或关闭
+   - 全屏下拉 → 收回到半屏；再往下过多可关闭
+   - 拖柄或标题栏都能拖（标题栏上的按钮不触发）；拖柄仍可点击切换全屏（桌面）
+   期间禁用 CSS 过渡，松手后再用同一套缓动吸附；键盘升降时底部用同段过渡（见 CSS bottom transition）。 */
 function bindSheetGrab() {
-  const grab = document.querySelector('#tlComposePanel .tl-sheet-grab'), panel = $('tlComposePanel');
-  if (!grab || !panel || grab.dataset.bound === '1') return;
-  grab.dataset.bound = '1';
-  let sy = 0;
-  grab.addEventListener('touchstart', e => { sy = e.touches[0].clientY; }, { passive: true });
-  grab.addEventListener('touchmove', e => {
-    const dy = e.touches[0].clientY - sy;
-    if (Math.abs(dy) < 26) return;
-    if (dy < 0) panel.classList.add('full');           // 上拉 → 全屏
-    else if (panel.classList.contains('full')) panel.classList.remove('full'); // 下拉 → 回半屏
-    sy = e.touches[0].clientY;
-  }, { passive: true });
-  grab.addEventListener('click', () => panel.classList.toggle('full'));
+  const panel = $('tlComposePanel');
+  if (!panel) return;
+  const grab = panel.querySelector('.tl-sheet-grab');
+  const areas = [grab, panel.querySelector('.tl-sheet-head')].filter(Boolean);
+  if (!areas.length) return;
+  let st = null;
+  const ptOf = (e) => (e.touches && e.touches[0]) ? e.touches[0] : null;
+  const start = (e) => {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    const t = ptOf(e); if (!t) return;
+    const isFull = panel.classList.contains('full');
+    const rectH = Math.round(panel.getBoundingClientRect().height);
+    if (!isFull) tlSheetHalfH = rectH;
+    const half = isFull ? (tlSheetHalfH || Math.round(tlSheetFullH() * 0.46)) : rectH;
+    st = { y0: t.clientY, lastY: t.clientY, lastT: performance.now(), v: 0, full: isFull,
+      halfH: half, fullH: tlSheetFullH(), h: rectH, ty: 0, dy: 0, moved: false };
+    panel.classList.add('dragging');
+    panel.style.transition = 'none';
+    panel.style.maxHeight = 'none';
+    panel.style.height = rectH + 'px';
+    panel.style.transform = 'translateX(-50%) translateY(0px)';
+  };
+  const move = (e) => {
+    if (!st) return;
+    const t = ptOf(e); if (!t) return;
+    const dy = t.clientY - st.y0;
+    if (!st.moved && Math.abs(dy) < 4) return;
+    st.moved = true;
+    if (e.cancelable) e.preventDefault();
+    const now = performance.now();
+    const dt = now - st.lastT;
+    if (dt > 0) { const v = (t.clientY - st.lastY) / dt; st.v = st.v * 0.35 + v * 0.65; st.lastY = t.clientY; st.lastT = now; }
+    let h = st.h, ty = 0;
+    const span = Math.max(1, st.fullH - st.halfH);
+    if (!st.full) {
+      if (dy < 0) { // 上拉：长高到全屏，超出部分橡皮筋
+        const want = st.halfH - dy;
+        h = Math.min(st.fullH, want);
+        if (want > st.fullH) ty = -(want - st.fullH) * 0.22;
+      } else { // 下拉：先完全跟手，之后阻尼
+        h = st.halfH;
+        const follow = Math.min(120, st.halfH * 0.3);
+        ty = dy <= follow ? dy : follow + (dy - follow) * 0.32;
+      }
+    } else {
+      if (dy > 0) { // 全屏下拉：先缩回半屏，再继续下拉关闭（阻尼）
+        if (dy <= span) h = st.fullH - dy;
+        else { h = st.halfH; ty = (dy - span) * 0.32; }
+      } else { // 全屏上拉：橡皮筋
+        h = st.fullH;
+        ty = dy * 0.22;
+      }
+    }
+    st.h = h; st.ty = ty; st.dy = dy;
+    panel.style.height = h + 'px';
+    panel.style.transform = 'translateX(-50%) translateY(' + ty + 'px)';
+  };
+  const finish = () => {
+    if (!st) return;
+    const s = st; st = null;
+    panel.classList.remove('dragging');
+    if (!s.moved) { // 没有真正拖动：还原样式（交给 click 处理）
+      panel.style.transition = ''; panel.style.height = ''; panel.style.maxHeight = ''; panel.style.transform = '';
+      return;
+    }
+    tlSheetDragEnd = Date.now();
+    const span = Math.max(1, s.fullH - s.halfH);
+    const v = s.v; // px/ms，正 = 向下
+    let close = false, toFull = s.full;
+    if (!s.full) {
+      if (s.dy < 0) { // 上拉
+        if (-s.dy > span * 0.25 || (-s.dy > 24 && v < -0.35)) toFull = true;
+      } else if (s.dy > 0) { // 下拉 → 关闭或回弹
+        const closeDist = Math.max(70, s.halfH * 0.26);
+        if (s.dy > closeDist || (s.dy > 24 && v > 0.45)) close = true;
+      }
+    } else {
+      const over = Math.max(0, s.dy - span);
+      if (s.dy > 0 && (s.dy > span * 0.25 || over > 0 || v > 0.35)) {
+        toFull = false;
+        if ((v > 0.65 && over > 40) || over > 120) close = true;
+      }
+    }
+    if (close) {
+      panel.style.transition = ''; panel.style.height = ''; panel.style.maxHeight = ''; panel.style.transform = '';
+      tlComposeClose();
+      return;
+    }
+    // 从当前位置平滑吸附到目标（半屏/全屏都走显式高度，避免 auto 高度无法过渡）
+    const targetH = toFull ? s.fullH : (s.halfH || Math.round(tlSheetFullH() * 0.46));
+    panel.classList.toggle('full', toFull);
+    panel.style.transition = 'none';
+    panel.style.height = s.h + 'px';
+    panel.style.transform = 'translateX(-50%) translateY(' + s.ty + 'px)';
+    void panel.offsetHeight;
+    panel.style.transition = '';
+    panel.style.height = targetH + 'px';
+    panel.style.transform = '';
+    setTimeout(() => { panel.style.height = ''; panel.style.maxHeight = ''; panel.style.transform = ''; panel.style.transition = ''; }, 330);
+    tlSheetHalfH = toFull ? s.halfH : targetH;
+  };
+  const cancel = () => { if (st) { st.moved = false; finish(); } };
+  areas.forEach((area) => {
+    if (area.dataset.sheetBound === '1') return;
+    area.dataset.sheetBound = '1';
+    area.addEventListener('touchstart', start, { passive: true });
+    area.addEventListener('touchmove', move, { passive: false });
+    area.addEventListener('touchend', finish, { passive: true });
+    area.addEventListener('touchcancel', cancel, { passive: true });
+  });
+  if (grab && grab.dataset.sheetClick !== '1') {
+    grab.dataset.sheetClick = '1';
+    grab.addEventListener('click', () => {
+      if (Date.now() - tlSheetDragEnd < 350) return;
+      const toFull = !panel.classList.contains('full');
+      const curH = Math.round(panel.getBoundingClientRect().height);
+      if (toFull) tlSheetHalfH = curH; else tlSheetHalfH = tlSheetHalfH || curH;
+      panel.classList.toggle('full', toFull);
+      tlSheetMeasureHalf();
+    });
+  }
 }
 /* 面板内输入框聚焦后，若被键盘挡住则把面板内容滚到可见处。
    --kb 抬高已处理大部分场景，这里兜底「面板本身高于可视区」的情况（小屏 + 多行输入）。 */

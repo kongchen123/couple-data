@@ -48,6 +48,7 @@ function openActionSheet(id) {
   $('asList').innerHTML =
     `<button class="as-item" onclick="tlEditOpen('${escJs(id)}')"><span class="ico">✏️</span>编辑内容</button>` +
     `<button class="as-item" onclick="asShare('${escJs(id)}')"><span class="ico">📤</span>分享这条</button>` +
+    `<button class="as-item" onclick="asCopyLink('${escJs(id)}')"><span class="ico">🔗</span>复制直达链接</button>` +
     `<button class="as-item" onclick="tlCopy('${escJs(id)}')"><span class="ico">📋</span>复制文字</button>` +
     `<button class="as-item danger" onclick="asDel('${escJs(id)}')"><span class="ico">🗑</span>删除记录</button>`;
   $('asMask').classList.add('show');
@@ -62,6 +63,7 @@ function closeActionSheet(e) {
 }
 function asDel(id) { closeActionSheet(); delTimeline(id); }
 function asShare(id) { closeActionSheet(); shareTl(id); }
+function asCopyLink(id) { closeActionSheet(); copyTlLink(id); }
 /* 分享一条时间线记录（列表里直接分享，不必进编辑）：只分享这条的文案+日期+作者，不暴露全站 */
 /* 分享一条时间线记录（列表里直接分享，不必进编辑）：
    有照片 → canvas 合成分享卡片图（照片 + 底部信息条：文案摘要/日期/地点/在一起天数），

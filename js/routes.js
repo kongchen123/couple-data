@@ -27,8 +27,41 @@ const MAIN_PAGES = ['home', 'timeline', 'wishes', 'voice', 'more'];
 const currentPage = () => { const p = document.querySelector('.page.active'); return p ? p.id.replace('page-', '') : ''; };
 /* ---- 历史栈：子页与主干 tab 都入栈，物理返回键 = 回到上一页而不是退出应用 ---- */
 let histDepth = 1; // 应用内历史深度（bootRoute 的 replaceState 占位记为 1）
-function pushHist(p) {
-  try { history.pushState({ p }, '', '#' + p); histDepth++; }
+let curRouteKey = ''; // 最近一次应用写入/处理过的完整 hash（含 query），用于 hashchange 去重
+/* hash → { page, params }：支持 #timeline、#timeline?id=xxx、#summary?month=2026-11 */
+function routeFromHash(h) {
+  h = String(h || '').replace(/^#/, '');
+  const qi = h.indexOf('?');
+  const page = qi >= 0 ? h.slice(0, qi) : h;
+  const qs = qi >= 0 ? h.slice(qi + 1) : '';
+  const params = {};
+  if (qs) qs.split('&').forEach(seg => {
+    if (!seg) return;
+    const i = seg.indexOf('=');
+    try {
+      const k = decodeURIComponent((i >= 0 ? seg.slice(0, i) : seg).replace(/\+/g, ' '));
+      const v = decodeURIComponent((i >= 0 ? seg.slice(i + 1) : '').replace(/\+/g, ' '));
+      if (k) params[k] = v;
+    } catch (e) { /* 非法转义段忽略 */ }
+  });
+  return { page: page, params: params };
+}
+function routeHash(p, params) {
+  let q = '';
+  if (params && typeof params === 'object') {
+    Object.keys(params).forEach(k => {
+      const v = params[k];
+      if (v === undefined || v === null || v === '') return;
+      q += (q ? '&' : '') + encodeURIComponent(k) + '=' + encodeURIComponent(String(v));
+    });
+  }
+  return '#' + p + (q ? '?' + q : '');
+}
+function isKnownPage(p) { return MAIN_PAGES.indexOf(p) >= 0 || !!SUB_PAGES[p]; }
+function pushHist(p, params) {
+  const h = routeHash(p, params);
+  curRouteKey = h;
+  try { history.pushState({ p: p, params: params || null }, '', h); histDepth++; }
   catch (e) { /* file:// 等环境不支持 pushState 时退化为无栈模式，其余功能不受影响 */ }
 }
 // 子页返回：优先走历史栈（与物理返回键语义一致），无栈可退时直接回「更多」
@@ -37,11 +70,25 @@ window.addEventListener('popstate', e => {
   // 有弹层时：返回键只关最上层弹层，并把当前页的历史占位补回来
   if (ovStack.length) {
     ovCloseTop();
-    try { history.pushState({ p: currentPage() }, '', '#' + currentPage()); } catch (err) { /* 忽略 */ }
+    const p = currentPage();
+    curRouteKey = routeHash(p);
+    try { history.pushState({ p: p }, '', curRouteKey); } catch (err) { /* 忽略 */ }
     return;
   }
   histDepth = Math.max(1, histDepth - 1);
-  go((e.state && e.state.p) || 'timeline', null, '', { silent: true, restore: true });
+  const rh = routeFromHash(location.hash);
+  const page = isKnownPage(rh.page) ? rh.page : ((e.state && e.state.p) || 'timeline');
+  const params = isKnownPage(rh.page) ? rh.params : ((e.state && e.state.params) || null);
+  curRouteKey = location.hash || routeHash(page, params);
+  go(page, null, '', { silent: true, restore: true, params: params });
+});
+// 手动改地址栏 / 同窗口点链接 / 通知复用已开窗口：浏览器只发 hashchange（popstate 已处理的不重复）
+window.addEventListener('hashchange', () => {
+  if (location.hash === curRouteKey) return;
+  const rh = routeFromHash(location.hash);
+  const page = isKnownPage(rh.page) ? rh.page : 'timeline';
+  curRouteKey = location.hash || routeHash(page, rh.params);
+  go(page, null, '', { silent: true, params: rh.params });
 });
 /* ---- FAB：各页主操作（派生自 PAGES[k].fab；弹层/键盘出现时由 CSS 自动隐藏） ---- */
 const FAB_CFG = {};
@@ -168,7 +215,7 @@ function go(p, btn, dir, opts) {
   // 滚动：返回（popstate）恢复记忆位置，正常切页回顶
   if (opts.restore) restoreScroll(p);
   else { const el = activeScroller(); if (el) el.scrollTop = 0; }
-  if (!opts.silent) pushHist(p);
+  if (!opts.silent) pushHist(p, opts.params);
   if (p === 'home') { syncCountHeight(); setTimeout(syncCountHeight, 60); if (typeof syncHomeHero === 'function') syncHomeHero(); setTimeout(() => { if (typeof syncHomeHero === 'function') syncHomeHero(); }, 60); } // 切回首页时补量高度（隐藏时量不到；rAF 在部分 WebView 会被节流，用直接调用+短延时兜底）
   if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') { tlEnterNext = true; renderTimeline(); } else { voiceEnterNext = animOK(); renderVoices(); } } // 进页消费未读：熄红点 + 重渲染出「新」标（时间线/语音带进页入场）
   if (p === 'voice') { scheduleVoicePrefetch(300); }
@@ -177,10 +224,15 @@ function go(p, btn, dir, opts) {
   if (p === 'days') renderDayList(); // 进自定义纪念日子页刷新列表
   if (p === 'exam') ensureExamLoaded().then(ok => { if (ok && typeof examEnter === 'function') examEnter(); });
   // 软考高项：脚本按需注入，加载完成后再渲染（避免自愈式白屏）
-  if (p === 'summary') renderSummary(); // 年度小结：进入时重新统计（数据可能刚同步过来）
+  if (p === 'summary') { // 年度小结：没有 month 参数时回到全年视图
+    if (typeof sanitizeSummaryMonth === 'function') SUM_MONTH = sanitizeSummaryMonth(opts.params && opts.params.month);
+    renderSummary();
+  } // 年度小结：进入时重新统计（数据可能刚同步过来）
   if (p === 'bin') renderBin(); // 回收站：进入时重新扫墓碑（删除时间可能已过期）
   if (p === 'settings') renderPhotoCacheRow(); // 缓存数字进页重算（缓存量在别的页会变，不能只靠启动那一次）
   updateFab(p);
+  // 深链参数（时间线记录 id / 小结月份）等所有渲染完成后再定位
+  applyRouteParams(p, opts.params);
   // 进页编排放在所有 render 之后（否则列表被上面的 renderTimeline/renderVoices 覆盖掉，动画等于没播）。
   // 双 rAF：等本帧渲染做完再逐条写 delay（受动效档位与 reduced-motion 控制）。
   const enterP = p;
@@ -314,6 +366,18 @@ function renderAll() {
   renderHome(); renderTimeline(); renderWishes(); renderCapsules(); renderVoices(); renderPeriods(); renderSettings();
   refreshCacheUI(); renderSetupChecklist(); // 数据一变就同步刷新首页三步清单
   renderTabDots(); // 红点跟随最新数据（删除/对方撤回后未读集合可能失效）
+  // 深链目标可能刚同步下来（boot()/pullLatest 后 importData → renderAll），再试一次定位
+  if (tlDeepId && typeof tryTimelineDeepLink === 'function') tryTimelineDeepLink();
+}
+/* 深链参数：时间线记录 id / 小结月份（其余页面无参） */
+function applyRouteParams(p, params) {
+  params = params || {};
+  if (p === 'timeline') {
+    if (params.id) applyTimelineDeepLink(params.id);
+    else clearTimelineDeepLink();
+  } else {
+    clearTimelineDeepLink();
+  }
 }
 
 $('tlPhoto').addEventListener('change', onPhotoChange);
@@ -372,18 +436,24 @@ bindVoicePlayer();
 initMotion(); // 读回动效档位并写到 body[data-motion]，供 CSS 降级规则使用
 // 点正在打字的情话 → 立刻显示全文
 (() => { const q = $('quote'); if (q) q.addEventListener('click', finishQuoteType); })();
-// 深链接：按 hash 打开对应页（刷新 / 通知跳转 / 桌面快捷方式可直达），首条历史用 replaceState 占位
+// 深链接：按 hash 打开对应页（刷新 / 通知跳转 / 桌面快捷方式可直达，支持 ?id= / ?month=）
+// 首条历史用 replaceState 占位
 (function bootRoute() {
-  const h = (location.hash || '').replace('#', '');
-  const p = (MAIN_PAGES.indexOf(h) >= 0 || SUB_PAGES[h]) ? h : 'timeline';
+  const rh = routeFromHash(location.hash);
+  const known = isKnownPage(rh.page);
+  const p = known ? rh.page : 'timeline';
+  const params = known ? rh.params : {};
   // 首帧就要定好标题栏层级（默认落地页是 timeline，不会经过 go()，这里必须自己设一次）
   document.body.dataset.level = SUB_PAGES[p] ? 'sub' : 'main';
-  try { history.replaceState({ p }, '', '#' + p); } catch (e) { /* file:// 等环境忽略 */ }
-  if (p !== 'timeline') go(p, null, '', { silent: true });
+  curRouteKey = routeHash(p, params);
+  try { history.replaceState({ p: p, params: params }, '', curRouteKey); } catch (e) { /* file:// 等环境忽略 */ }
+  if (p !== 'timeline') go(p, null, '', { silent: true, params: params });
   else updateFab('timeline');
   // 深链直达 #exam：go() 里已经触发按需加载；这里不重复调用，避免二次注入
 })();
 renderAll();
+// 首屏数据渲染完再应用深链参数（时间线 id 定位需要目标节点已存在）
+applyRouteParams(currentPage(), routeFromHash(location.hash).params);
 // 首屏渲染完成后再补一次进页编排：默认落地时间线不经过 go()，上面那次拿到的是空列表
 (() => { const cur = document.querySelector('.page.active'); if (cur && cur.id) animatePageEnter(cur.id.replace('page-', '')); })();
 // 首屏 tab 指示条定位（此时按钮宽度才量得准；字体/安全区加载完再补一次）
