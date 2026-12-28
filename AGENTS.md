@@ -164,7 +164,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 - 回写 commit message 带 `quiet=1 [asr-bot]`：不触发通知、不再触发转写；GITHUB_TOKEN 提交本身也不触发其它 workflow。前端 `voiceAsrHtml` 渲染文字/「语音小记」标（默认折叠，点展开）/排队/失败重试；pending 超 5 分钟（`ASR_RETRY_AFTER`）允许重新提交；`transcribeVoice(id)` 走后 `touch+commit('voices')`。
 
 ### 每月小报（独立管线，私有仓 Actions）
-- 私有仓 `scripts/monthly-report.js`：读 `couple-data.json`（gzip 或明文），统计北京时间「上个月」（`MONTH=YYYY-MM` 覆盖），口径与前端月度小结一致（timeline 按 `date` 优先，缺失用 `createdAt` 转北京时间；墙 `wall`、语音 `voices` 按 `createdAt`；胶囊按 `unlockAt`）；输出 JSON 到 stdout 供 `send-push.js` 推送。
+- 私有仓 `scripts/monthly-report.js`：读 `couple-data.json`（gzip 或明文），统计北京时间「上个月」（`MONTH=YYYY-MM` 覆盖），口径与前端月度小结一致（timeline 按 `date` 优先，缺失用 `createdAt` 转北京时间；墙 `wall`、语音 `voices` 按 `createdAt`，语音时长取 `duration` 秒累加；胶囊按 `unlockAt`）；推送正文含记录数、照片数、语音段数与时长、高频标签（前 3）、地点名称；输出 JSON 到 stdout 供 `send-push.js` 推送。
 - `.github/workflows/monthly-report.yml`：cron `'10 1 1 * *'`（每月 1 日 09:10 北京时间）+ `workflow_dispatch`（inputs：`month`、`dry_run`）；env 用 `VAPID_*` secrets；`monthly-report-state.json` 记录已推月份，推送成功才写回并提交（bot `notify-bot`，`if: github.event.inputs.dry_run != '1'`）。
 - 链接固定 `https://kongchen123.github.io/couple-data/#summary?month=YYYY-MM`；推送时删除 `PUSH_ONLY_WHO` → 双方都收到。本地试跑 `DRY_RUN=1 node scripts/monthly-report.js`。
 

@@ -49,7 +49,7 @@
 /* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-762b56da4e9f';</script>
+<script>window.APP_BUILD = 'v-e2d8378e3fcc';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1029,13 +1029,13 @@ input.cs-input, textarea.cs-input { border: 1.5px solid var(--border-input); bac
 #undoToast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); pointer-events: auto; }
 #undoToast .undo-btn { border: none; background: #ff8fa8; color: #fff; font-size: 12.5px; font-weight: 700; border-radius: 14px; padding: 5px 13px; cursor: pointer; flex-shrink: 0; }
 /* ---- 时间线动作面板 & 编辑面板：底部弹层（长按记录或点 ⋯ 呼出） ---- */
-#asMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility .2s; }
+#asMask, #tlComposeMask { position: fixed; inset: 0; bottom: var(--kb, 0px); background: rgba(0,0,0,.4); z-index: 112; opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility .2s, bottom .2s cubic-bezier(.22,.8,.28,1); }
 #asMask.show, #tlComposeMask.show { opacity: 1; visibility: visible; }
 /* bottom 用 --kb（键盘高度）：iOS/安卓键盘弹出时 fixed 元素默认不被推起，
    靠 JS 监听 visualViewport 写入 --kb 把面板整体抬高，否则输入框会被键盘盖住 */
 #asPanel, #tlComposePanel { position: fixed; left: 50%; bottom: var(--kb, 0px); transform: translateX(-50%) translateY(100%); opacity: 0; width: 100%; max-width: 560px; background: var(--bg-card); border-radius: 18px 18px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 113; box-shadow: 0 -8px 30px rgba(0,0,0,.15);
   /* 统一入场：0.2s 上滑 + 淡入；bottom 跟随 --kb 时同段过渡（键盘升降不再瞬移） */
-  transition: transform .2s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out, bottom .2s cubic-bezier(.22,.8,.28,1); }
+  transition: transform .2s cubic-bezier(.22,.8,.28,1), opacity .2s ease-out, bottom .2s cubic-bezier(.22,.8,.28,1), height .2s cubic-bezier(.22,.8,.28,1), max-height .2s cubic-bezier(.22,.8,.28,1); }
 #asPanel.show, #tlComposePanel.show { transform: translateX(-50%) translateY(0); opacity: 1; }
 .as-title { font-size: 13px; color: var(--text-sub); text-align: center; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
