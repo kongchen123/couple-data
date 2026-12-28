@@ -234,14 +234,16 @@ function exifNameFromBigData(j) {
   };
   const city = clean(j.city) || findAdmin(5);
   const district = clean(j.locality);
+  const street = findAdmin(8) || findAdmin(7);
   const prov = clean(j.principalSubdivision) || findAdmin(4);
   const country = clean(j.countryName);
   const parts = [];
   const push = (s) => { if (s && parts.indexOf(s) < 0) parts.push(s); };
   if (city) push(city);
   if (district && district !== city) push(district);
+  if (street && street !== district) push(street);
   if (!parts.length) { push(prov || country); push(country); }
-  return parts.slice(0, 2).join(' ');
+  return parts.slice(0, 3).join(' ');
 }
 async function exifPlaceFromBigData(lat, lon) {
   const url = 'https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + encodeURIComponent(lat.toFixed(6))
