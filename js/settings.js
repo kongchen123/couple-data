@@ -563,7 +563,7 @@ function renderThemeRow() {
 function renderExifRow() {
   const row = $('exifRow'); if (!row) return;
   const auto = (typeof exifAutoEnabled === 'function') ? exifAutoEnabled() : true;
-  row.querySelectorAll('.chip').forEach((b) => {
+  row.querySelectorAll('.chip[data-v]').forEach((b) => {
     const on = (b.getAttribute('data-v') === 'on') === auto;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');

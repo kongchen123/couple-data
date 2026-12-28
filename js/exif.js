@@ -62,8 +62,8 @@ function parseExifFromBuffer(buf) {
       if (exifOut && (exifOut.lat != null || xmpOut)) break;
     }
     if (!exifOut && !xmpOut) return null;
-    const out = exifOut || { date: null, lat: null, lon: null };
-    if (out.lat == null && xmpOut) { out.lat = xmpOut.lat; out.lon = xmpOut.lon; }
+    const out = exifOut || { date: null, lat: null, lon: null, gps: 'none' };
+    if (out.lat == null && xmpOut) { out.lat = xmpOut.lat; out.lon = xmpOut.lon; if (out.gps === 'none') out.gps = 'xmp'; }
     return out;
   } catch (e) {}
   return null;
@@ -120,7 +120,7 @@ function parseTiff(dv, tiff, len) {
   const u16 = (o) => dv.getUint16(o, little);
   const u32 = (o) => dv.getUint32(o, little);
   if (u16(tiff + 2) !== 42) return null;
-  const out = { date: null, lat: null, lon: null };
+  const out = { date: null, lat: null, lon: null, gps: 'none' };
   const dateFromStr = (s) => {
     const m = /^(\d{4}):(\d{2}):(\d{2})/.exec(String(s || '').trim());
     return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
@@ -191,11 +191,11 @@ function parseTiff(dv, tiff, len) {
       if (latRef === 'S') la = -la;
       if (lonRef === 'W') lo = -lo;
       // 有些机型（如小米）在 EXIF 里写 GPS 占位 0,0；视为没有定位，避免被反查成「大西洋」
-      if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180
-          && (Math.abs(la) > 1e-6 || Math.abs(lo) > 1e-6)) {
-        out.lat = la; out.lon = lo;
-      }
-    }
+      if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+        if (Math.abs(la) > 1e-6 || Math.abs(lo) > 1e-6) { out.lat = la; out.lon = lo; out.gps = 'ok'; }
+        else out.gps = 'zero';
+      } else out.gps = 'bad';
+    } else out.gps = 'bad';
   }
   return out;
 }
@@ -278,4 +278,36 @@ async function exifPlaceName(lat, lon) {
   }
   if (name) exifGeoCache[key] = name; // 只缓存成功结果，失败的可重试
   return name;
+}
+/* 设置页「诊断」：选一张照片，把本机能读到的元数据列出来，用于排查手机端照片缺少定位 */
+function exifDiagPick() {
+  try {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.style.position = 'fixed'; inp.style.left = '-9999px';
+    inp.onchange = async () => {
+      const file = inp.files && inp.files[0];
+      if (file) {
+        let ex = null;
+        try { ex = await readPhotoExif(file); } catch (e) {}
+        const gpsTxt = !ex ? '读取失败/不是 JPEG'
+          : (ex.lat != null && ex.lon != null) ? ('有 GPS ' + ex.lat.toFixed(4) + ',' + ex.lon.toFixed(4))
+          : ex.gps === 'zero' ? 'GPS 字段为 0,0（占位，视为无定位）'
+          : ex.gps === 'bad' ? 'GPS 字段不完整/不可用'
+          : ex.gps === 'xmp' ? 'XMP 里的 GPS'
+          : '文件里没有 GPS 字段';
+        alert([
+          '照片诊断',
+          '文件：' + file.name + '（' + (file.size / 1048576).toFixed(2) + ' MB）',
+          '类型：' + (file.type || '未知'),
+          '拍摄日期：' + ((ex && ex.date) ? ex.date : '未读到'),
+          '定位：' + gpsTxt
+        ].join('\n'));
+      }
+      try { inp.remove(); } catch (e) {}
+    };
+    document.body.appendChild(inp);
+    inp.click();
+  } catch (e) {}
 }
