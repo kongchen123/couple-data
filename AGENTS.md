@@ -32,7 +32,7 @@
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | `index.html` | ~830 | HTML（13 个 section + 弹层）；样式外置 `styles.css`；head 里 21 个 `<script defer>`（顺序见 §2） |
-| `styles.css` | ~1678 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `html[data-theme="dark"]`；经典=默认，`html[data-skin="glass"]` 玻璃皮肤（浅/深）追加在文件末尾：光斑漂移、噪点、卡片磨砂+顶部高光线、悬浮胶囊底栏+滑动 pill、焦点双环、`prefers-reduced-transparency`/无 `backdrop-filter` 降级、View Transitions、hero 扫光） |
+| `styles.css` | ~1678 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `html[data-theme="dark"]`；经典=默认，`html[data-skin="glass"]` 玻璃皮肤（浅/深）追加在文件末尾：光斑漂移、噪点、卡片磨砂+顶部高光线、悬浮胶囊底栏+滑动 pill、焦点双环、`prefers-reduced-transparency`/无 `backdrop-filter` 降级、View Transitions、hero 扫光、同步横幅/toast 玻璃化、卡片按压缩放、页切换 `anim-fade`） |
 | `schema.js` | 91 | **数据契约（最先加载）**：`LIST_FIELDS` / `defaultData` / `migrate` / `validate` |
 | `lunar.js` | 213 | 农历工具库（阻塞加载，数据层依赖） |
 | `js/core.js` | 758 | 数据层（`S`/`persist`/localStorage/无思镜像）、日期面板、弹层栈、GitHub API、红点 |
@@ -217,7 +217,8 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 14. 软考四件不在 SHELL，走 `ensureExamLoaded` 按需注入；新增按需模块同步 `EXAM_SCRIPTS` 与 bump FILES。
 15. 新增页面必须同时在 `PAGES` 和 `PAGE_RENDERERS` 注册，否则懒渲染拿不到渲染函数。
 16. 数据变化只走 `commit()`（局部渲染）或 `renderAll()`（标脏 + 渲染当前页），切页由 `go()` 的 `renderPageIfDirty` 补渲染；绕过直接改 DOM 会被脏页重渲染覆盖。
-17. 皮肤：经典皮肤必须保持默认不变——玻璃样式一律写在 `html[data-skin="glass"]` 作用域内，不要改非玻璃规则；tabbar 保留 emoji 图标（经典显示），玻璃显示 `.ico-svg` 线性图标（激活时填充、`.keep` 保持描边）；皮肤/主题/动效只存本机，不进 `S`、不走同步；玻璃只给 `.card/.hero/.tl-item` 加 `backdrop-filter`（别扩散到全部列表项，中低端机会掉帧）；背景光斑/hero 扫光必须受 `body[data-motion]` 与 `prefers-reduced-motion` 控制，`prefers-reduced-transparency`/无 `backdrop-filter` 要有实色降级（见 styles.css 末尾）。
+17. 皮肤：经典皮肤必须保持默认不变——玻璃样式一律写在 `html[data-skin="glass"]` 作用域内，不要改非玻璃规则；tabbar 保留 emoji 图标（经典显示），玻璃显示 `.ico-svg` 线性图标（激活时填充、`.keep` 保持描边）；皮肤/主题/动效只存本机，不进 `S`、不走同步；玻璃只给 `.card/.hero/.tl-item` 加 `backdrop-filter`（别扩散到全部列表项，中低端机会掉帧）；背景光斑/hero 扫光必须受 `body[data-motion]` 与 `prefers-reduced-motion` 控制，`prefers-reduced-transparency`/无 `backdrop-filter` 要有实色降级（见 styles.css 末尾）。玻璃下 `#syncBar`/`.toast` 用 `--skin-notice-*`/`--skin-toast-bg` + blur 覆盖并把实色降级写全；页切换只在 `motionLevel==='rich'` 时用 `.page.anim-fade`（200ms 淡入上浮，`js/routes.js` go() 里 animationend/450ms 移除），**不要**用 View Transition 包整页（快照会冻住底栏滑动 pill）；按压反馈 `.card/.tl-item/.wish-item/.voice-item:active{scale(.985)}`，按钮原有 `.94` 不要改。
+18. 用户可见文案说人话：不写 Token/同步/拉取/SHA/仓库等词，统一「访问密钥」「云端/备份/取回/更新」「数据空间」；GitHub 界面术语（Repository access/Contents/Fine-grained token）仅保留在操作步骤里。
 
 ---
 

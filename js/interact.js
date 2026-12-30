@@ -564,7 +564,7 @@ function tryTimelineDeepLink() {
   const id = tlDeepId;
   const t = (S.timeline || []).find(x => x && x.id === id && !x.deleted);
   if (!t) {
-    if (!tlDeepNoted) { tlDeepNoted = true; toast('这条记录还没同步到本机，正在同步…'); }
+    if (!tlDeepNoted) { tlDeepNoted = true; toast('这条记录还没到这台设备，正在取回…'); }
     return false;
   }
   tlDeepId = ''; tlDeepNoted = false;

@@ -107,10 +107,12 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4
    tabbar 点击等无拖拽场景不设变量，回落到默认 16px。 */
 @keyframes pageInL { from { transform: translateX(var(--enter-x, 16px)); opacity: .7; } }
 @keyframes pageInR { from { transform: translateX(var(--enter-x, -16px)); opacity: .7; } }
+@keyframes pageInFade { from { transform: translateY(6px); opacity: .55; } }
 @keyframes pageOut { to { opacity: .55; } }
 .page.anim-leave { animation: pageOut .15s ease-out; } /* 旧页快速淡出缓冲，配合新页滑入减少「跳」感 */
 .page.active.anim-l { animation: pageInL .26s cubic-bezier(.22,.9,.32,1); }
 .page.active.anim-r { animation: pageInR .26s cubic-bezier(.22,.9,.32,1); }
+.page.active.anim-fade { animation: pageInFade .2s cubic-bezier(.22,.9,.32,1); } /* tab 点击等无方向切页：轻淡入上浮，仅高动效档位由 JS 添加 */
 .page.active > * { flex-shrink: 0; }
 .page.active > .scroll-area { flex: 1 1 auto; min-height: 0; flex-shrink: 1; }
 /* 全站滚动条统一（与语音列表一致）：细条 + 主题色圆角滑块。
@@ -1445,6 +1447,13 @@ html[data-skin="glass"] {
   --skin-btn-ghost-bg: rgba(255,255,255,.4);
   --skin-btn-ghost-border: rgba(255,255,255,.7);
   --skin-focus-gap: #f6eef2;
+  --skin-notice-bg: rgba(255,246,232,.55);
+  --skin-notice-border: rgba(255,201,143,.55);
+  --skin-notice-fg: #8a5200;
+  --skin-notice-err-bg: rgba(255,236,241,.6);
+  --skin-notice-err-border: rgba(255,160,180,.55);
+  --skin-notice-err-fg: #a5233c;
+  --skin-toast-bg: rgba(56,42,48,.72);
   --skin-noise-opacity: .035;
   --skin-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   --tabbar-h: 76px;
@@ -1492,6 +1501,13 @@ html[data-theme="dark"][data-skin="glass"] {
   --skin-btn-ghost-bg: rgba(255,255,255,.08);
   --skin-btn-ghost-border: rgba(255,255,255,.18);
   --skin-focus-gap: #141117;
+  --skin-notice-bg: rgba(255,170,90,.14);
+  --skin-notice-border: rgba(255,180,110,.28);
+  --skin-notice-fg: #ffd9a8;
+  --skin-notice-err-bg: rgba(255,100,130,.15);
+  --skin-notice-err-border: rgba(255,120,150,.32);
+  --skin-notice-err-fg: #ffb3c1;
+  --skin-toast-bg: rgba(16,12,16,.7);
   --skin-noise-opacity: .05;
 }
 /* 背景光斑：独立 fixed 图层只动 transform（GPU），不触发整页重排；动效档位/系统减弱动态时静止（见末尾降级块） */
@@ -1569,6 +1585,25 @@ html[data-skin="glass"] .sync-summary { border-color: var(--skin-ring); }
 html[data-skin="glass"] .btn.ghost, html[data-skin="glass"] .btn.danger { background: var(--skin-btn-ghost-bg); border-color: var(--skin-btn-ghost-border); box-shadow: inset 0 1px 0 var(--skin-hi); }
 html[data-skin="glass"] .st-tabs { box-shadow: var(--tabtrack-shadow); }
 html[data-skin="glass"] .st-tab.on { background: linear-gradient(90deg, rgba(255,143,168,.92), rgba(233,64,122,.85)); box-shadow: 0 2px 8px rgba(233,64,122,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+/* 玻璃：同步横幅与 toast 不再用实色，改带色透明底 + 模糊 + 顶部高光 */
+html[data-skin="glass"] .sync-bar .inner {
+  background: var(--skin-notice-bg); border-color: var(--skin-notice-border); color: var(--skin-notice-fg);
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--skin-hi);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+}
+html[data-skin="glass"] .sync-bar.err .inner { background: var(--skin-notice-err-bg); border-color: var(--skin-notice-err-border); color: var(--skin-notice-err-fg); }
+html[data-skin="glass"] .sync-bar .inner button { background: var(--skin-btn-ghost-bg); box-shadow: inset 0 1px 0 var(--skin-hi); }
+html[data-skin="glass"] .sync-bar .inner button.x { background: transparent; box-shadow: none; }
+html[data-skin="glass"] .toast {
+  background: var(--skin-toast-bg); box-shadow: var(--shadow-card), inset 0 1px 0 var(--skin-hi);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+}
+/* 玻璃：卡片/列表项轻按压反馈（按钮已有 .94，不重复） */
+html[data-skin="glass"] .card { transition: transform .16s ease; }
+html[data-skin="glass"] .card:active,
+html[data-skin="glass"] .tl-item:active,
+html[data-skin="glass"] .wish-item:active,
+html[data-skin="glass"] .voice-item:active { transform: scale(.985); }
 /* 面板 / 弹层：磨砂 + 更实一点的面板底，保证文字可读 */
 html[data-skin="glass"] #asPanel,
 html[data-skin="glass"] #tlComposePanel,
@@ -1636,8 +1671,8 @@ body[data-motion="less"]::before, body[data-motion="off"]::before { animation: n
 }
 /* 系统「降低透明度」：玻璃退化为实色卡片、关闭模糊 */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-skin="glass"] { --bg-card: #fff; --bg-soft: #fff5f7; --bg-input: #fff; --bg-textarea: #fffdfa; --bg-quote-btn: #fff6f8; --bg-bar: #ffe3ea; --skin-panel-bg: #fff; --skin-tabbar-bg: #fff; --skin-noise-opacity: 0; }
-  html[data-theme="dark"][data-skin="glass"] { --bg-card: #2a2226; --bg-soft: #322830; --bg-input: #2e2529; --bg-textarea: #2e2529; --bg-quote-btn: #322830; --bg-bar: #3a2830; --skin-panel-bg: #2a2226; --skin-tabbar-bg: #2a2226; }
+  html[data-skin="glass"] { --bg-card: #fff; --bg-soft: #fff5f7; --bg-input: #fff; --bg-textarea: #fffdfa; --bg-quote-btn: #fff6f8; --bg-bar: #ffe3ea; --skin-panel-bg: #fff; --skin-tabbar-bg: #fff; --skin-noise-opacity: 0; --skin-notice-bg: #fff4e5; --skin-toast-bg: rgba(74,59,64,.95); }
+  html[data-theme="dark"][data-skin="glass"] { --bg-card: #2a2226; --bg-soft: #322830; --bg-input: #2e2529; --bg-textarea: #2e2529; --bg-quote-btn: #322830; --bg-bar: #3a2830; --skin-panel-bg: #2a2226; --skin-tabbar-bg: #2a2226; --skin-notice-bg: #3a2a1c; --skin-toast-bg: rgba(24,19,24,.95); }
   html[data-skin="glass"] .card,
   html[data-skin="glass"] .hero,
   html[data-skin="glass"] .tl-item,
@@ -1655,11 +1690,15 @@ body[data-motion="less"]::before, body[data-motion="off"]::before { animation: n
   html[data-skin="glass"] nav.tabbar {
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
+  html[data-skin="glass"] .sync-bar .inner,
+  html[data-skin="glass"] .toast {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
 }
 /* 不支持 backdrop-filter：提高底色不透明度，不靠模糊也能读 */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  html[data-skin="glass"] { --bg-card: rgba(255,255,255,.86); --skin-panel-bg: rgba(255,255,255,.95); --skin-tabbar-bg: rgba(255,255,255,.95); }
-  html[data-theme="dark"][data-skin="glass"] { --bg-card: rgba(40,32,40,.92); --skin-panel-bg: rgba(38,30,38,.97); --skin-tabbar-bg: rgba(38,30,38,.97); }
+  html[data-skin="glass"] { --bg-card: rgba(255,255,255,.86); --skin-panel-bg: rgba(255,255,255,.95); --skin-tabbar-bg: rgba(255,255,255,.95); --skin-notice-bg: #fff4e5; --skin-toast-bg: rgba(74,59,64,.95); }
+  html[data-theme="dark"][data-skin="glass"] { --bg-card: rgba(40,32,40,.92); --skin-panel-bg: rgba(38,30,38,.97); --skin-tabbar-bg: rgba(38,30,38,.97); --skin-notice-bg: #3a2a1c; --skin-toast-bg: rgba(24,19,24,.95); }
 }
 /* 切皮肤/主题：View Transitions 淡入（不支持的浏览器直接切换） */
 @media (prefers-reduced-motion: no-preference) {

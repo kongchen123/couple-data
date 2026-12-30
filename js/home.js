@@ -529,7 +529,7 @@ function renderSetupChecklist() {
     : `还差：${miss.join('、')}（生日可选，填了会提醒）`;
   const cDesc = cloudDone
     ? `已连接：${cfg.owner}/${cfg.repo}`
-    : '两台设备共用同一个私有仓库，数据自动合并（可选）';
+    : '两台设备共用同一个云端空间，内容自动合并（可选）';
   let nDesc = 'TA 发新内容时，第一时间收到提醒';
   let nLabel = '开启通知';
   let nAct = 'startNotifySetup()';
@@ -554,7 +554,7 @@ function renderSetupChecklist() {
     + '</div>';
   el.innerHTML = `<div class="ss-head"><h2>🚀 三步开启情侣小站</h2><span class="ss-progress">已完成 ${doneN}/3</span></div>`
     + step(1, profileDone, '填好你们的名字和纪念日', pDesc, '去填写', 'openWhoSettings()')
-    + step(2, cloudDone, '连接 GitHub 同步', cDesc, '去连接', 'startCloudSetup()')
+    + step(2, cloudDone, '连接云端备份', cDesc, '去连接', 'startCloudSetup()')
     + step(3, notifyDone, '开启通知', nDesc, nLabel, nAct)
     + '<div class="ss-foot"><button type="button" onclick="dismissSetupChecklist()">暂不设置，先这样</button></div>';
 }

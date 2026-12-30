@@ -285,7 +285,7 @@ function renderBin() {
       }).join('')}
     </div>`).join('');
   root.innerHTML = html +
-    `<div class="card"><div class="bin-tip">删除的内容在这里保留 30 天（照片另按 3 天宽限回收）。恢复后会重新同步到另一台设备。</div>
+    `<div class="card"><div class="bin-tip">删除的内容在这里保留 30 天（照片另按 3 天宽限回收）。恢复后会重新更新到另一台设备。</div>
      <div class="bin-foot"><button class="btn ghost small danger" onclick="askEmptyBin()">清空回收站</button></div></div>`;
   // 缩略图按需从缓存/云端取（只取快进视口的）
   observePhotos(root);

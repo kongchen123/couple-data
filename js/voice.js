@@ -510,7 +510,7 @@ async function togglePlay(id) {
       console.error('语音加载失败：', v.audio, e);
       if (voiceLoadingId === id) voiceLoadingId = '';
       renderVoices();
-      toast(/404/.test(String(e && e.message)) ? '语音文件还没同步过来 ❌' : '语音加载失败，请检查网络 ❌');
+      toast(/404/.test(String(e && e.message)) ? '语音文件还没传过来 ❌' : '语音加载失败，请检查网络 ❌');
       return;
     }
   }

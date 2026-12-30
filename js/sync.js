@@ -180,10 +180,10 @@ function sysErr(e) {
   if (/PAYLOAD_TOO_LARGE/.test(m)) return { auth: false, text: '数据总量已超过云端单文件上限，请导出备份后清理旧记录' };
   if (/TIMEOUT|timeout/i.test(m)) return { auth: false, text: '网络超时，稍后自动重试' };
   if (/不支持解压/.test(m)) return { auth: false, text: '当前系统不支持解压云端数据，请更新系统版本' };
-  if (/缺少 GitHub Token/.test(m)) return { auth: true, text: '还没配置 Token，去设置填写后才能同步' };
-  if (code === 401) return { auth: true, text: 'Token 已失效，请到设置重新填写' };
-  if (code === 403) return { auth: false, text: 'GitHub 限流或被拒绝，稍后自动重试' };
-  if (code === 404) return { auth: true, text: '云端文件不存在，检查 Token 权限' };
+  if (/缺少 GitHub Token/.test(m)) return { auth: true, text: '还没连接云端，去设置填好后才能更新' };
+  if (code === 401) return { auth: true, text: '访问密钥已失效，请到设置重新填写' };
+  if (code === 403) return { auth: false, text: '云端暂时限制了请求，稍后自动重试' };
+  if (code === 404) return { auth: true, text: '云端还没有数据，或访问密钥权限不够' };
   return { auth: false, text: '网络异常，改动已存在本机，联网后自动重试' };
 }
 let pushRetryTimer = null;
@@ -250,7 +250,7 @@ async function pullLatest(opts) {
     S.syncError = '';
     syncFails = 0;
     persist(); renderSyncState();
-    if (!opts.silent) toast(changed ? '已拉取最新数据 🔄' : '已经是最新数据 ✅');
+    if (!opts.silent) toast(changed ? '已从云端取回最新数据 🔄' : '已经是最新数据 ✅');
     return { ok: true, changed, empty: !res.data };
   } catch (e) {
     console.error('拉取失败：', e);
@@ -258,7 +258,7 @@ async function pullLatest(opts) {
     S.syncError = sysErr(e).text;
     syncFails++;
     persist(); renderSyncState();
-    if (!opts.silent) toast('拉取失败：' + sysErr(e).text + ' ⚠');
+    if (!opts.silent) toast('取回失败：' + sysErr(e).text + ' ⚠');
     return { ok: false, changed: false, error: e };
   } finally {
     pulling = false;
@@ -291,7 +291,7 @@ async function syncOnEnter(opts) {
     pullLatest({ silent: true }),
     new Promise((res) => setTimeout(() => res({ ok: false, busy: true, timeout: true }), 3000)),
   ]);
-  if (r.ok && r.changed) toast('已同步到最新数据 🔄');
+  if (r.ok && r.changed) toast('已更新到最新数据 🔄');
   else if (!r.ok && !r.busy) toast('当前离线，正在使用本地数据 📴');
   refreshCacheUI();
 }

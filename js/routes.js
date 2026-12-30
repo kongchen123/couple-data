@@ -197,13 +197,20 @@ function go(p, btn, dir, opts) {
   // 离开页快速淡出缓冲：先播 150ms 淡出再隐藏（仅视觉，不影响切换时机）
   const leaving = document.querySelector('.page.active');
   // 同时清掉滑动跟手留下的内联 transform/transition，避免残留影响下次入场动画
-  document.querySelectorAll('.page').forEach(el => { el.classList.remove('active', 'anim-l', 'anim-r', 'anim-leave'); el.style.transform = ''; el.style.transition = ''; });
+  document.querySelectorAll('.page').forEach(el => { el.classList.remove('active', 'anim-l', 'anim-r', 'anim-fade', 'anim-leave'); el.style.transform = ''; el.style.transition = ''; });
   if (leaving) {
     leaving.classList.add('anim-leave');
     leaving.addEventListener('animationend', () => leaving.classList.remove('anim-leave'), { once: true });
   }
   target.classList.add('active');
   if (dir) target.classList.add(dir === 'l' ? 'anim-l' : 'anim-r');
+  else if (!opts.silent && typeof motionLevel !== 'undefined' && motionLevel === 'rich') {
+    // tab 点击/无方向切页：整页 200ms 轻淡入上浮（有方向的滑动切页仍走 anim-l/anim-r）。只在高动效档位开启。
+    target.classList.add('anim-fade');
+    const clearFade = () => target.classList.remove('anim-fade');
+    target.addEventListener('animationend', clearFade, { once: true });
+    setTimeout(clearFade, 450);
+  }
   // 按页懒渲染：数据变更只把页面标脏；切到该页时才重画。有自定义进页渲染的页面在各自分支里清脏标记
   if (['timeline', 'voice', 'period', 'workouts', 'days', 'summary', 'bin', 'settings'].indexOf(p) < 0) renderPageIfDirty(p);
   // 松手衔接：滑动切页时把手指的最终位移传给入场动画起点（--enter-x）。
@@ -470,6 +477,8 @@ $('whoBd2').addEventListener('change', () => updateBdCur());
 (() => { $('tlDate').value = fmtDay(new Date()); $('recTip').textContent = `点击开始录音，最长 ${MAX_SECONDS} 秒`; renderTlTagPicker(); })();
 bindVoicePlayer();
 initMotion(); // 读回动效档位并写到 body[data-motion]，供 CSS 降级规则使用
+// iOS Safari 的 :active 按压态需要至少一个全局 touchstart 监听（玻璃皮肤的卡片/列表按压反馈依赖它）
+document.addEventListener('touchstart', () => {}, { passive: true });
 // 点正在打字的情话 → 立刻显示全文
 (() => { const q = $('quote'); if (q) q.addEventListener('click', finishQuoteType); })();
 // 深链接：按 hash 打开对应页（刷新 / 通知跳转 / 桌面快捷方式可直达，支持 ?id= / ?month=）

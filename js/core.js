@@ -1,7 +1,7 @@
 
 'use strict';
 /* 前端构建标记：由 scripts/bump-sw.js 与 index.html 里的 APP_BUILD 同步改写（勿手改） */
-const APP_BUILD = 'v-514ee80119fc';
+const APP_BUILD = 'v-ffe1a6d2af20';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 /* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
    同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储
@@ -33,7 +33,7 @@ const scopeSlugOf = (c) => {
   return c.owner + '__' + c.repo + '__' + br;
 };
 const scopeLabelOf = (c) => (!c || !c.owner || !c.repo)
-  ? '未绑定仓库（仅本机）'
+  ? '还没连接云端（仅本机）'
   : c.owner + '/' + c.repo + (c.branch ? ' @ ' + c.branch : '（默认分支）');
 const SCOPE_SLUG = scopeSlugOf(ghCfg());
 const scopeKeyFor = (base, c) => base + '::' + scopeSlugOf(c);
@@ -498,7 +498,7 @@ const ghUrl = (c, path) => `${GH_API}/repos/${c.owner}/${c.repo}/contents/${path
 const needToken = () => {
   if (cloudReady()) return false;
   const c = ghCfg();
-  toast((!c.owner || !c.repo) ? '还没填写数据仓库：请到「设置 → 云端同步」完成配置 🔑' : '还没填写 Token：请到「设置 → 云端同步」完成配置 🔑');
+  toast((!c.owner || !c.repo) ? '还没填写数据空间：请到「设置 → 云端」完成连接 🔑' : '还没填写访问密钥：请到「设置 → 云端」完成连接 🔑');
   return true;
 };
 const auth = (token) => ({ 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });

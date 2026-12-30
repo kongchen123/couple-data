@@ -38,12 +38,12 @@ function cloudFields() {
   };
 }
 function validateCloudFields(f) {
-  if (f.rawRepo && (!f.owner || !f.repo)) return { field: 'repoInput', msg: '数据仓库格式不对：请填 owner/repo（例如 kongchen123/couple-data-private）或 GitHub 仓库链接' };
-  if (!f.owner || !f.repo) return { field: 'repoInput', msg: '请填写数据仓库（owner/repo）' };
+  if (f.rawRepo && (!f.owner || !f.repo)) return { field: 'repoInput', msg: '数据空间地址格式不对：请填 owner/repo（例如 kongchen123/couple-data-private）或 GitHub 链接' };
+  if (!f.owner || !f.repo) return { field: 'repoInput', msg: '请填写数据空间地址（owner/repo）' };
   if (!/^[A-Za-z0-9_.-]+$/.test(f.owner) || !/^[A-Za-z0-9_.-]+$/.test(f.repo)) return { field: 'repoInput', msg: '用户名/仓库名只能包含字母、数字、. _ -' };
   if (f.branch && !/^[A-Za-z0-9_./-]+$/.test(f.branch)) return { field: 'repoBranch', msg: '分支名只能包含字母、数字、. _ - /' };
-  if (!f.token) return { field: 'ghTokenIpt', msg: '还需要 GitHub Token：展开「怎么创建 Token」查看步骤' };
-  if (!/^(github_pat_|ghp_)/.test(f.token)) return { field: 'ghTokenIpt', msg: 'Token 格式不对：应以 github_pat_ 开头（或旧版 ghp_）' };
+  if (!f.token) return { field: 'ghTokenIpt', msg: '还需要访问密钥：展开「怎么获取访问密钥」查看步骤' };
+  if (!/^(github_pat_|ghp_)/.test(f.token)) return { field: 'ghTokenIpt', msg: '访问密钥格式不对：应以 github_pat_ 开头（或旧版 ghp_）' };
   return null;
 }
 function loadSavedPrecheck(slug) {
@@ -83,9 +83,9 @@ async function precheckCloud(f, onStep) {
     return res;
   }
   if (rr.status === 401) {
-    step('token', 'fail', 'Token 无效（401）');
-    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无效（401）：可能已过期、被撤销或粘贴不完整';
-    res.blocks.push('Token 无效（401）：可能已过期、被撤销或粘贴不完整，请到 GitHub 重新生成后粘贴');
+    step('token', 'fail', '访问密钥无效（401）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = '访问密钥无效（401）：可能已过期、被撤销或粘贴不完整';
+    res.blocks.push('访问密钥无效（401）：可能已过期、被撤销或粘贴不完整，请到 GitHub 重新获取后粘贴');
     return res;
   }
   if (rr.status === 403 && rr.rateLimited) {
@@ -93,22 +93,22 @@ async function precheckCloud(f, onStep) {
     res.blocks.push('GitHub API 请求被限流（403），请稍后重试（配置未改动）');
     return res;
   }
-  step('token', 'ok', 'Token 已通过 GitHub 鉴权');
+  step('token', 'ok', '访问密钥已通过 GitHub 验证');
   if (rr.status === 404) {
-    step('repo', 'fail', '仓库不存在或 Token 无权访问（404）');
-    res.field = 'repoInput'; res.fieldMsg = '仓库不存在或 Token 无权访问（404）：确认 owner/repo 拼写';
-    res.blocks.push('找不到仓库 ' + f.owner + '/' + f.repo + '：确认拼写，并确认 Token 的 Repository access 已选中该仓库');
+    step('repo', 'fail', '数据空间不存在，或访问密钥无权访问（404）');
+    res.field = 'repoInput'; res.fieldMsg = '数据空间不存在，或访问密钥无权访问（404）：确认 owner/repo 拼写';
+    res.blocks.push('找不到数据空间 ' + f.owner + '/' + f.repo + '：确认拼写，并确认访问密钥的 Repository access 已选中该仓库');
     return res;
   }
   if (rr.status === 403) {
-    step('repo', 'fail', '无权访问仓库（403）');
-    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无权访问该仓库（403）：检查 Repository access 是否勾选此仓库';
-    res.blocks.push('Token 无权访问仓库（403）：请在 Token 设置里选中该仓库，并授予 Contents 读写权限');
+    step('repo', 'fail', '无权访问这个数据空间（403）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = '访问密钥无权访问这个数据空间（403）：检查 Repository access 是否勾选此仓库';
+    res.blocks.push('访问密钥无权访问这个数据空间（403）：请在密钥设置里选中该仓库，并授予 Contents 读写权限');
     return res;
   }
   if (!rr.ok) {
-    step('repo', 'fail', '仓库访问失败（HTTP ' + rr.status + '）');
-    res.blocks.push('仓库访问失败（HTTP ' + rr.status + '）：请稍后重试');
+    step('repo', 'fail', '访问数据空间失败（HTTP ' + rr.status + '）');
+    res.blocks.push('访问数据空间失败（HTTP ' + rr.status + '）：请稍后重试');
     return res;
   }
   const info = rr.body || {};
@@ -119,14 +119,14 @@ async function precheckCloud(f, onStep) {
     defaultBranch: info.default_branch || 'main',
   };
   res.defaultBranch = res.repoInfo.defaultBranch;
-  step('repo', 'ok', '仓库可访问：' + res.repoInfo.fullName + (res.repoInfo.isPrivate ? '（私有）' : '（公开）'));
+  step('repo', 'ok', '数据空间可访问：' + res.repoInfo.fullName + (res.repoInfo.isPrivate ? '（私有）' : '（公开）'));
   if (info.permissions && perm.push === false) {
-    res.warnings.push('仓库信息显示当前 Token 可能没有写入权限；若上传失败，请把 Contents 设为 Read and write');
-    step('perm', 'warn', '写权限：仓库信息显示不可写（若上传 403 请检查 Contents 读写）');
+    res.warnings.push('数据空间显示当前访问密钥可能没有写入权限；若上传失败，请把 Contents 设为 Read and write');
+    step('perm', 'warn', '写权限：显示可能不可写（若上传 403 请检查 Contents 读写）');
   } else if (info.permissions && (perm.push || perm.admin || perm.maintain)) {
     step('perm', 'ok', '写权限：可写入（Contents 读写）');
   } else {
-    step('perm', 'ok', '写权限：将由实际拉取/上传验证（需 Contents 读写权限）');
+    step('perm', 'ok', '写权限：稍后实际读写时会验证（需 Contents 读写权限）');
   }
   // ② 分支是否存在（留空 = 默认分支）
   if (f.branch) {
@@ -145,9 +145,9 @@ async function precheckCloud(f, onStep) {
       return res;
     }
     if (br.status === 401) {
-      step('branch', 'fail', 'Token 无效（401）');
-      res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无效（401）：检查分支时被拒绝';
-      res.blocks.push('检查分支时 Token 被拒绝（401），请重新生成 Token');
+      step('branch', 'fail', '访问密钥无效（401）');
+      res.field = 'ghTokenIpt'; res.fieldMsg = '访问密钥无效（401）：检查分支时被拒绝';
+      res.blocks.push('检查分支时访问密钥被拒绝（401），请重新获取访问密钥');
       return res;
     }
     if (!br.ok) {
@@ -170,20 +170,20 @@ async function precheckCloud(f, onStep) {
     return res;
   }
   if (cr.status === 401) {
-    step('file', 'fail', 'Token 无效（401）');
-    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 无效（401）：读取云端数据时被拒绝';
-    res.blocks.push('读取仓库目录时 Token 被拒绝（401），请重新生成 Token');
+    step('file', 'fail', '访问密钥无效（401）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = '访问密钥无效（401）：读取云端数据时被拒绝';
+    res.blocks.push('读取云端目录时访问密钥被拒绝（401），请重新获取访问密钥');
     return res;
   }
   if (cr.status === 403) {
-    step('file', 'fail', 'Contents 权限不足（403）');
-    res.field = 'ghTokenIpt'; res.fieldMsg = 'Token 缺少 Contents 读取权限（403）：请设为 Read and write';
-    res.blocks.push('Token 没有读取仓库 Contents 的权限（403）：请在 Token 的 Repository permissions 中把 Contents 设为 Read and write');
+    step('file', 'fail', '权限不足（403）');
+    res.field = 'ghTokenIpt'; res.fieldMsg = '访问密钥缺少读取权限（403）：请把 Contents 设为 Read and write';
+    res.blocks.push('访问密钥没有读取云端内容的权限（403）：请在密钥的 Repository permissions 中把 Contents 设为 Read and write');
     return res;
   }
   if (cr.status === 404) {
     res.cloudFile = false;
-    step('file', 'ok', '云端数据：还没有 couple-data.json（首次上传会创建）');
+    step('file', 'ok', '云端数据：还没有备份（首次上传时会自动创建）');
   } else if (!cr.ok) {
     step('file', 'fail', '读取云端目录失败（HTTP ' + cr.status + '）');
     res.blocks.push('读取云端目录失败（HTTP ' + cr.status + '）：请稍后重试');
@@ -192,7 +192,7 @@ async function precheckCloud(f, onStep) {
     const arr = Array.isArray(cr.body) ? cr.body : [];
     const has = arr.some((x) => x && x.name === 'couple-data.json');
     res.cloudFile = has;
-    step('file', 'ok', has ? '云端数据：已有 couple-data.json（可拉取合并）' : '云端数据：还没有 couple-data.json（首次上传会创建）');
+    step('file', 'ok', has ? '云端数据：已有备份（可以取回合并）' : '云端数据：还没有备份（首次上传时会自动创建）');
   }
   const sum = scopeSummaryOf(f);
   step('space', 'ok', '本机数据空间：' + sum.label + (sum.hasCache ? '（已缓存 ' + sum.total + ' 条）' : '（全新空间，暂无缓存）'));
@@ -200,7 +200,7 @@ async function precheckCloud(f, onStep) {
   notify();
   return res;
 }
-// 「保存并预检」：预检不通过不写配置；通过后同空间直接保存，跨空间弹出切换确认
+// 「保存并检查」：联网检查不通过不写设置；通过后同空间直接保存，跨空间弹出切换确认
 async function saveCloudConfig() {
   if (cloudBusy) return;
   const old = ghCfg();
@@ -216,18 +216,18 @@ async function saveCloudConfig() {
   let res;
   try { res = await precheckCloud(f, (steps) => renderCloudProgress(steps, false)); }
   catch (e) {
-    res = { at: Date.now(), ok: false, slug: scopeSlugOf(f), label: scopeLabelOf(f), steps: [], blocks: ['预检失败：' + ((e && e.message) || e)], warnings: [], network: true };
+    res = { at: Date.now(), ok: false, slug: scopeSlugOf(f), label: scopeLabelOf(f), steps: [], blocks: ['检查失败：' + ((e && e.message) || e)], warnings: [], network: true };
   }
   cloudBusy = false;
   setCloudSaveBusy(false);
   renderCloudProgress((res && res.steps) || [], true);
   savePrecheck(res);
   renderCloudState();
-  if (res.network) { setCloudFieldError('', ''); setCloudError(((res.blocks && res.blocks[0]) || '网络异常，预检未完成')); return; }
+  if (res.network) { setCloudFieldError('', ''); setCloudError(((res.blocks && res.blocks[0]) || '网络异常，检查没完成')); return; }
   if (!res.ok) {
     const msg = (res.blocks && res.blocks[0]) || '请检查后重试';
     setCloudFieldError(res.field || '', res.fieldMsg || '');
-    setCloudError('预检未通过：' + msg);
+    setCloudError('检查没通过：' + msg);
     return;
   }
   setCloudFieldError('', '');
@@ -246,7 +246,7 @@ function applyCloudConfig(f, res) {
     try { pushAuthFail = false; syncFails = 0; } catch (e) {}
     if (S.syncError) { S.syncError = ''; persist(); }
     renderSyncState();
-    toast('✅ 预检通过，配置已保存', 3200);
+    toast('✅ 检查通过，设置已保存', 3200);
     // 保存后自动尝试一次同步（推送待上传改动或拉取云端）
     setTimeout(() => { try { syncNow().catch(() => {}); } catch (e) {} }, 200);
     return;
@@ -261,14 +261,14 @@ function openSpaceSwitch(old, f, res) {
   const lines = [
     '原空间：' + cur.label + (cur.hasCache ? '（本机已缓存 ' + cur.total + ' 条）' : '（本机暂无缓存）'),
     '新空间：' + tgt.label + (tgt.hasCache ? '（本机已有 ' + tgt.total + ' 条缓存）' : '（本机暂无缓存）'),
-    '新仓库云端：' + (res.cloudFile ? '已有 couple-data.json（可合并/拉取）' : '还没有数据文件（首次上传会创建）'),
-    '两个空间在「本机」和「云端」各自独立：旧仓库的数据不会上传到新仓库，也不会被删除；之后重新填回旧仓库即可切回。',
+    '新空间云端：' + (res.cloudFile ? '已有备份（可合并取回）' : '还没有备份（首次上传时会自动创建）'),
+    '两个空间在「本机」和「云端」各自独立：旧空间的数据不会上传到新空间，也不会被删除；之后重新填回旧空间即可切回。',
   ];
   const body = $('swBody');
   if (body) body.innerHTML = lines.map((t) => `<div class="sw-line">${esc(t)}</div>`).join('');
   const btnUse = $('swUseTarget'), btnCopy = $('swCopyData');
   const canCopy = !!(cur.hasCache && cur.total > 0);
-  if (btnUse) btnUse.textContent = '使用新空间数据' + (tgt.hasCache ? '（本机缓存 ' + tgt.total + ' 条）' : (res.cloudFile ? '（从云端拉取）' : '（从空白开始）'));
+  if (btnUse) btnUse.textContent = '使用新空间数据' + (tgt.hasCache ? '（本机缓存 ' + tgt.total + ' 条）' : (res.cloudFile ? '（从云端取回）' : '（从空白开始）'));
   if (btnCopy) {
     btnCopy.style.display = canCopy ? '' : 'none';
     btnCopy.textContent = canCopy ? '带上当前 ' + cur.total + ' 条数据并合并上传' : '';
@@ -328,7 +328,7 @@ function renderSnapshots() {
 function restoreSnapshot(i) {
   const snap = snapshotList()[i];
   if (!snap || !snap.payload) { toast('快照不存在'); return; }
-  askConfirm('恢复「' + (snap.label || '自动备份') + '」（' + fmtTimeShort(snap.at) + '）？\n\n备份内容：' + (snapCounts(snap.payload) || '—') + '\n\n恢复按条目 id 合并：两边都有时保留更新时间较新的那条，不会覆盖云端更新的数据。恢复前会自动再留一份当前快照。', () => {
+  askConfirm('恢复「' + (snap.label || '自动备份') + '」（' + fmtTimeShort(snap.at) + '）？\n\n备份内容：' + (snapCounts(snap.payload) || '—') + '\n\n恢复时按每条记录合并：两边都有时保留更新时间较新的那条，不会覆盖云端更新的数据。恢复前会自动再留一份当前快照。', () => {
     try {
       takeSnapshot('恢复前');
       const changed = importData(snap.payload);
@@ -340,24 +340,24 @@ function restoreSnapshot(i) {
 function askClearLocalData() {
   const c = ghCfg();
   if (!cloudReady()) {
-    toast('还没完成云端同步配置：没有可重新拉取的云端数据。仅清空本机请先填好仓库与 Token 并预检通过', 5200);
+    toast('还没连上云端：没有可取回的云端数据。仅清空本机请先填好云端连接并检查通过', 5200);
     return;
   }
   const sum = scopeSummaryOf(c);
-  askConfirm('清空当前数据空间的本机缓存，然后重新从云端拉取？\n\n空间：' + scopeLabelOf(c) + '\n将清空本机 ' + sum.total + ' 条记录、草稿、红点标记与同步状态。\n云端数据不会被删除；清空前的快照会保留，可在「自动快照」里恢复。\n\n如果断网或拉取失败，本机将暂时显示为空数据。', () => {
+  askConfirm('清空这台设备上的记录，再从云端重新取回？\n\n空间：' + scopeLabelOf(c) + '\n会清空这台设备上的 ' + sum.total + ' 条记录、草稿、红点提示和更新状态。\n云端数据不会被删除；清空前的快照会保留，可在「自动快照」里恢复。\n\n如果断网或取回失败，这台设备将暂时显示为空数据。', () => {
     try { takeSnapshot('清空本机前'); } catch (e) {}
     clearScopeLocalKeys();
-    try { sessionStorage.setItem('coupleSpaceFlash', '本机数据已清空，正在重新从云端拉取…'); } catch (e) {}
+    try { sessionStorage.setItem('coupleSpaceFlash', '本机数据已清空，正在重新从云端取回…'); } catch (e) {}
     location.reload();
-  }, '清空并重拉');
+  }, '清空并重新取回');
 }
 function askClearCloudConfig() {
   const c = ghCfg();
-  if (!c.owner && !c.repo && !c.token) { toast('当前本机还没有保存数据仓库与 Token 配置'); return; }
-  askConfirm('清空本机保存的仓库与 Token 配置？\n\n不会删除任何云端数据；各数据空间的本机缓存与快照也都保留（重新填回同一个仓库即可看到）。\n清空后本机回到「未绑定仓库」状态，需要重新填写配置才能同步。', () => {
+  if (!c.owner && !c.repo && !c.token) { toast('这台设备还没有保存云端连接设置'); return; }
+  askConfirm('清空这台设备保存的云端连接设置？\n\n不会删除任何云端数据；各个数据空间的本地记录与快照都会保留（重新填回同一个空间就能看到）。\n清空后这台设备回到「未连接云端」状态，需要重新填写才能更新。', () => {
     try { takeSnapshot('清空配置前'); } catch (e) {}
     try { localStorage.removeItem(GH_KEY); localStorage.removeItem(CLOUD_PRECHECK_KEY); } catch (e) {}
-    try { sessionStorage.setItem('coupleSpaceFlash', '已清空仓库与 Token 配置'); } catch (e) {}
+    try { sessionStorage.setItem('coupleSpaceFlash', '已清空云端连接设置'); } catch (e) {}
     location.reload();
   }, '清空配置');
 }
@@ -369,16 +369,16 @@ function renderSyncSummary() {
   let cls = 'ok', text = '本机数据就绪';
   if (!cloudReady()) {
     if (!c.owner || !c.repo) { cls = 'off'; text = '还没连接云端 · 点这里完成连接'; }
-    else { cls = 'off'; text = '还缺 Token · 点这里补全'; }
+    else { cls = 'off'; text = '还缺访问密钥 · 点这里补全'; }
   }
-  else if (S.syncError) { cls = 'err'; text = '同步异常 · ' + S.syncError; }
-  else if (meta.pullState === 'error') { cls = 'err'; text = '离线 · 正在用本机数据，联网后点这里同步'; }
-  else if (meta.pendingPush) { cls = 'warn'; text = '有本机改动待上传 · 点这里同步'; }
-  else if (meta.pullState === 'pulling') { cls = 'busy'; text = '正在拉取云端…'; }
-  // 顶部「已同步」时间固定用「最近拉取云端」，与「设置 → 数据」里的同名行保持完全一致
-  else if (meta.lastPullAt) { cls = 'ok'; text = '已同步 · ' + fmtTimeShort(meta.lastPullAt) + ' · 点这里管理'; }
-  else if (S.lastSyncAt) { cls = 'ok'; text = '已上传 · ' + fmtTimeShort(S.lastSyncAt) + ' · 等待拉取'; }
-  else { cls = 'ok'; text = '已连接，等待首次同步 · 点这里开始'; }
+  else if (S.syncError) { cls = 'err'; text = '更新出了问题 · ' + S.syncError; }
+  else if (meta.pullState === 'error') { cls = 'err'; text = '暂时离线 · 正在用本机数据，联网后点这里更新'; }
+  else if (meta.pendingPush) { cls = 'warn'; text = '有本机改动还没传上去 · 点这里更新'; }
+  else if (meta.pullState === 'pulling') { cls = 'busy'; text = '正在从云端取回…'; }
+  // 顶部「已更新」时间固定用「最近从云端取回」，与「设置 → 数据」里的同名行保持完全一致
+  else if (meta.lastPullAt) { cls = 'ok'; text = '已更新 · ' + fmtTimeShort(meta.lastPullAt) + ' · 点这里管理'; }
+  else if (S.lastSyncAt) { cls = 'ok'; text = '已上传 · ' + fmtTimeShort(S.lastSyncAt) + ' · 还没从云端取回'; }
+  else { cls = 'ok'; text = '已连接，等待首次更新 · 点这里开始'; }
   box.className = 'sync-summary ' + cls;
   if (dot) dot.className = 'ss-dot ' + cls;
   txt.textContent = text;
@@ -489,9 +489,9 @@ function renderCloudState() {
   if (list) {
     if (!ready) {
       const rows = [
-        { state: c.owner && c.repo ? 'ok' : 'todo', label: '数据仓库：' + (c.owner && c.repo ? scopeLabelOf(c) : '还没连接') },
-        { state: c.token ? 'ok' : 'todo', label: 'GitHub Token：' + (c.token ? '已保存在本机' : '还没填写') },
-        { state: 'todo', label: '点「连接云端」：联网预检通过后保存' },
+        { state: c.owner && c.repo ? 'ok' : 'todo', label: '数据空间：' + (c.owner && c.repo ? scopeLabelOf(c) : '还没连接') },
+        { state: c.token ? 'ok' : 'todo', label: '访问密钥：' + (c.token ? '已保存在本机' : '还没填写') },
+        { state: 'todo', label: '点「连接云端」：联网检查通过后保存' },
       ];
       const ico = { ok: '✓', fail: '✕', warn: '!', busy: '…', todo: '○' };
       setHTML(list, rows.map((r) => `<div class="cloud-step ${esc(r.state)}"><span class="cs-ico">${ico[r.state] || '○'}</span><span class="cs-txt">${esc(r.label)}</span></div>`).join(''));
@@ -504,8 +504,8 @@ function renderCloudState() {
       btns.push('<button class="btn small" onclick="openCloudSheet()">' + (incomplete ? '继续连接' : '连接云端') + '</button>');
       btns.push('<button class="btn small ghost" onclick="openImportPair()">导入配对码</button>');
     } else {
-      btns.push('<button class="btn small" onclick="syncNow()">立即同步</button>');
-      btns.push('<button class="btn small ghost" onclick="openCloudSheet()">修改配置</button>');
+      btns.push('<button class="btn small" onclick="syncNow()">立即更新</button>');
+      btns.push('<button class="btn small ghost" onclick="openCloudSheet()">修改连接</button>');
       btns.push('<button class="btn small ghost" onclick="openPairSheet()">配对给 TA</button>');
     }
     setHTML(actions, btns.join(''));
@@ -525,7 +525,7 @@ function updateDangerActions() {
   const ready = cloudReady();
   const local = $('clearLocalBtn'), hint = $('clearLocalHint'), cfgBtn = $('clearCfgBtn');
   if (local) local.disabled = !ready;
-  if (hint) hint.textContent = ready ? '' : '未连接云端时不能「清空本机数据并重拉」：没有可拉取的云端数据，请先连接云端。';
+  if (hint) hint.textContent = ready ? '' : '未连接云端时不能「清空本机并从云端重新取回」：没有可取回的云端数据，请先连接云端。';
   if (cfgBtn) cfgBtn.disabled = !(c.owner || c.repo || c.token);
 }
 /* ---- 外观主题：跟随系统 / 浅色 / 深色（仅本机，即时生效） ---- */
@@ -680,17 +680,17 @@ function updateCloudFormHints() {
   const p = parseRepoRef(raw);
   const hint = $('repoInputHint');
   if (hint) {
-    if (!raw) hint.textContent = '私有仓库地址：owner/repo，可直接粘贴仓库链接';
-    else if (!p) hint.textContent = '格式不对：请填 owner/repo 或 GitHub 仓库链接';
+    if (!raw) hint.textContent = '数据空间地址：owner/repo，可直接粘贴链接';
+    else if (!p) hint.textContent = '格式不对：请填 owner/repo 或 GitHub 链接';
     else { hint.textContent = '将连接：' + p.owner + '/' + p.repo; hint.classList.remove('err'); }
     if (raw && !p) hint.classList.add('err'); else hint.classList.remove('err');
   }
   const ti = $('ghTokenIpt');
   const tv = ti ? ti.value.replace(/\s+/g, '') : '';
-  if (ti) ti.placeholder = c.token ? '已保存 Token（留空沿用；粘贴新的可更换）' : '粘贴 GitHub Token（github_pat_ 开头）';
+  if (ti) ti.placeholder = c.token ? '已保存访问密钥（留空沿用；粘贴新的可更换）' : '粘贴访问密钥（github_pat_ 开头）';
   const fp = $('ghTokenFp');
-  if (fp) fp.textContent = tv ? '待保存：' + tokenFp(tv) : (c.token ? '本机已存：' + tokenFp(c.token) + '（留空沿用）' : '本机尚未保存 Token');
-  const br = $('repoBranch'); if (br) br.placeholder = c.branch || '留空 = 仓库默认分支（一般是 main）';
+  if (fp) fp.textContent = tv ? '待保存：' + tokenFp(tv) : (c.token ? '本机已存：' + tokenFp(c.token) + '（留空沿用）' : '本机尚未保存访问密钥');
+  const br = $('repoBranch'); if (br) br.placeholder = c.branch || '留空 = 默认分支（一般是 main）';
 }
 function setCloudError(msg) {
   const el = $('cloudError'); if (!el) return;
@@ -710,10 +710,10 @@ function setCloudFieldError(field, msg) {
 function setCloudSaveBusy(busy) {
   const btn = $('cloudSaveBtn'); if (!btn) return;
   btn.disabled = !!busy;
-  btn.textContent = busy ? '正在联网预检…' : '保存并预检';
-  if (busy) toast('正在联网预检 GitHub 配置…');
+  btn.textContent = busy ? '正在联网检查…' : '保存并检查';
+  if (busy) toast('正在联网检查云端设置…');
 }
-const CLOUD_STEP_PLAN = [['token', 'Token 鉴权'], ['repo', '仓库访问'], ['perm', '写权限'], ['branch', '分支检查'], ['file', '云端数据文件'], ['space', '本机数据空间']];
+const CLOUD_STEP_PLAN = [['token', '访问密钥'], ['repo', '数据空间'], ['perm', '写权限'], ['branch', '分支检查'], ['file', '云端数据'], ['space', '本机数据空间']];
 function renderCloudProgress(steps, done) {
   const box = $('cloudProgress'); if (!box) return;
   const ico = { ok: '✓', fail: '✕', warn: '!', busy: '…', todo: '○' };
@@ -779,7 +779,7 @@ async function copyPairCode() {
   try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(ta.value); ok = true; } } catch (e) {}
   if (!ok) { try { ok = document.execCommand('copy'); } catch (e) {} }
   if (btn) btn.textContent = ok ? '已复制 ✓' : '复制失败，请长按上方内容手动复制';
-  toast(ok ? '配对码已复制（含 Token，请只发给 TA）' : '复制失败，请长按上方内容手动复制', 4200);
+  toast(ok ? '配对码已复制（含访问密钥，请只发给 TA）' : '复制失败，请长按上方内容手动复制', 4200);
 }
 function openImportPair() {
   const ta = $('pairImportInput'); if (ta) ta.value = '';
@@ -807,7 +807,7 @@ function importPairCode() {
   closeImportPair();
   cloudDraft = { repo: f.owner + '/' + f.repo, branch: f.branch || '', token: f.token };
   openCloudSheet();
-  setCloudError('已填入配对信息，请点「保存并预检」确认后才会生效。');
+  setCloudError('已填入配对信息，请点「保存并检查」确认后才会生效。');
 }
 ['repoInput', 'repoBranch', 'ghTokenIpt'].forEach((id) => {
   const el = $(id); if (!el) return;
@@ -855,10 +855,10 @@ function refreshCacheUI() {
   if (!st) return;
   let text = '本地数据已就绪';
   let cls = 'ok';
-  if (meta.pullState === 'pulling') { text = '正在拉取云端最新的…'; cls = 'busy'; }
+  if (meta.pullState === 'pulling') { text = '正在从云端取回最新的…'; cls = 'busy'; }
   else if (meta.pullState === 'error') { text = '离线，正在使用本地数据'; cls = 'warn'; }
   else if (meta.pendingPush) { text = '有本机改动待上传'; cls = 'warn'; }
-  else if (meta.pullState === 'ok') { text = '已同步到最新'; cls = 'ok'; }
+  else if (meta.pullState === 'ok') { text = '已更新到最新'; cls = 'ok'; }
   st.textContent = text;
   st.className = 'cache-badge ' + cls;
 }
@@ -877,8 +877,8 @@ function addDay() {
 }
 const removeDay = (id) => quickDel('customDays', id);
 async function pullGh() {
-  if (!cloudReady()) { toast('请先完成云端同步配置（仓库 + Token）'); return; }
-  toast('拉取中…');
+  if (!cloudReady()) { toast('请先连接云端（数据空间 + 访问密钥）'); return; }
+  toast('正在从云端取回…');
   // 先推本机待上传的改动：否则带着 pendingPush 去拉，基线不会推进（见 syncNotifyBaseline），
   // 对方的改动会残留成本机「未上报的新增」，下次提交时误报给对方
   if (meta.pendingPush) {
@@ -886,13 +886,13 @@ async function pullGh() {
     if (!ok) { toast('本机还有改动没上传成功，先检查网络 ⚠'); return; }
   }
   const r = await pullLatest({ silent: false });
-  if (r.ok && r.empty) toast('远端还没有数据，先上传吧');
+  if (r.ok && r.empty) toast('云端还没有数据，先传上去吧');
   renderSnapshots();
 }
 async function pushGh() {
-  if (!cloudReady()) { toast('请先完成云端同步配置（仓库 + Token）'); return; }
+  if (!cloudReady()) { toast('请先连接云端（数据空间 + 访问密钥）'); return; }
   toast('上传中…');
   clearTimeout(syncTimer);
   const ok = await flushPush();
-  toast(ok ? '上传成功，已同步到 GitHub ☁️' : '上传失败，请检查网络或配置 ❌');
+  toast(ok ? '上传成功，已存到云端 ☁️' : '上传失败，请检查网络或配置 ❌');
 }

@@ -463,10 +463,10 @@ function renderSyncState() {
     // 顶部状态条 + 云端清单已经说清「未连接/缺 Token」；这里只放完整错误原因与处理建议，不重复正常或未配置状态
     if (cloudReady() && S.syncError) {
       err = true;
-      const hint = S.syncError.indexOf('Token') >= 0 ? ' —— 点「修改配置」重新粘贴 Token 并预检'
-        : (S.syncError.indexOf('权限') >= 0 ? ' —— 确认 Token 对该仓库的 Contents 有读写权限（Repository permissions → Contents: Read and write）'
-        : ' —— 点「立即同步」可手动重试');
-      msg = '同步异常：' + S.syncError + hint;
+      const hint = S.syncError.indexOf('Token') >= 0 ? ' —— 点「修改连接」重新粘贴访问密钥并检查'
+        : (S.syncError.indexOf('权限') >= 0 ? ' —— 确认访问密钥对该数据空间的 Contents 有读写权限（Repository permissions → Contents: Read and write）'
+        : ' —— 点「立即更新」可手动重试');
+      msg = '更新出了问题：' + S.syncError + hint;
     }
     el.hidden = !msg;
     el.textContent = msg;
@@ -485,7 +485,7 @@ function dismissSyncBar() {
 function renderSyncBar() {
   const bar = $('syncBar'); if (!bar) return;
   const txt = $('syncBarTxt'), act = $('syncBarAct');
-  let show = false, err = false, msg = '', label = '立即同步';
+  let show = false, err = false, msg = '', label = '立即更新';
   if (cloudReady()) {
     if (meta.pendingPush) { show = true; msg = '有改动待上传'; }
     else if (S.syncError) {
@@ -493,7 +493,7 @@ function renderSyncBar() {
       // 横幅只给一句话概括 + 动作，完整原因放在「设置 → 数据与备份」里，
       // 避免同一条错误在页头和设置页各显示一遍（更不会撑满整条横幅）
       const auth = S.syncError.indexOf('Token') >= 0;
-      msg = auth ? '云端鉴权失败，同步已暂停' : '上次同步失败';
+      msg = auth ? '云端访问失败，更新已暂停' : '上次更新失败';
       label = auth ? '去设置' : '重试';
     }
     else if (navigator.onLine === false) { show = true; msg = '当前离线，正在使用本机数据'; label = '知道了'; }
@@ -513,8 +513,8 @@ function renderSyncBar() {
   act.onclick = label === '去设置' ? () => { if (typeof openSettingsTab === 'function') openSettingsTab('cloud'); else go('settings', null, 'l'); } : (label === '知道了' ? () => dismissSyncBar() : () => syncNow());
 }
 async function syncNow() {
-  if (!cloudReady()) { toast('先到「设置 → 云端同步」完成仓库与 Token 配置 🔑'); if (typeof openSettingsTab === 'function') openSettingsTab('cloud'); else go('settings', null, 'l'); return; }
-  if (syncing || pulling) { toast('正在同步，稍等一下…'); return; }
+  if (!cloudReady()) { toast('先到「设置 → 云端」连接数据空间与访问密钥 🔑'); if (typeof openSettingsTab === 'function') openSettingsTab('cloud'); else go('settings', null, 'l'); return; }
+  if (syncing || pulling) { toast('正在更新，稍等一下…'); return; }
   if (meta.pendingPush) { const ok = await flushPush(); if (!ok) { renderSyncBar(); return; } }
   const r = await pullLatest({ silent: false });
   renderSyncBar();
@@ -528,7 +528,7 @@ function setupNotifyDone() {
 // 初始化清单第 3 步：按环境选择直接开启，或打开通知分区查看指引
 function startNotifySetup() {
   if (!cloudReady()) {
-    toast('先完成第 2 步：连接 GitHub 同步，才能开启通知 🔔');
+    toast('先完成第 2 步：连接云端，才能开启通知 🔔');
     startCloudSetup();
     return;
   }
