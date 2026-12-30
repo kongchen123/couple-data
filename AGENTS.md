@@ -32,7 +32,7 @@
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | `index.html` | ~830 | HTML（13 个 section + 弹层）；样式外置 `styles.css`；head 里 21 个 `<script defer>`（顺序见 §2） |
-| `styles.css` | ~1555 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `html[data-theme="dark"]`；经典=默认，`html[data-skin="glass"]` 玻璃皮肤（浅/深）追加在文件末尾） |
+| `styles.css` | ~1678 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `html[data-theme="dark"]`；经典=默认，`html[data-skin="glass"]` 玻璃皮肤（浅/深）追加在文件末尾：光斑漂移、噪点、卡片磨砂+顶部高光线、悬浮胶囊底栏+滑动 pill、焦点双环、`prefers-reduced-transparency`/无 `backdrop-filter` 降级、View Transitions、hero 扫光） |
 | `schema.js` | 91 | **数据契约（最先加载）**：`LIST_FIELDS` / `defaultData` / `migrate` / `validate` |
 | `lunar.js` | 213 | 农历工具库（阻塞加载，数据层依赖） |
 | `js/core.js` | 758 | 数据层（`S`/`persist`/localStorage/无思镜像）、日期面板、弹层栈、GitHub API、红点 |
@@ -50,7 +50,7 @@
 | `js/voice.js` | 529 | 语音留言（录制/播放/精选/转文字） |
 | `js/workouts.js` | 151 | 运动记录（情侣打卡） |
 | `period.js` | 386 | 经期记录 & 预测（启动期被渲染依赖，阻塞加载） |
-| `js/settings.js` | ~660 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 + 主题（`applyThemeChoice`/`setTheme`/`renderThemeRow`）+ 换肤（`SKIN_KEY`=`coupleSkin`、`skinChoice`/`applySkinChoice`/`setSkin`/`renderSkinRow`）+ 动效档位 |
+| `js/settings.js` | ~660 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 + 主题（`applyThemeChoice`/`setTheme`/`renderThemeRow`）+ 换肤（`SKIN_KEY`=`coupleSkin`、`skinChoice`/`applySkinChoice`/`setSkin`/`renderSkinRow`、`runViewTransition` 包裹皮肤/主题切换）+ 动效档位 |
 | `js/push.js` | 476 | Web Push（VAPID/订阅/自愈） |
 | `js/routes.js` | ~490 | **PAGES 注册表** + `go()` + **按页懒渲染**（`PAGE_RENDERERS`/`dirtyPages`/`renderPageIfDirty`）+ `renderAll()`（只渲染当前页）+ 软考加载 + 滚动记忆 + 下拉刷新 + 左右滑 + **末尾启动段** |
 | `js/keyboard.js` | 72 | 键盘避让（visualViewport → `--kb`） |
@@ -68,7 +68,7 @@
 - 顺序：`schema → lunar → js/core → js/sync → js/home → js/timeline → js/interact → js/compose → js/place → js/exif → lightbox → js/tl-actions → js/summary-bin → js/wishes → js/voice → js/workouts → period → js/settings → js/push → js/routes → js/keyboard`。
 - **`js/routes.js` 末尾有启动段**（`renderAll()`、`animatePageEnter`、`boot()`）——它必须保持在前面的所有模块之后加载；`js/keyboard.js` 在其后（启动段不依赖键盘逻辑）。
 - **严格模式**：`js/core.js`/`sync.js`/`home.js`/`timeline.js`/`interact.js`/`compose.js`/`place.js`/`exif.js` 顶部有 `'use strict'`（compose.js 自 interact.js 拆出，保持严格）；其余文件非严格，**不要擅自给它们加**（行为差异：未声明变量赋值会从静默建全局变成抛错）。
-- **首屏主题/皮肤脚本**：`index.html` 头部 `<meta name="theme-color">` 后有一段内联 IIFE（在所有样式与 defer 脚本之前），读 `coupleTheme`/`coupleSkin` 设置 `html[data-theme]`/`html[data-skin]`/colorScheme/theme-color，避免切换闪烁。换肤入口在设置页「外观」（`setSkin`），只影响本机、不参与云同步；改动时同步更新 `js/settings.js` 的 `applySkinChoice`（theme-color 取值：经典 `#ffe4ec`/`#201a1d`，玻璃 `#f6eef2`/`#141117`）。
+- **首屏主题/皮肤脚本**：`index.html` 头部 `<meta name="theme-color">` 后有一段内联 IIFE（在所有样式与 defer 脚本之前），读 `coupleTheme`/`coupleSkin` 设置 `html[data-theme]`/`html[data-skin]`/colorScheme/theme-color，避免切换闪烁。换肤入口在设置页「外观」（`setSkin`），只影响本机、不参与云同步；改动时同步更新 `js/settings.js` 的 `applySkinChoice`（theme-color 取值：经典 `#ffe4ec`/`#201a1d`，玻璃 `#f6eef2`/`#141117`）。皮肤/主题切换用 `runViewTransition`（`document.startViewTransition` 存在才启用，异常回退直接切换）。玻璃的 `--skin-*` 变量（blobs/noise/tab-pill/focus-gap 等）在 `html[data-skin="glass"]` 与 `html[data-theme="dark"][data-skin="glass"]` 中定义。
 - 新增页面模块：新建 `js/xxx.js`（普通函数声明，不包 IIFE）→ 在 `index.html` 的 `<head>` script 列表按依赖位置插入（保持 `defer`）→ 同步 `sw.js` SHELL + `bump-sw.js` FILES → 跑 verify。
 - 新增列表字段：改 `schema.js` 的 `LIST_FIELDS`/`defaultData` → 写 `renderXxx` → 在 `js/sync.js` 的 `RENDERERS` 加 getter。
 
@@ -178,7 +178,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 
 | 任务 | 路径 |
 |---|---|
-| 改配色/主题/皮肤 | `styles.css` 首个 `:root`（经典变量）+ `html[data-theme="dark"]`（深色）；皮肤只在 `html[data-skin="glass"]` 选择器内追加（文件末尾，不覆盖经典默认），切换 `js/settings.js` `setSkin`/`applySkinChoice` + `index.html` 头部内联脚本（皮肤/`theme-color`）/设置页 `#skinRow` |
+| 改配色/主题/皮肤 | `styles.css` 首个 `:root`（经典变量）+ `html[data-theme="dark"]`（深色）；皮肤只在 `html[data-skin="glass"]` 选择器内追加（文件末尾，不覆盖经典默认），切换 `js/settings.js` `setSkin`/`applySkinChoice`/`runViewTransition`（View Transitions 淡入，不支持则直接切换）+ `index.html` 头部内联脚本（皮肤/`theme-color`）/设置页 `#skinRow`；玻璃的 hero 扫光由 `js/home.js` `renderHome` 添加 `.sweep`（`.hero-sheen` 在 `index.html` hero 内），光斑/噪点在 `styles.css` 末尾（`--skin-blobs`/`--skin-noise`） |
 | 加列表型字段 | `schema.js`(LIST_FIELDS/defaultData) → `renderXxx` → `js/sync.js` RENDERERS |
 | 加新页面 | HTML section → `js/routes.js` `PAGES`(title/tab/sub/fab) + `PAGE_RENDERERS` → `renderXxx` → RENDERERS → （如需）FAB |
 | 改同步逻辑 | `js/sync.js`（buildPayload/mergeList/flushPush/pullLatest） |
@@ -217,7 +217,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 14. 软考四件不在 SHELL，走 `ensureExamLoaded` 按需注入；新增按需模块同步 `EXAM_SCRIPTS` 与 bump FILES。
 15. 新增页面必须同时在 `PAGES` 和 `PAGE_RENDERERS` 注册，否则懒渲染拿不到渲染函数。
 16. 数据变化只走 `commit()`（局部渲染）或 `renderAll()`（标脏 + 渲染当前页），切页由 `go()` 的 `renderPageIfDirty` 补渲染；绕过直接改 DOM 会被脏页重渲染覆盖。
-17. 皮肤：经典皮肤必须保持默认不变——玻璃样式一律写在 `html[data-skin="glass"]` 作用域内，不要改非玻璃规则；tabbar 保留 emoji 图标（经典显示），玻璃显示 `.ico-svg` 线性图标（激活时填充、`.keep` 保持描边）；皮肤/主题/动效只存本机，不进 `S`、不走同步。
+17. 皮肤：经典皮肤必须保持默认不变——玻璃样式一律写在 `html[data-skin="glass"]` 作用域内，不要改非玻璃规则；tabbar 保留 emoji 图标（经典显示），玻璃显示 `.ico-svg` 线性图标（激活时填充、`.keep` 保持描边）；皮肤/主题/动效只存本机，不进 `S`、不走同步；玻璃只给 `.card/.hero/.tl-item` 加 `backdrop-filter`（别扩散到全部列表项，中低端机会掉帧）；背景光斑/hero 扫光必须受 `body[data-motion]` 与 `prefers-reduced-motion` 控制，`prefers-reduced-transparency`/无 `backdrop-filter` 要有实色降级（见 styles.css 末尾）。
 
 ---
 
@@ -232,7 +232,7 @@ git commit ...
 
 - verify 冒烟会检查：11 页存在、首页名字非空、时间线渲染、PAGE_TAB/SUB_PAGES/PAGE_TITLES/FAB_CFG 派生正确、`#fab` 显示、全部外部脚本已加载、console 零错误。
 - 功能层自查：新增/删除/编辑走 `commit()`；删除 5 秒撤销；照片删除进 trash；双设备并发写不覆盖；断网改动不丢、联网补传。
-- 视觉回归：CSS/模板改动前后浏览器逐元素比对。
+- 视觉回归：CSS/模板改动前后浏览器逐元素比对；玻璃皮肤用 `.verify/probe-glass2.js` 截 12 页 × 浅/深 + 经典对照（临时脚本，不提交）。
 - 懒渲染回归：`.verify/probe-lazy.js`（按需渲染、脏页标记、importData 同数据返回 false）可用于首屏/渲染相关改动。
 - **提交与推送**：用户已长期授权——凭据走本机已配置的 GitHub token（Git Credential Manager），验证通过后直接 `git commit` + `git push origin main`，**无需再向用户确认**。GitHub 偶尔连不上（`Failed to connect to github.com`），用循环重试 `git -c http.version=HTTP/1.1 push origin main` 即可。
 

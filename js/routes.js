@@ -162,10 +162,18 @@ function moveTabIndicator(btn) {
   const br = bar.getBoundingClientRect();
   const tr = target.getBoundingClientRect();
   if (!tr.width) { ind.classList.remove('on'); return; }
-  const w = Math.round(Math.min(30, Math.max(18, tr.width * 0.34)));
-  ind.style.width = w + 'px';
-  const x = Math.round(tr.left - br.left + (tr.width - w) / 2);
-  ind.style.transform = 'translateX(' + x + 'px)';
+  const glass = document.documentElement.getAttribute('data-skin') === 'glass';
+  if (glass) {
+    // 玻璃皮肤：整块胶囊滑到当前 tab 下面（宽度=按钮宽）
+    const gw = Math.round(tr.width);
+    ind.style.width = gw + 'px';
+    ind.style.transform = 'translateX(' + Math.round(tr.left - br.left - (bar.clientLeft || 0)) + 'px)';
+  } else {
+    const w = Math.round(Math.min(30, Math.max(18, tr.width * 0.34)));
+    ind.style.width = w + 'px';
+    const x = Math.round(tr.left - br.left + (tr.width - w) / 2);
+    ind.style.transform = 'translateX(' + x + 'px)';
+  }
   ind.classList.add('on');
 }
 // 旋转/分屏后 tab 宽度会变，指示条要重算（rAF 去抖，避免连续 resize 抖动）

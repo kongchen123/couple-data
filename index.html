@@ -49,7 +49,7 @@
 /* 首屏前应用主题与皮肤（避免闪烁）：theme=auto 跟随系统，skin 默认经典，glass 为可选液态玻璃 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var s=localStorage.getItem('coupleSkin');if(s!=='glass')s='classic';document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-skin',s);document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',s==='glass'?(d?'#141117':'#f6eef2'):(d?'#201a1d':'#ffe4ec'));}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-95d49958feff';</script>
+<script>window.APP_BUILD = 'v-514ee80119fc';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -107,6 +107,7 @@
   <section class="page" id="page-home">
     <div class="hero">
       <div class="glow ambient" aria-hidden="true"></div>
+      <i class="hero-sheen" aria-hidden="true"></i>
       <div class="names" id="hTitle" onclick="openWhoSettings()">我 ♥ TA</div>
       <div class="days" id="hDaysWrap" title="长按分享 · 点开修改"><span id="hDays">—</span><small>天</small></div>
       <div class="since" id="hSince" onclick="openWhoSettings()">去「设置」里填上在一起的日子吧</div>

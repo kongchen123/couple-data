@@ -555,11 +555,21 @@ function applySkinChoice(dark) {
   const meta = document.getElementById('themeColor');
   if (meta) meta.setAttribute('content', skin === 'glass' ? (dark ? '#141117' : '#f6eef2') : (dark ? '#201a1d' : '#ffe4ec'));
 }
+/* 支持 View Transitions 时给皮肤/主题切换加一层淡入；不支持（或出错）就直接切 */
+function runViewTransition(fn) {
+  if (typeof document.startViewTransition === 'function') {
+    try { document.startViewTransition(fn); return; } catch (e) {}
+  }
+  fn();
+}
 function setSkin(v) {
   if (v !== 'classic' && v !== 'glass') return;
-  try { localStorage.setItem(SKIN_KEY, v); } catch (e) {}
-  applySkinChoice();
-  renderSkinRow();
+  runViewTransition(() => {
+    try { localStorage.setItem(SKIN_KEY, v); } catch (e) {}
+    applySkinChoice();
+    renderSkinRow();
+    if (typeof moveTabIndicator === 'function') moveTabIndicator();
+  });
   toast(v === 'glass' ? '已切换为液态玻璃皮肤' : '已切换为经典皮肤');
 }
 function renderSkinRow() {
@@ -574,9 +584,11 @@ function renderSkinRow() {
 }
 function setTheme(v) {
   if (v !== 'auto' && v !== 'light' && v !== 'dark') return;
-  try { localStorage.setItem(THEME_KEY, v); } catch (e) {}
-  applyThemeChoice();
-  renderThemeRow();
+  runViewTransition(() => {
+    try { localStorage.setItem(THEME_KEY, v); } catch (e) {}
+    applyThemeChoice();
+    renderThemeRow();
+  });
   toast(v === 'auto' ? '主题已跟随系统' : (v === 'light' ? '已切换为浅色主题' : '已切换为深色主题'));
 }
 function renderThemeRow() {

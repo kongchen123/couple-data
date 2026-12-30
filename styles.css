@@ -1402,13 +1402,14 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
 
 /* ================= 换肤：液态玻璃（可选皮肤；默认经典样式完全不变） ================= */
 html[data-skin="glass"] {
-  --bg-page:
+  /* 背景光斑单独成层（body::before）：静止底 + 只动 transform 的光斑层 */
+  --skin-blobs:
     radial-gradient(560px 420px at 0% 0%, rgba(255,157,187,.55), transparent 70%),
     radial-gradient(480px 420px at 100% 18%, rgba(255,208,168,.45), transparent 70%),
     radial-gradient(560px 480px at 0% 80%, rgba(201,182,255,.45), transparent 70%),
-    radial-gradient(480px 440px at 100% 95%, rgba(168,216,255,.45), transparent 70%),
-    #f6eef2;
-  --bg-card: rgba(255,255,255,.46);
+    radial-gradient(480px 440px at 100% 95%, rgba(168,216,255,.45), transparent 70%);
+  --bg-page: #f6eef2;
+  --bg-card: rgba(255,255,255,.52);
   --bg-soft: rgba(255,255,255,.32);
   --bg-active: rgba(255,255,255,.55);
   --bg-locked: rgba(255,255,255,.28);
@@ -1421,7 +1422,7 @@ html[data-skin="glass"] {
   --hero-grad: linear-gradient(135deg, rgba(255,150,180,.84), rgba(233,64,122,.66));
   --text-main: #3f3038;
   --text-sub: #7c6672;
-  --text-faint: #9c8893;
+  --text-faint: #8a7380;
   --text-quote: #7c6672;
   --text-cal: #5f4a55;
   --border-input: rgba(255,255,255,.7);
@@ -1430,7 +1431,7 @@ html[data-skin="glass"] {
   --who-bg: rgba(239,237,255,.75);
   --who2-bg: rgba(255,238,243,.75);
   --cache-bg: rgba(243,248,242,.75);
-  --shadow-card: 0 10px 30px rgba(150,60,100,.13);
+  --shadow-card: 0 1px 2px rgba(110,40,70,.05), 0 12px 32px rgba(150,60,100,.14);
   --shadow-hero: 0 12px 30px rgba(233,64,122,.25), inset 0 1px 0 rgba(255,255,255,.65), inset 0 0 0 1px rgba(255,255,255,.45);
   --tabtrack-bg: rgba(255,255,255,.42);
   --tabtrack-shadow: 0 8px 22px rgba(150,60,100,.10);
@@ -1441,16 +1442,21 @@ html[data-skin="glass"] {
   --skin-ring: rgba(255,255,255,.62);
   --skin-hi: rgba(255,255,255,.85);
   --skin-tab-pill: rgba(233,64,122,.14);
+  --skin-btn-ghost-bg: rgba(255,255,255,.4);
+  --skin-btn-ghost-border: rgba(255,255,255,.7);
+  --skin-focus-gap: #f6eef2;
+  --skin-noise-opacity: .035;
+  --skin-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   --tabbar-h: 76px;
 }
 html[data-theme="dark"][data-skin="glass"] {
-  --bg-page:
+  --skin-blobs:
     radial-gradient(560px 420px at 0% 0%, rgba(138,47,92,.60), transparent 70%),
     radial-gradient(480px 420px at 100% 18%, rgba(138,74,42,.50), transparent 70%),
     radial-gradient(560px 480px at 0% 80%, rgba(74,47,138,.55), transparent 70%),
-    radial-gradient(480px 440px at 100% 95%, rgba(42,74,122,.55), transparent 70%),
-    #141117;
-  --bg-card: rgba(255,255,255,.075);
+    radial-gradient(480px 440px at 100% 95%, rgba(42,74,122,.55), transparent 70%);
+  --bg-page: #141117;
+  --bg-card: rgba(255,255,255,.085);
   --bg-soft: rgba(255,255,255,.05);
   --bg-active: rgba(255,255,255,.1);
   --bg-locked: rgba(255,255,255,.045);
@@ -1463,7 +1469,7 @@ html[data-theme="dark"][data-skin="glass"] {
   --hero-grad: linear-gradient(135deg, rgba(150,45,95,.75), rgba(90,25,55,.62));
   --text-main: #f4eaee;
   --text-sub: #c3aeba;
-  --text-faint: #94808d;
+  --text-faint: #a08d99;
   --text-quote: #c3aeba;
   --text-cal: #cbb6bd;
   --border-input: rgba(255,255,255,.14);
@@ -1472,7 +1478,7 @@ html[data-theme="dark"][data-skin="glass"] {
   --who-bg: rgba(255,255,255,.07);
   --who2-bg: rgba(255,143,168,.10);
   --cache-bg: rgba(255,255,255,.06);
-  --shadow-card: 0 10px 30px rgba(0,0,0,.32);
+  --shadow-card: 0 1px 2px rgba(0,0,0,.28), 0 12px 32px rgba(0,0,0,.36);
   --shadow-hero: 0 12px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.22), inset 0 0 0 1px rgba(255,255,255,.16);
   --tabtrack-bg: rgba(255,255,255,.08);
   --tabtrack-shadow: 0 8px 22px rgba(0,0,0,.3);
@@ -1483,8 +1489,40 @@ html[data-theme="dark"][data-skin="glass"] {
   --skin-ring: rgba(255,255,255,.14);
   --skin-hi: rgba(255,255,255,.16);
   --skin-tab-pill: rgba(255,143,168,.16);
+  --skin-btn-ghost-bg: rgba(255,255,255,.08);
+  --skin-btn-ghost-border: rgba(255,255,255,.18);
+  --skin-focus-gap: #141117;
+  --skin-noise-opacity: .05;
 }
-/* 卡片 / hero：半透明 + 高光描边 */
+/* 背景光斑：独立 fixed 图层只动 transform（GPU），不触发整页重排；动效档位/系统减弱动态时静止（见末尾降级块） */
+html[data-skin="glass"] body::before {
+  content: ""; position: fixed; inset: -12%; z-index: -1; pointer-events: none;
+  background: var(--skin-blobs);
+  animation: skinDrift 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes skinDrift {
+  from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+  to { transform: translate3d(1.5%, 1%, 0) scale(1.05); }
+}
+/* 细颗粒噪点：整页叠一层（不拦截点击），压住渐变断层 */
+html[data-skin="glass"]::after {
+  content: ""; position: fixed; inset: 0; z-index: 3; pointer-events: none;
+  background-image: var(--skin-noise); background-size: 180px 180px;
+  opacity: var(--skin-noise-opacity);
+}
+/* 卡片 / hero / 时间线：半透明 + 轻度磨砂 + 顶部高光线 */
+html[data-skin="glass"] .card,
+html[data-skin="glass"] .hero,
+html[data-skin="glass"] .tl-item {
+  -webkit-backdrop-filter: blur(12px) saturate(1.35);
+  backdrop-filter: blur(12px) saturate(1.35);
+}
+html[data-skin="glass"] .card,
+html[data-skin="glass"] .tl-item {
+  background-image: linear-gradient(90deg, transparent, var(--skin-hi) 22%, var(--skin-hi) 78%, transparent);
+  background-size: 100% 1px; background-repeat: no-repeat; background-position: top;
+}
 html[data-skin="glass"] .card { box-shadow: var(--shadow-card), inset 0 1px 0 var(--skin-hi); outline: 1px solid var(--skin-ring); outline-offset: -1px; }
 html[data-skin="glass"] .hero { box-shadow: var(--shadow-hero); }
 html[data-skin="glass"] .hero::after {
@@ -1528,8 +1566,7 @@ html[data-theme="dark"][data-skin="glass"] .count-item.soon-today { background: 
 /* 细碎硬编码描边/底色 */
 html[data-skin="glass"] .quote-refresh { border-color: var(--border-chip); }
 html[data-skin="glass"] .sync-summary { border-color: var(--skin-ring); }
-html[data-skin="glass"] .btn.ghost, html[data-skin="glass"] .btn.danger { background: rgba(255,255,255,.4); border-color: rgba(255,255,255,.7); box-shadow: inset 0 1px 0 var(--skin-hi); }
-html[data-theme="dark"][data-skin="glass"] .btn.ghost, html[data-theme="dark"][data-skin="glass"] .btn.danger { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); }
+html[data-skin="glass"] .btn.ghost, html[data-skin="glass"] .btn.danger { background: var(--skin-btn-ghost-bg); border-color: var(--skin-btn-ghost-border); box-shadow: inset 0 1px 0 var(--skin-hi); }
 html[data-skin="glass"] .st-tabs { box-shadow: var(--tabtrack-shadow); }
 html[data-skin="glass"] .st-tab.on { background: linear-gradient(90deg, rgba(255,143,168,.92), rgba(233,64,122,.85)); box-shadow: 0 2px 8px rgba(233,64,122,.25), inset 0 1px 0 rgba(255,255,255,.4); }
 /* 面板 / 弹层：磨砂 + 更实一点的面板底，保证文字可读 */
@@ -1564,12 +1601,78 @@ html[data-skin="glass"] nav.tabbar {
   box-shadow: var(--skin-tabbar-shadow); align-items: center; z-index: 60;
   -webkit-backdrop-filter: blur(26px) saturate(1.8); backdrop-filter: blur(26px) saturate(1.8);
 }
-html[data-skin="glass"] nav.tabbar button { height: 54px; padding: 0; gap: 2px; justify-content: center; border-radius: 18px; font-size: 10px; transition: background .2s, color .2s; }
-html[data-skin="glass"] nav.tabbar button.on { background: var(--skin-tab-pill); }
+html[data-skin="glass"] nav.tabbar button { position: relative; z-index: 1; height: 54px; padding: 0; gap: 2px; justify-content: center; border-radius: 18px; font-size: 10px; background: none; }
+html[data-skin="glass"] nav.tabbar button.on { background: none; }
 html[data-skin="glass"] nav.tabbar .ico { display: none; }
-html[data-skin="glass"] nav.tabbar .ico-svg { display: block; }
+html[data-skin="glass"] nav.tabbar .ico-svg { display: block; transition: fill .2s ease; }
 html[data-skin="glass"] nav.tabbar button.on .ico-svg { fill: currentColor; }
 html[data-skin="glass"] nav.tabbar button.on .ico-svg .keep { fill: none; }
-html[data-skin="glass"] nav.tabbar .tab-ind { display: none; }
+html[data-skin="glass"] nav.tabbar .tab-ind {
+  display: block; top: 5px; bottom: auto; height: 54px; border-radius: 18px;
+  background: var(--skin-tab-pill); z-index: 0;
+  transition: transform .34s cubic-bezier(.34,1.56,.64,1), width .3s ease, opacity .22s;
+}
+html[data-skin="glass"] nav.tabbar .tab-ind.on { opacity: 1; }
 html[data-skin="glass"] nav.tabbar .tab-dot { top: 7px; right: calc(50% - 16px); box-shadow: 0 0 0 2px var(--skin-tabbar-bg); }
+
+/* ---- 玻璃皮肤：无障碍与降级 ---- */
+/* 焦点双环：浅色底上也能看清（外层用页面底色留缝，内层主题色） */
+html[data-skin="glass"] .btn:focus-visible,
+html[data-skin="glass"] .chip:focus-visible,
+html[data-skin="glass"] .quote-refresh:focus-visible,
+html[data-skin="glass"] nav.tabbar button:focus-visible,
+html[data-skin="glass"] .cal-head button:focus-visible,
+html[data-skin="glass"] .fab:focus-visible,
+html[data-skin="glass"] input:focus-visible,
+html[data-skin="glass"] textarea:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 2px var(--skin-focus-gap), 0 0 0 4px var(--primary-light);
+}
+/* 动效档位 / 系统减弱动态：光斑静止 */
+body[data-motion="less"]::before, body[data-motion="off"]::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin="glass"] body::before { animation: none; }
+  html[data-skin="glass"] .hero.sweep .hero-sheen { animation: none; }
+}
+/* 系统「降低透明度」：玻璃退化为实色卡片、关闭模糊 */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-skin="glass"] { --bg-card: #fff; --bg-soft: #fff5f7; --bg-input: #fff; --bg-textarea: #fffdfa; --bg-quote-btn: #fff6f8; --bg-bar: #ffe3ea; --skin-panel-bg: #fff; --skin-tabbar-bg: #fff; --skin-noise-opacity: 0; }
+  html[data-theme="dark"][data-skin="glass"] { --bg-card: #2a2226; --bg-soft: #322830; --bg-input: #2e2529; --bg-textarea: #2e2529; --bg-quote-btn: #322830; --bg-bar: #3a2830; --skin-panel-bg: #2a2226; --skin-tabbar-bg: #2a2226; }
+  html[data-skin="glass"] .card,
+  html[data-skin="glass"] .hero,
+  html[data-skin="glass"] .tl-item,
+  html[data-skin="glass"] #asPanel,
+  html[data-skin="glass"] #tlComposePanel,
+  html[data-skin="glass"] #cfPanel,
+  html[data-skin="glass"] #swPanel,
+  html[data-skin="glass"] #cloudPanel,
+  html[data-skin="glass"] #pairPanel,
+  html[data-skin="glass"] #importPanel,
+  html[data-skin="glass"] #dpPanel,
+  html[data-skin="glass"] #wpPanel,
+  html[data-skin="glass"] #ntTocPanel,
+  html[data-skin="glass"] .who-help-pop,
+  html[data-skin="glass"] nav.tabbar {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+/* 不支持 backdrop-filter：提高底色不透明度，不靠模糊也能读 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-skin="glass"] { --bg-card: rgba(255,255,255,.86); --skin-panel-bg: rgba(255,255,255,.95); --skin-tabbar-bg: rgba(255,255,255,.95); }
+  html[data-theme="dark"][data-skin="glass"] { --bg-card: rgba(40,32,40,.92); --skin-panel-bg: rgba(38,30,38,.97); --skin-tabbar-bg: rgba(38,30,38,.97); }
+}
+/* 切皮肤/主题：View Transitions 淡入（不支持的浏览器直接切换） */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; animation-timing-function: ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+/* 首页 hero 一次性扫光（仅玻璃皮肤；class 由 home.js 触发） */
+.hero-sheen { display: none; position: absolute; top: -10%; bottom: -10%; left: 0; width: 42%; border-radius: 50%; pointer-events: none; z-index: 2;
+  background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,.34) 50%, transparent 80%);
+  transform: translateX(-140%) skewX(-14deg); }
+html[data-skin="glass"] .hero-sheen { display: block; }
+html[data-skin="glass"] .hero.sweep .hero-sheen { animation: skinSheen 1.05s ease-out .12s 1 both; }
+@keyframes skinSheen { from { transform: translateX(-140%) skewX(-14deg); } to { transform: translateX(330%) skewX(-14deg); } }
 

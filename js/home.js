@@ -424,9 +424,19 @@ function syncHomeHero() {
   if (sc) sc.addEventListener('scroll', syncHomeHero, { passive: true });
 })();
 
+let heroSweptThisSession = false;
 function renderHome() {
   // 首页滚动后把 hero 收成一行小字，只留天数；滚动回顶部再展开
   if (typeof syncHomeHero === 'function') syncHomeHero();
+  // 玻璃皮肤：本次会话首次进首页时给 hero 扫一次光（动效克制/关闭时不扫）
+  const heroEl = document.querySelector('#page-home .hero');
+  if (heroEl && !heroSweptThisSession && motionLevel === 'rich' && document.documentElement.getAttribute('data-skin') === 'glass') {
+    heroSweptThisSession = true;
+    heroEl.classList.remove('sweep');
+    void heroEl.offsetWidth;
+    heroEl.classList.add('sweep');
+    setTimeout(() => heroEl.classList.remove('sweep'), 1500);
+  }
   const ann = S.anniversary;
   $('hTitle').textContent = `${S.name1 || '我'} ♥ ${S.name2 || 'TA'}`;
   setDaysCounter($('hDays'), ann ? Math.max(0, diffDays(fmtDay(new Date()), ann)) : '—');
