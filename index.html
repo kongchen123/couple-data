@@ -46,10 +46,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" id="themeColor" content="#ffe4ec">
 <script>
-/* 首屏前应用主题（避免切换闪烁）：auto 跟随系统，light/dark 跟随用户选择 */
-(function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#201a1d':'#ffe4ec');}catch(e){}})();
+/* 首屏前应用主题与皮肤（避免闪烁）：theme=auto 跟随系统，skin 默认经典，glass 为可选液态玻璃 */
+(function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var s=localStorage.getItem('coupleSkin');if(s!=='glass')s='classic';document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-skin',s);document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',s==='glass'?(d?'#141117':'#f6eef2'):(d?'#201a1d':'#ffe4ec'));}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-e063e8a90ef5';</script>
+<script>window.APP_BUILD = 'v-95d49958feff';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -522,6 +522,14 @@
         <p class="tips">修改立即生效，仅影响这台设备。</p>
       </div>
       <div class="card">
+        <h2>🫧 换肤</h2>
+        <div class="theme-row" id="skinRow">
+          <button class="chip" data-s="classic" onclick="setSkin('classic')">经典</button>
+          <button class="chip" data-s="glass" onclick="setSkin('glass')">液态玻璃</button>
+        </div>
+        <p class="tips">「液态玻璃」是可选皮肤：彩色光斑背景、半透明玻璃卡片、悬浮磨砂底部导航与线性图标；经典皮肤保持默认不变。仅影响这台设备。</p>
+      </div>
+      <div class="card">
         <h2>✨ 动效</h2>
         <div class="motion-row" id="motionRow">
           <button class="chip" data-m="rich" onclick="setMotion('rich')">丰富</button>
@@ -545,11 +553,11 @@
 </main>
 
 <nav class="tabbar">
-  <button data-p="home" onclick="go('home', this)"><span class="ico">🏠</span><span class="label">首页</span></button>
-  <button class="on" data-p="timeline" onclick="go('timeline', this)"><span class="ico">📖</span><span class="label">时间线</span><i class="tab-dot" id="tabDotTimeline"></i></button>
-  <button data-p="wishes" onclick="go('wishes', this)"><span class="ico">💫</span><span class="label">心愿</span></button>
-  <button data-p="voice" onclick="go('voice', this)"><span class="ico">🎙</span><span class="label">语音</span><i class="tab-dot" id="tabDotVoice"></i></button>
-  <button data-p="more" onclick="go('more', this)"><span class="ico">🧩</span><span class="label">更多</span></button>
+  <button data-p="home" onclick="go('home', this)"><span class="ico">🏠</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.6 12 4l8 6.6V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg><span class="label">首页</span></button>
+  <button class="on" data-p="timeline" onclick="go('timeline', this)"><span class="ico">📖</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.4C10 4.8 7.6 4.3 5 4.3V18c2.6 0 5 .4 7 2 2-1.6 4.4-2 7-2V4.3c-2.6 0-5 .5-7 2.1z"/><path class="keep" d="M12 6.4V20"/></svg><span class="label">时间线</span><i class="tab-dot" id="tabDotTimeline"></i></button>
+  <button data-p="wishes" onclick="go('wishes', this)"><span class="ico">💫</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 5.9L12 16.8 6.7 19.6l1.1-5.9L3.4 9.5l6-.8z"/></svg><span class="label">心愿</span></button>
+  <button data-p="voice" onclick="go('voice', this)"><span class="ico">🎙</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4a2.8 2.8 0 0 0-2.8 2.8v5.6a2.8 2.8 0 0 0 5.6 0V6.2A2.8 2.8 0 0 0 12 3.4z"/><path class="keep" d="M5.4 10.8a6.6 6.6 0 0 0 13.2 0"/><path class="keep" d="M12 17.6V21"/><path class="keep" d="M8.6 21h6.8"/></svg><span class="label">语音</span><i class="tab-dot" id="tabDotVoice"></i></button>
+  <button data-p="more" onclick="go('more', this)"><span class="ico">🧩</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.6" y="3.6" width="7" height="7" rx="2"/><rect x="13.4" y="3.6" width="7" height="7" rx="2"/><rect x="3.6" y="13.4" width="7" height="7" rx="2"/><rect x="13.4" y="13.4" width="7" height="7" rx="2"/></svg><span class="label">更多</span></button>
   <i class="tab-ind" id="tabInd" aria-hidden="true"></i>
 </nav>
 <!-- FAB：浮动主操作按钮（时间线/心愿/胶囊页显示），弹层或键盘出现时自动隐藏 -->

@@ -32,7 +32,7 @@
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | `index.html` | ~830 | HTML（13 个 section + 弹层）；样式外置 `styles.css`；head 里 21 个 `<script defer>`（顺序见 §2） |
-| `styles.css` | ~1400 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `prefers-color-scheme`） |
+| `styles.css` | ~1555 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `html[data-theme="dark"]`；经典=默认，`html[data-skin="glass"]` 玻璃皮肤（浅/深）追加在文件末尾） |
 | `schema.js` | 91 | **数据契约（最先加载）**：`LIST_FIELDS` / `defaultData` / `migrate` / `validate` |
 | `lunar.js` | 213 | 农历工具库（阻塞加载，数据层依赖） |
 | `js/core.js` | 758 | 数据层（`S`/`persist`/localStorage/无思镜像）、日期面板、弹层栈、GitHub API、红点 |
@@ -50,7 +50,7 @@
 | `js/voice.js` | 529 | 语音留言（录制/播放/精选/转文字） |
 | `js/workouts.js` | 151 | 运动记录（情侣打卡） |
 | `period.js` | 386 | 经期记录 & 预测（启动期被渲染依赖，阻塞加载） |
-| `js/settings.js` | 200 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 |
+| `js/settings.js` | ~660 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 + 主题（`applyThemeChoice`/`setTheme`/`renderThemeRow`）+ 换肤（`SKIN_KEY`=`coupleSkin`、`skinChoice`/`applySkinChoice`/`setSkin`/`renderSkinRow`）+ 动效档位 |
 | `js/push.js` | 476 | Web Push（VAPID/订阅/自愈） |
 | `js/routes.js` | ~490 | **PAGES 注册表** + `go()` + **按页懒渲染**（`PAGE_RENDERERS`/`dirtyPages`/`renderPageIfDirty`）+ `renderAll()`（只渲染当前页）+ 软考加载 + 滚动记忆 + 下拉刷新 + 左右滑 + **末尾启动段** |
 | `js/keyboard.js` | 72 | 键盘避让（visualViewport → `--kb`） |
@@ -68,6 +68,7 @@
 - 顺序：`schema → lunar → js/core → js/sync → js/home → js/timeline → js/interact → js/compose → js/place → js/exif → lightbox → js/tl-actions → js/summary-bin → js/wishes → js/voice → js/workouts → period → js/settings → js/push → js/routes → js/keyboard`。
 - **`js/routes.js` 末尾有启动段**（`renderAll()`、`animatePageEnter`、`boot()`）——它必须保持在前面的所有模块之后加载；`js/keyboard.js` 在其后（启动段不依赖键盘逻辑）。
 - **严格模式**：`js/core.js`/`sync.js`/`home.js`/`timeline.js`/`interact.js`/`compose.js`/`place.js`/`exif.js` 顶部有 `'use strict'`（compose.js 自 interact.js 拆出，保持严格）；其余文件非严格，**不要擅自给它们加**（行为差异：未声明变量赋值会从静默建全局变成抛错）。
+- **首屏主题/皮肤脚本**：`index.html` 头部 `<meta name="theme-color">` 后有一段内联 IIFE（在所有样式与 defer 脚本之前），读 `coupleTheme`/`coupleSkin` 设置 `html[data-theme]`/`html[data-skin]`/colorScheme/theme-color，避免切换闪烁。换肤入口在设置页「外观」（`setSkin`），只影响本机、不参与云同步；改动时同步更新 `js/settings.js` 的 `applySkinChoice`（theme-color 取值：经典 `#ffe4ec`/`#201a1d`，玻璃 `#f6eef2`/`#141117`）。
 - 新增页面模块：新建 `js/xxx.js`（普通函数声明，不包 IIFE）→ 在 `index.html` 的 `<head>` script 列表按依赖位置插入（保持 `defer`）→ 同步 `sw.js` SHELL + `bump-sw.js` FILES → 跑 verify。
 - 新增列表字段：改 `schema.js` 的 `LIST_FIELDS`/`defaultData` → 写 `renderXxx` → 在 `js/sync.js` 的 `RENDERERS` 加 getter。
 
@@ -101,7 +102,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 心愿/胶囊（js/wishes.js） | `renderWishes`(:29)、`renderCapsules`(:283) |
 | 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay`、`voiceAsrHtml`、`transcribeVoice`、`ASR_RETRY_AFTER` |
 | 运动（js/workouts.js） | `renderWorkouts`(:112)、`saveWorkout`、`wkShift` |
-| 设置（js/settings.js） | `renderSettings`(:114)、`renderSyncSummary`(:118)、`renderDayList`(:170) |
+| 设置（js/settings.js） | `renderSettings`(:114)、`renderSyncSummary`(:118)、`renderDayList`(:170)、`applyThemeChoice`/`setTheme`/`renderThemeRow`、`skinChoice`/`applySkinChoice`/`setSkin`/`renderSkinRow`（`SKIN_KEY='coupleSkin'`） |
 | 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`healSubscription`、`renderWho`、`updateBdCur`、`saveWho`、`setupNotifyDone`、`startNotifySetup` |
 | 路由（js/routes.js） | `PAGES`(单一注册表：title/tab/sub/fab)、`PAGE_RENDERERS`、`dirtyPages`、`renderPageIfDirty(p)`、`ensureExamLoaded`、`go`、`renderAll`（只渲染当前页）、`renderSummary` 月度分支、启动段（末尾）；**hash 路由**：`routeFromHash`/`routeHash`/`isKnownPage`/`pushHist`/`applyRouteParams`/`curRouteKey`（支持 `#timeline?id=xxx`、`#summary?month=YYYY-MM`） |
 | 小结与回收站（js/summary-bin.js） | `renderSummary`/`shareSummary`/`riseDonut`/`renderBin`/`tlEditSave`/`SUM_MONTH`/`sumSetMonth`/`sumShiftMonth`/`sumShowYear` |
@@ -132,7 +133,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 - 读图一律 `itemPhotos(t)`（`photos[]` 权威，`photo` 只是镜像）；`voices.duration` 不是秒语义；`capsules.unlockAt` 不是 date。
 
 ### 5.4 存储键
-`coupleStationData`(S) / `coupleGithubConfig`(token 只存这里) / `coupleRemoteSha` / `coupleStationMeta` / `coupleStationCache` / `coupleNotifySnap` / `coupleTheirSeen` / `couplePlaceHist` / `coupleIpLocCache` / `coupleDaysRollAt` / `couplePeriodRecorder` / `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` / `coupleSetupChecklistDismissed` / `coupleWkType` / `coupleQuoteCache` / `coupleExifAuto`（'0'=关闭照片拍摄信息预填）。
+`coupleStationData`(S) / `coupleGithubConfig`(token 只存这里) / `coupleRemoteSha` / `coupleStationMeta` / `coupleStationCache` / `coupleNotifySnap` / `coupleTheirSeen` / `couplePlaceHist` / `coupleIpLocCache` / `coupleDaysRollAt` / `couplePeriodRecorder` / `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` / `coupleSetupChecklistDismissed` / `coupleWkType` / `coupleQuoteCache` / `coupleExifAuto`（'0'=关闭照片拍摄信息预填） / `coupleTheme`（light/dark/auto；缺省或非法=auto） / `coupleSkin`（glass；缺省/其它=经典） / `coupleMotion`。以上为本机偏好，不参与云同步。
 
 ### 5.5 IndexedDB
 `couplePhotoCache` / `coupleVoiceCache`（`createBlobStore`，不可用降级不抛错）。照片缓存：原图 30 张/60MB、缩略图 300 张/30MB，key 带 `#s` 后缀，LRU 用 `touchPhotoUrl`。
@@ -177,7 +178,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 
 | 任务 | 路径 |
 |---|---|
-| 改配色/主题 | `styles.css` 首个 `:root` |
+| 改配色/主题/皮肤 | `styles.css` 首个 `:root`（经典变量）+ `html[data-theme="dark"]`（深色）；皮肤只在 `html[data-skin="glass"]` 选择器内追加（文件末尾，不覆盖经典默认），切换 `js/settings.js` `setSkin`/`applySkinChoice` + `index.html` 头部内联脚本（皮肤/`theme-color`）/设置页 `#skinRow` |
 | 加列表型字段 | `schema.js`(LIST_FIELDS/defaultData) → `renderXxx` → `js/sync.js` RENDERERS |
 | 加新页面 | HTML section → `js/routes.js` `PAGES`(title/tab/sub/fab) + `PAGE_RENDERERS` → `renderXxx` → RENDERERS → （如需）FAB |
 | 改同步逻辑 | `js/sync.js`（buildPayload/mergeList/flushPush/pullLatest） |
@@ -216,6 +217,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 14. 软考四件不在 SHELL，走 `ensureExamLoaded` 按需注入；新增按需模块同步 `EXAM_SCRIPTS` 与 bump FILES。
 15. 新增页面必须同时在 `PAGES` 和 `PAGE_RENDERERS` 注册，否则懒渲染拿不到渲染函数。
 16. 数据变化只走 `commit()`（局部渲染）或 `renderAll()`（标脏 + 渲染当前页），切页由 `go()` 的 `renderPageIfDirty` 补渲染；绕过直接改 DOM 会被脏页重渲染覆盖。
+17. 皮肤：经典皮肤必须保持默认不变——玻璃样式一律写在 `html[data-skin="glass"]` 作用域内，不要改非玻璃规则；tabbar 保留 emoji 图标（经典显示），玻璃显示 `.ico-svg` 线性图标（激活时填充、`.keep` 保持描边）；皮肤/主题/动效只存本机，不进 `S`、不走同步。
 
 ---
 

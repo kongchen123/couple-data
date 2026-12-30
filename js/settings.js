@@ -15,6 +15,7 @@ let settingsTab = 'who'; // 设置页分区：who / cloud / data / notify / look
 try { const savedTab = localStorage.getItem(SETTINGS_TAB_KEY); if (SETTINGS_TABS.indexOf(savedTab) >= 0) settingsTab = savedTab; } catch (e) {}
 let whoDirty = false;
 const THEME_KEY = 'coupleTheme';
+const SKIN_KEY = 'coupleSkin';
 // 仓库输入解析：支持 owner/repo、owner / repo、github.com/owner/repo、完整仓库链接
 function parseRepoRef(s) {
   let x = String(s == null ? '' : s).trim();
@@ -540,8 +541,36 @@ function applyThemeChoice() {
   const root = document.documentElement;
   root.setAttribute('data-theme', dark ? 'dark' : 'light');
   try { root.style.colorScheme = dark ? 'dark' : 'light'; } catch (e) {}
+  applySkinChoice(dark);
+}
+/* ---- 换肤：经典（默认）/ 液态玻璃（可选），仅本机，即时生效 ---- */
+function skinChoice() {
+  try { return localStorage.getItem(SKIN_KEY) === 'glass' ? 'glass' : 'classic'; } catch (e) { return 'classic'; }
+}
+function applySkinChoice(dark) {
+  const skin = skinChoice();
+  const root = document.documentElement;
+  root.setAttribute('data-skin', skin);
+  if (typeof dark !== 'boolean') dark = root.getAttribute('data-theme') === 'dark';
   const meta = document.getElementById('themeColor');
-  if (meta) meta.setAttribute('content', dark ? '#201a1d' : '#ffe4ec');
+  if (meta) meta.setAttribute('content', skin === 'glass' ? (dark ? '#141117' : '#f6eef2') : (dark ? '#201a1d' : '#ffe4ec'));
+}
+function setSkin(v) {
+  if (v !== 'classic' && v !== 'glass') return;
+  try { localStorage.setItem(SKIN_KEY, v); } catch (e) {}
+  applySkinChoice();
+  renderSkinRow();
+  toast(v === 'glass' ? '已切换为液态玻璃皮肤' : '已切换为经典皮肤');
+}
+function renderSkinRow() {
+  const row = $('skinRow'); if (!row) return;
+  applySkinChoice();
+  const cur = skinChoice();
+  row.querySelectorAll('.chip').forEach((b) => {
+    const on = b.getAttribute('data-s') === cur;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 }
 function setTheme(v) {
   if (v !== 'auto' && v !== 'light' && v !== 'dark') return;
@@ -579,7 +608,7 @@ try {
 } catch (e) {}
 function renderSettings() {
   renderWho(); renderSyncSummary(); renderSyncState(); renderDayList(); renderPhotoCacheRow(); renderNotifyState(); renderMotionRow(); renderSnapshots();
-  applySettingsTab(); renderInstallGuide(); renderCloudState(); renderThemeRow();
+  applySettingsTab(); renderInstallGuide(); renderCloudState(); renderThemeRow(); renderSkinRow();
   if (typeof renderExifRow === 'function') renderExifRow();
   if (typeof updateBuildInfo === 'function') updateBuildInfo();
   if (typeof renderUpdateCheckedAt === 'function') renderUpdateCheckedAt();
