@@ -24,6 +24,7 @@ const SW_FILE = path.join(ROOT, 'sw.js');
 // 进入 hash 的文件清单（相对仓库根）。壳文件改动 → 必须换版本；模块改动 → 缓存需更新
 const FILES = [
   'index.html',
+  'styles.css',
   'manifest.webmanifest',
   'sw.js', // 自身内容也参与 hash？——不，见下方 excludeSelf 说明
   'icons/icon-180.png',
@@ -50,6 +51,7 @@ const FILES = [
   'js/home.js',
   'js/timeline.js',
   'js/interact.js',
+  'js/compose.js',
   'js/place.js',
   'js/exif.js',
   'js/tl-actions.js',

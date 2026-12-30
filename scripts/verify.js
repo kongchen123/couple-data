@@ -80,6 +80,24 @@ setTimeout(function(){
     const fabEl=document.querySelector('#fab');
     if(!fabEl||!fabEl.classList.contains('show')){r.ok=false;r.msgs.push('fab not shown on timeline')}
   }catch(e){r.ok=false;r.msgs.push('probe:'+e.message)}
+  // 运行时内联 handler 校验：DOM（含 JS 模板生成的时间线卡片）里每个 on* 调用的函数都必须是全局函数。
+  // 静态 check.js 扫源码，这里兜底模板拼接/动态渲染后的真实 DOM，两类漏改名都能被抓到。
+  try{
+    const bad=[];
+    const skipSet=new Set(['if','for','while','switch','return','function','typeof','catch','this','stopPropagation','calShift','calConfirmSave','calCancelPick','closeLightbox','lbStep','examPanelClose','ntTocOpen','ntTocClose','startPeriodToday','claimPeriodRecorder']);
+    const attrs=['onclick','onchange','oninput','onsubmit','onload','onerror'];
+    document.querySelectorAll('[onclick],[onchange],[oninput],[onsubmit],[onload],[onerror]').forEach(function(el){
+      attrs.forEach(function(an){
+        const v=el.getAttribute(an); if(!v) return;
+        const re=/([A-Za-z_$][\\w$]*)\\s*\\(/g; let m;
+        while((m=re.exec(v))){ const fn=m[1]; if(skipSet.has(fn)) continue;
+          let t='undefined'; try{ t=typeof eval(fn); }catch(e){}
+          if(t!=='function') bad.push(fn+'@'+an);
+        }
+      });
+    });
+    if(bad.length){r.ok=false;r.msgs.push('bad handlers:'+[...new Set(bad)].slice(0,6).join(','));}
+  }catch(e){r.ok=false;r.msgs.push('handlerScan:'+e.message)}
   r.errs=(window.__errs||[]).slice(0,6);
   if(r.errs.length){r.ok=false;r.msgs.push('console errors')}
   try{fetch('/__result',{method:'POST',body:JSON.stringify(r)})}catch(e){}

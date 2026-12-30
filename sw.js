@@ -7,17 +7,17 @@
    - notificationclick：优先聚焦已打开的同源窗口，否则新开 */
 // 改 index.html 时务必同步改这里：否则老设备会继续跑缓存里的旧页面，
 // 表象是「数据不见了」（新旧版存储键不同），极易被误判成数据损坏。
-const VERSION = 'v-f4b90c0466e5';
+const VERSION = 'v-74895b5d804a';
 const CACHE = 'couple-shell-' + VERSION;
 // 图标 / iOS 启动图这类不随版本变化的大图片单独放常驻缓存：每个版本安装时只补缺失的，
 // 不再强制重下（否则每次更新都要重拉 8 张大图 + 3 个图标，更新明显变慢）。
 // 换图时必须把版本号 +1（v1 → v2），否则老设备会一直用旧图。
 const STATIC_CACHE = 'couple-static-v1';
 // 页面壳与代码：每次版本安装都重新下载（cache: 'reload' 绕过 HTTP 缓存）
-const SHELL = ['./', './index.html', './manifest.webmanifest',
+const SHELL = ['./', './index.html', './styles.css', './manifest.webmanifest',
   './schema.js', './lunar.js', './lightbox.js', './period.js',
   // 2026-12 重构：内联脚本外置并按页面切分（加载顺序与 index.html 一致；core 在 lightbox 前，tl-actions 在 period 前）
-  './js/core.js', './js/sync.js', './js/home.js', './js/timeline.js', './js/interact.js', './js/place.js', './js/exif.js',
+  './js/core.js', './js/sync.js', './js/home.js', './js/timeline.js', './js/interact.js', './js/compose.js', './js/place.js', './js/exif.js',
   './js/tl-actions.js', './js/summary-bin.js', './js/wishes.js', './js/voice.js', './js/workouts.js',
   './js/settings.js', './js/push.js', './js/routes.js', './js/keyboard.js'];
 // 不随版本变化的大图片：首次安装写入 STATIC_CACHE，之后版本复用

@@ -1,7 +1,7 @@
 # AGENTS.md — 情侣小站 AI 操作手册
 
 > **2026-12-16 重构版。脚本已按页面拆分到 `js/`。行号仍会漂移——优先用「文件 + 符号名」搜索定位，行号只作导航。**
-> 改完先跑 `node scripts/verify.js --probe`（语法 + 4 个 Node 测试 + headless 浏览器冒烟），再 `node scripts/bump-sw.js`。
+> 改完先跑 `node scripts/verify.js --probe`（语法 + 内联 handler 静态/运行时校验 + 4 个 Node 测试 + headless 浏览器冒烟），再 `node scripts/bump-sw.js`。
 
 ---
 
@@ -10,8 +10,8 @@
 | 项目 | 值 |
 |---|---|
 | 形态 | 单页 PWA，**无构建、无框架、无依赖**；数据本地优先 + 云同步 |
-| 主文件 | `index.html`（约 2200 行：CSS + HTML + script 入口列表） |
-| 脚本 | 20 个外部 js（约 7600 行，见 §1） |
+| 主文件 | `index.html`（~830 行：HTML；样式在 `styles.css`，脚本在 `<head>` 里 `defer` 按序加载） |
+| 脚本 | 21 个外部 js（约 7600 行，见 §1） |
 | 数据 | localStorage + GitHub Contents API（gzip+base64 包装）；照片 EXIF 仅本机读取，用于预填日期/地点 |
 | 二进制 | 照片/语音存私有仓库，本地 IndexedDB 缓存 Blob |
 | 云仓库 | `kongchen123/couple-data-private`（私有；前端壳在公开仓 `couple-data`） |
@@ -31,14 +31,16 @@
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
-| `index.html` | ~2200 | CSS（70-1472）+ HTML（1474-2176：13 个 section + 弹层）+ script 入口列表（2178-2198，20 个） |
+| `index.html` | ~830 | HTML（13 个 section + 弹层）；样式外置 `styles.css`；head 里 21 个 `<script defer>`（顺序见 §2） |
+| `styles.css` | ~1400 | 全部样式（从 index.html 抽出，独立缓存；设计变量在首个 `:root`，暗色在 `prefers-color-scheme`） |
 | `schema.js` | 91 | **数据契约（最先加载）**：`LIST_FIELDS` / `defaultData` / `migrate` / `validate` |
 | `lunar.js` | 213 | 农历工具库（阻塞加载，数据层依赖） |
 | `js/core.js` | 758 | 数据层（`S`/`persist`/localStorage/无思镜像）、日期面板、弹层栈、GitHub API、红点 |
 | `js/sync.js` | 476 | 同步链路（payload/合并/推送/拉取/boot）、通用 add/del、`commit`、`RENDERERS` |
 | `js/home.js` | 691 | 首页渲染、动效档位与进场编排、照片墙、今日情话 |
 | `js/timeline.js` | 545 | **照片缓存基础设施**（IndexedDB/下载/缩略图/重试）+ 时间线滚动辅助 |
-| `js/interact.js` | 835 | ❤ 赞/评论 + **时间线渲染**（`renderTimeline`/`tlItemHtml`）+ 共用发布/编辑面板（`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`/`tlAddFiles`） |
+| `js/interact.js` | ~730 | **时间线渲染**（`renderTimeline`/`tlItemHtml`）+ ❤ 赞/评论 + 搜索/长按 + 直达深链 |
+| `js/compose.js` | ~825 | **发布/编辑共用面板**（`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`/`tlAddFiles`/`renderPendingPhotos`）+ 照片 EXIF 预填 + 上传队列 + 面板拖拽 + 草稿（`'use strict'`，从 interact.js 拆出） |
 | `js/place.js` | 198 | 地点快捷选择（历史/筛选/反查） |
 | `js/exif.js` | ~460 | 照片拍摄信息本机读取（JPEG APP1/EXIF + HEIC/HEIF 的 Exif 项：拍摄日期 + GPS；GPS 缺失时兜底解析 XMP 的 `exif:GPSLatitude/GPSLongitude`），坐标反查中文地点（BigDataCloud 主 + OSM Nominatim 并发兜底，各 5s 超时；有 GPS 先立即填经纬度、查到地名再替换）；开关 `coupleExifAuto` |
 | `lightbox.js` | 127 | 灯箱手势（`lb*`） |
@@ -50,7 +52,7 @@
 | `period.js` | 386 | 经期记录 & 预测（启动期被渲染依赖，阻塞加载） |
 | `js/settings.js` | 200 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 |
 | `js/push.js` | 476 | Web Push（VAPID/订阅/自愈） |
-| `js/routes.js` | 385 | **PAGES 注册表** + `go()` + `renderAll()` + 软考加载 + 滚动记忆 + 下拉刷新 + 左右滑 + **末尾启动段** |
+| `js/routes.js` | ~490 | **PAGES 注册表** + `go()` + **按页懒渲染**（`PAGE_RENDERERS`/`dirtyPages`/`renderPageIfDirty`）+ `renderAll()`（只渲染当前页）+ 软考加载 + 滚动记忆 + 下拉刷新 + 左右滑 + **末尾启动段** |
 | `js/keyboard.js` | 72 | 键盘避让（visualViewport → `--kb`） |
 | `sw.js` | ~200 | SW：离线壳 + 静默更新（skipWaiting）+ Web Push |
 | `manifest.webmanifest` | — | PWA 清单（含 3 条 shortcuts） |
@@ -62,11 +64,11 @@
 
 ## 2. 加载顺序与全局作用域（改顺序前必读）
 
-- 所有外部脚本按 `index.html` 中声明顺序加载，**共享同一个全局词法环境**（无 IIFE）。顶层 `const/let/function` 跨文件可见，与拆分前内联脚本语义一致。
-- 顺序：`schema → lunar → js/core → js/sync → js/home → js/timeline → js/interact → js/place → js/exif → lightbox → js/tl-actions → js/summary-bin → js/wishes → js/voice → js/workouts → period → js/settings → js/push → js/routes → js/keyboard`。
+- 21 个外部脚本都在 `index.html` 的 `<head>` 里以 `<script defer>` 声明，HTML 解析完后**按声明顺序**执行；仍**共享同一个全局词法环境**（无 IIFE）。顶层 `const/let/function` 跨文件可见，与拆分前内联脚本语义一致。
+- 顺序：`schema → lunar → js/core → js/sync → js/home → js/timeline → js/interact → js/compose → js/place → js/exif → lightbox → js/tl-actions → js/summary-bin → js/wishes → js/voice → js/workouts → period → js/settings → js/push → js/routes → js/keyboard`。
 - **`js/routes.js` 末尾有启动段**（`renderAll()`、`animatePageEnter`、`boot()`）——它必须保持在前面的所有模块之后加载；`js/keyboard.js` 在其后（启动段不依赖键盘逻辑）。
-- **严格模式**：`js/core.js`/`sync.js`/`home.js`/`timeline.js`/`interact.js`/`place.js`/`exif.js` 顶部有 `'use strict'`（原内联块 1 语义）；其余文件非严格，**不要擅自给它们加**（行为差异：未声明变量赋值会从静默建全局变成抛错）。
-- 新增页面模块：新建 `js/xxx.js`（普通函数声明，不包 IIFE）→ 在 `index.html` 的 script 列表按依赖位置插入 → 同步 `sw.js` SHELL + `bump-sw.js` FILES → 跑 verify。
+- **严格模式**：`js/core.js`/`sync.js`/`home.js`/`timeline.js`/`interact.js`/`compose.js`/`place.js`/`exif.js` 顶部有 `'use strict'`（compose.js 自 interact.js 拆出，保持严格）；其余文件非严格，**不要擅自给它们加**（行为差异：未声明变量赋值会从静默建全局变成抛错）。
+- 新增页面模块：新建 `js/xxx.js`（普通函数声明，不包 IIFE）→ 在 `index.html` 的 `<head>` script 列表按依赖位置插入（保持 `defer`）→ 同步 `sw.js` SHELL + `bump-sw.js` FILES → 跑 verify。
 - 新增列表字段：改 `schema.js` 的 `LIST_FIELDS`/`defaultData` → 写 `renderXxx` → 在 `js/sync.js` 的 `RENDERERS` 加 getter。
 
 ---
@@ -75,9 +77,9 @@
 
 | 行号（约） | 区块 |
 |---|---|
-| 70–1472 | `<style>`：设计变量在首个 `:root`；暗色适配在 `prefers-color-scheme` 块 |
-| 1474–2176 | `<body>`：header + syncBar + 13 个 `<section class="page">`（home 1485 / timeline 1528 / wishes 1537 / capsule 1573 / voice 1587 / period 1600 / workouts 1640 / exam 1673 / summary 1678 / bin 1683 / more 1688 / days 1737 / settings 1751）+ 全部弹层（含 `#tlComposePanel`：`.tl-sheet-head` 拖柄/标题栏、`#tlExifNote`）+ tabbar + 音频 |
-| 2178–2198 | script 入口列表（20 个，`js/exif.js` 在 `js/place.js` 之后） |
+| 70 | `<link rel="stylesheet" href="styles.css">`（样式已外置；设计变量在 styles.css 首个 `:root`，暗色在 `prefers-color-scheme` 块） |
+| 74–94 | 21 个 `<script defer>`（按 §2 顺序；`js/compose.js` 在 interact 之后） |
+| 96 起 | `<body>`：header + syncBar + 13 个 `<section class="page">`（home 107 / timeline 150 / settings 373；其余 section 与弹层）+ 全部弹层（含 `#tlComposePanel`：`.tl-sheet-head` 拖柄/标题栏、`#tlExifNote`）+ tabbar + 音频 |
 
 顶部状态：不常驻同步图标/进度线；只有需要用户处理的事才用 `#syncBar` 横幅（出现时 `body.sync-banner` 收缩 `main` 顶部留白）。一级页无标题栏（`body[data-level="main"]`），二级页显示「‹ 返回 + 标题」。
 
@@ -90,9 +92,10 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 模块 | 符号 |
 |---|---|
 | 数据层（js/core.js） | `S`(:33 初始化)、`persist`(:75)、`KEY/GH_KEY/SHA_KEY`、`ghGet`(:432)、`ghPut`(:658)、`ghPutBinary`(:730)、`ghGetBinary`(:748)、`trackTheirNew`(:542)、`renderTabDots`(:564) |
-| 同步（js/sync.js） | `buildPayload`(:3)、`mergeList`(:75)、`importData`(:104)、`schedulePush`(:139)、`flushPush`(:180)、`pullLatest`(:222)、`syncOnEnter`(:261)、`boot`(:288)、`RENDERERS`(:370)、`commit`(:396 箭头函数) |
+| 同步（js/sync.js） | `buildPayload`(:3)、`mergeList(local,remote,track)`、`importData`（增量变更追踪）、`schedulePush`、`flushPush`、`pullLatest`、`syncOnEnter`、`boot`、`RENDERERS`、`commit` 箭头函数 |
 | 首页（js/home.js） | `applyMotion`(:85)、`initMotion`(:112)、`renderMotionRow`(:96)、`renderHome`(:409)、`renderWall`(:583)、`compressToTarget`、`animatePageEnter`、`staggerIn`、`observeRiseIn`、`syncHomeHero`、`renderSetupChecklist`、`dismissSetupChecklist` |
-| 时间线（js/interact.js） | `renderTimeline`、`tlItemHtml`、`tlReactsHtml`、`tlStdNode`、`toggleLike`、`addReply`、`heartConfetti`；**发布/编辑共用面板**：`tlComposeMode`/`tlEditActive`/`tlSetComposeMode`/`tlComposeSubmit`/`tlComposeOpen`/`tlComposeClose`(place.js)/`tlResetComposeForAdd`/`tlAddFiles`/`renderPendingPhotos`；**EXIF 预填**：`tlApplyPhotoExif`（日期本地解析立刻回填；有 GPS 先立即填经纬度，再异步升级中文地名，不阻塞缩略图；日期读到但无 GPS 时提示「照片文件里没有可读取的定位信息」，若 GPS 为 0,0 占位则提示改用「📁 原图」；`#tlExifNote` 显示来源）/`tlUndoPhotoExif`/`tlExifLookupSeq`（面板重置/关闭/「不用了」时递增作废在途反查）/`tlExifShowNote`；**选图入口**：`tlPickPhoto`（`#tlPhoto` accept=image/* → 系统照片选择器，可能转码清定位）/`tlPickPhotoRaw`（`#tlPhotoRaw` 无 accept → 系统文件选择器，选 DCIM 原图保留 GPS）；**Sheet 拖拽**：`bindSheetGrab`/`tlSheetReset`/`tlSheetTool`/`tlSheetMeasureHalf`/`tlSheetFullH`/`tlSheetHalfH`/`tlSheetDragEnd`；**直达深链**：`applyTimelineDeepLink`/`tryTimelineDeepLink`/`clearTimelineDeepLink`/`tlLinkFor`/`copyTlLink`/`tlDeepId`/`tlDeepNoted`（高亮 `tlDeepId` 定位成功后清空） |
+| 时间线（js/interact.js） | `renderTimeline`、`tlItemHtml`、`tlReactsHtml`、`tlStdNode`、`toggleLike`、`addReply`、`heartConfetti`；**直达深链**：`applyTimelineDeepLink`/`tryTimelineDeepLink`/`clearTimelineDeepLink`/`tlLinkFor`/`copyTlLink`/`tlDeepId`/`tlDeepNoted`（高亮 `tlDeepId` 定位成功后清空） |
+| 记录面板（js/compose.js） | `tlComposeMode`/`tlEditActive`/`tlSetComposeMode`/`tlComposeSubmit`/`tlComposeOpen`/`tlResetComposeForAdd`/`tlAddFiles`/`renderPendingPhotos`；**EXIF 预填**：`tlApplyPhotoExif`（日期本地解析立刻回填；有 GPS 先立即填经纬度，再异步升级中文地名，不阻塞缩略图；日期读到但无 GPS 时提示「照片文件里没有可读取的定位信息」，若 GPS 为 0,0 占位则提示改用「📁 原图」；`#tlExifNote` 显示来源）/`tlUndoPhotoExif`/`tlExifLookupSeq`（面板重置/关闭/「不用了」时递增作废在途反查）/`tlExifShowNote`；**选图入口**：`tlPickPhoto`（`#tlPhoto` accept=image/* → 系统照片选择器，可能转码清定位）/`tlPickPhotoRaw`（`#tlPhotoRaw` 无 accept → 系统文件选择器，选 DCIM 原图保留 GPS）；**Sheet 拖拽**：`bindSheetGrab`/`tlSheetReset`/`tlSheetTool`/`tlSheetMeasureHalf`/`tlSheetFullH`/`tlSheetHalfH`/`tlSheetDragEnd` |
 | 照片信息（js/exif.js） | `EXIF_PREF_KEY('coupleExifAuto')`、`exifAutoEnabled`、`setExifAuto`、`readPhotoExif`（JPEG 只读头部 512KB；HEIC/HEIF 自动扩到最多 8MB 再试一次）、`parseExifFromBuffer`（JPEG/HEIC 分派）、`parseTiff`（结果带 `gps`：`ok/zero/bad/none/xmp`）、`exifBoxes`/`parseHeifExif`（ISO BMFF：meta→iinf 的 Exif 项 + iloc 取数据，再找 TIFF 头复用 parseTiff）、`exifXmpHead`/`parseXmpGps`（XMP GPS 兜底，支持 `D,M.mmN` 与 `D,M,S`、属性/元素写法）、`exifFetchJson`、`exifNameFromBigData`、`exifPlaceFromBigData`、`exifPlaceFromOsm`、`exifPlaceName`（BigDataCloud `zh-Hans` 优先 + OSM 并发兜底，谁先返回用谁，5s 超时，都失败返回空）、`exifDiagPick`（设置页「诊断这张照片」：弹窗显示文件名/大小/类型/日期/GPS 状态） |
 | 照片（js/timeline.js） | `createBlobStore`(:6)、`photoStore`(:107)、`PHOTO_CACHE_MAX`(:103)、`PHOTO_CONCURRENCY`(:176)、`downloadPhoto`(:229)、`applyPhotoUrl`(:331)、`PHOTO_RETRY_DELAYS`(:338)、`getPhotoThumb`、`openLightbox`(lightbox.js) |
 | 心愿/胶囊（js/wishes.js） | `renderWishes`(:29)、`renderCapsules`(:283) |
@@ -100,7 +103,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 运动（js/workouts.js） | `renderWorkouts`(:112)、`saveWorkout`、`wkShift` |
 | 设置（js/settings.js） | `renderSettings`(:114)、`renderSyncSummary`(:118)、`renderDayList`(:170) |
 | 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`healSubscription`、`renderWho`、`updateBdCur`、`saveWho`、`setupNotifyDone`、`startNotifySetup` |
-| 路由（js/routes.js） | `PAGES`(:4 单一注册表：title/tab/sub/fab)、`ensureExamLoaded`、`go`、`renderAll`、`renderSummary` 月度分支、启动段（末尾）；**hash 路由**：`routeFromHash`/`routeHash`/`isKnownPage`/`pushHist`/`applyRouteParams`/`curRouteKey`（支持 `#timeline?id=xxx`、`#summary?month=YYYY-MM`） |
+| 路由（js/routes.js） | `PAGES`(单一注册表：title/tab/sub/fab)、`PAGE_RENDERERS`、`dirtyPages`、`renderPageIfDirty(p)`、`ensureExamLoaded`、`go`、`renderAll`（只渲染当前页）、`renderSummary` 月度分支、启动段（末尾）；**hash 路由**：`routeFromHash`/`routeHash`/`isKnownPage`/`pushHist`/`applyRouteParams`/`curRouteKey`（支持 `#timeline?id=xxx`、`#summary?month=YYYY-MM`） |
 | 小结与回收站（js/summary-bin.js） | `renderSummary`/`shareSummary`/`riseDonut`/`renderBin`/`tlEditSave`/`SUM_MONTH`/`sumSetMonth`/`sumShiftMonth`/`sumShowYear` |
 | 键盘（js/keyboard.js） | `setupKeyboardAvoid`（IIFE） |
 | 农历/灯箱/经期 | lunar.js / lightbox.js(`lb*`) / period.js(`nextPeriod`/`dayState`/`renderPeriods`/`avgCycle`) |
@@ -141,11 +144,11 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 `commit(...keys)` → `pruneTombstones` → `persist()`（localStorage + 无思镜像）→ 局部重渲染（`RENDERERS[key]`）→ `schedulePush()`（2s 防抖）→ `flushPush()` → `ghPut('couple-data.json')`。
 
 - `ghPut` 撞 409/422 时数据文件**直接抛错**；`flushPush` catch 后 `ghGet` 拉取 → `importData` 合并 → 重建 payload → 带新 sha 重传（**绝不在 ghPut 内部用旧 payload 重传**，会整文件覆盖对方数据）。
-- `mergeList`：按 id 的 Map 合并，`updatedAt` 大者胜 + 墓碑加权（6 小时窗口内删除语义优先）。
-- 每次改数据必须 `touch(obj)`；`importData` 只有内容真变化才 `persist()+renderAll()`。
+- `mergeList(local, remote, track)`：按 id 的 Map 合并，`updatedAt` 大者胜 + 墓碑加权（6 小时窗口内删除语义优先）；新条目或胜出时通过 `track.changed` 标记变更。
+- 每次改数据必须 `touch(obj)`；`importData` 用 mergeList 的 `track.changed` + `__v`/标量/periodCfg 比较，只有内容真变化才 `persist()+renderAll()`（不再全量 `JSON.stringify` 两次；`buildPayload()` 返回的数组是引用，测试要深拷贝）。
 - 标量 `name1/name2/anniversary` 是「非空即胜」（清空不同步，已知限制）。
 - `syncOnEnter`：60s 节流（`PULL_MIN_INTERVAL_MS`，`PULL_MIN_INTERVAL_MS` 见 js/sync.js），meta.lastPullTry 记录；下拉刷新传 `force`。
-- 启动：`boot()`（sync.js:288）——先本地渲染（`renderAll` 在 routes.js 末尾）、后台 `pullLatest`，带 1.2s 超时回落。
+- 启动：`boot()`（sync.js）——先本地渲染（`renderAll` 在 routes.js 末尾，只渲染当前页，其余页标脏按需渲染）、后台 `pullLatest`，带 1.2s 超时回落。
 
 ---
 
@@ -174,29 +177,30 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 
 | 任务 | 路径 |
 |---|---|
-| 改配色/主题 | `index.html` 首个 `:root` |
+| 改配色/主题 | `styles.css` 首个 `:root` |
 | 加列表型字段 | `schema.js`(LIST_FIELDS/defaultData) → `renderXxx` → `js/sync.js` RENDERERS |
-| 加新页面 | HTML section → `js/routes.js` PAGES(title/tab/sub/fab) → `renderXxx` → RENDERERS → （如需）FAB |
+| 加新页面 | HTML section → `js/routes.js` `PAGES`(title/tab/sub/fab) + `PAGE_RENDERERS` → `renderXxx` → RENDERERS → （如需）FAB |
 | 改同步逻辑 | `js/sync.js`（buildPayload/mergeList/flushPush/pullLatest） |
-| 改时间线编辑/新增面板 | `js/interact.js`（共用 `#tlComposePanel`：`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`）、`js/tl-actions.js`（`tlEditOpen`/`renderTlEditPreview`）、`js/summary-bin.js`（`tlEditSave`）、`js/place.js`（`tlComposeClose`/`tlResetComposeForAdd`） |
+| 改时间线编辑/新增面板 | `js/compose.js`（共用 `#tlComposePanel`：`tlComposeOpen`/`tlComposeSubmit`/`tlSetComposeMode`）、`js/tl-actions.js`（`tlEditOpen`/`renderTlEditPreview`）、`js/summary-bin.js`（`tlEditSave`）、`js/place.js`（`tlComposeClose`/`tlResetComposeForAdd`） |
 | 改照片/缓存 | `js/timeline.js`（照片基础设施）+ `lightbox.js` |
 | 改录音格式 | `js/voice.js` `pickRecMime`（MP4/AAC 优先） |
 | 改照片压缩 | `js/home.js` `compressToTarget`（长边 1600、目标 320KB、质量下限 0.55） |
 | 改农历 | `lunar.js`（`LUNAR_INFO` base64 是超长行，分段读） |
 | 改经期预测 | `period.js`（`nextPeriod/dayState/avgCycle`） |
-| 改路由/手势 | `js/routes.js`（PAGES/go/renderAll）+ `js/keyboard.js` |
+| 改路由/手势 | `js/routes.js`（PAGES/go/renderAll/PAGE_RENDERERS/dirtyPages）+ `js/keyboard.js` |
+| 改首屏/加载性能 | `styles.css`（独立缓存）+ `index.html` head 的 `<script defer>` 顺序 + `js/routes.js`（`renderAll` 只渲染当前页、其余页面标脏按需渲染）+ `scripts/bump-sw.js` |
 | 改通知推送 | 私有仓 Actions + `scripts/send-push.js` + `js/push.js` |
 | 改月度小结 / 月报 | 前端 `js/summary-bin.js`（`SUM_MONTH`/`sumSetMonth`/`sumShiftMonth`/`sumShowYear`/`sanitizeSummaryMonth`/`sumSyncHash`） + 路由 `js/routes.js`（`#summary?month=YYYY-MM` 经 `applyRouteParams`） + 私有仓 `scripts/monthly-report.js`、`.github/workflows/monthly-report.yml`、`monthly-report-state.json` |
 | 改时间线直达链接 | `js/interact.js`（`applyTimelineDeepLink`/`tryTimelineDeepLink`/`tlLinkFor`/`copyTlLink`）+ `js/tl-actions.js`（`asCopyLink` 动作面板项）+ `js/routes.js`（`routeFromHash`/`applyRouteParams`，`#timeline?id=`） |
-| 改照片 EXIF 预填 | `js/exif.js`（`readPhotoExif`/`parseExifFromBuffer`（JPEG+HEIC 分派）/`parseTiff`/`parseXmpGps`/`exifPlaceName`/`exifAutoEnabled`/`exifDiagPick`）+ `js/interact.js`（`tlApplyPhotoExif`/`tlUndoPhotoExif`/`tlPickPhotoRaw`，压缩前调用）+ `js/settings.js`（`renderExifRow`）+ `index.html`（`#tlExifNote`、`#exifRow` 开关、`#tlPhotoRaw`） |
-| 改底部面板拖拽 | `js/interact.js`（`bindSheetGrab`/`tlSheetMeasureHalf`/`tlSheetReset`/`tlSheetFullH`，阈值：半屏上拉 > span*25% 全屏，下拉 > max(70, half*26%) 关闭；全屏下拉 > span*25% 回半屏，over>120 或 v>0.65&&over>40 关闭）+ `index.html`（`#tlComposePanel`/`.tl-sheet-head`） |
+| 改照片 EXIF 预填 | `js/exif.js`（`readPhotoExif`/`parseExifFromBuffer`（JPEG+HEIC 分派）/`parseTiff`/`parseXmpGps`/`exifPlaceName`/`exifAutoEnabled`/`exifDiagPick`）+ `js/compose.js`（`tlApplyPhotoExif`/`tlUndoPhotoExif`/`tlPickPhotoRaw`，压缩前调用）+ `js/settings.js`（`renderExifRow`）+ `index.html`（`#tlExifNote`、`#exifRow` 开关、`#tlPhotoRaw`） |
+| 改底部面板拖拽 | `js/compose.js`（`bindSheetGrab`/`tlSheetMeasureHalf`/`tlSheetReset`/`tlSheetFullH`，阈值：半屏上拉 > span*25% 全屏，下拉 > max(70, half*26%) 关闭；全屏下拉 > span*25% 回半屏，over>120 或 v>0.65&&over>40 关闭）+ `index.html`（`#tlComposePanel`/`.tl-sheet-head`） |
 | 改语音转文字 | `js/voice.js`（`voiceAsrHtml`/`transcribeVoice`/保存时 `asr:'pending'`）+ `js/core.js` ghPut 的 `asr=1` + 私有仓 `.github/workflows/asr.yml`、`scripts/asr/transcribe.js`、`scripts/asr/local.py` |
 
 ---
 
 ## 9. 硬约束（违反会静默出 bug）
 
-1. 100+ 处内联 `onclick` 依赖全局函数——不能改 ES module；重命名前全局搜 `onclick=`。
+1. 100+ 处内联 `onclick` 依赖全局函数——不能改 ES module；重命名前全局搜 `onclick=`；`check.js` 会静态扫描 HTML + JS 字符串中的 on* 属性并对照函数，`verify.js --probe` 再扫渲染后 DOM（白名单在 check.js）。
 2. 新增/改名文件 → 同步 `sw.js` SHELL + `scripts/bump-sw.js` FILES + `bump-sw.js`。
 3. GitHub Token 只存 localStorage，不写进代码/提交。
 4. 照片删除走墓碑 + trash 队列（3 天宽限、gcOrphans 每批 5 个）。
@@ -207,9 +211,11 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 9. 换仓库必须清 `SHA_KEY`（`saveRepoCfg` 已处理）。
 10. flex 元素 + margin 超出容器必横向溢出——满宽带边距用 `calc(100% - Npx)`。
 11. 改 CSS/模板后必须浏览器级比对，不能只 diff 文本。
-12. 动 `<style>` 块后跑花括号平衡检查（`scripts/check.js` 已内置）。
-13. 脚本顺序与全局作用域见 §2——新增脚本放对位置，不要打包 IIFE。
+12. 改 `styles.css`（或内联 `<style>`）后跑花括号平衡检查（`scripts/check.js` 已内置，CSS 文件也已纳入）。
+13. 脚本顺序与全局作用域见 §2——新增脚本放对位置（head 里 `defer`），不要打包 IIFE。
 14. 软考四件不在 SHELL，走 `ensureExamLoaded` 按需注入；新增按需模块同步 `EXAM_SCRIPTS` 与 bump FILES。
+15. 新增页面必须同时在 `PAGES` 和 `PAGE_RENDERERS` 注册，否则懒渲染拿不到渲染函数。
+16. 数据变化只走 `commit()`（局部渲染）或 `renderAll()`（标脏 + 渲染当前页），切页由 `go()` 的 `renderPageIfDirty` 补渲染；绕过直接改 DOM 会被脏页重渲染覆盖。
 
 ---
 
@@ -217,22 +223,23 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 
 ```bash
 cd couple-data
-node scripts/verify.js --probe   # 语法 + test-frontend/test-sw-click/test-notes/test-webpush + headless 冒烟（11 页/时间线/截图/console）
+node scripts/verify.js --probe   # 语法 + styles.css 花括号 + 内联 handler 静态/运行时校验 + 4 个 Node 测试 + headless 冒烟（21 脚本/11 页/时间线/截图/console）
 node scripts/bump-sw.js          # 版本按内容 hash 变化（v-xxxxxxxxxxxx）
 git commit ...
 ```
 
-- verify 冒烟会检查：11 页存在、首页名字非空、时间线渲染、PAGE_TAB/SUB_PAGES/PAGE_TITLES/FAB_CFG 派生正确、`#fab` 显示、console 零错误。
+- verify 冒烟会检查：11 页存在、首页名字非空、时间线渲染、PAGE_TAB/SUB_PAGES/PAGE_TITLES/FAB_CFG 派生正确、`#fab` 显示、全部外部脚本已加载、console 零错误。
 - 功能层自查：新增/删除/编辑走 `commit()`；删除 5 秒撤销；照片删除进 trash；双设备并发写不覆盖；断网改动不丢、联网补传。
 - 视觉回归：CSS/模板改动前后浏览器逐元素比对。
+- 懒渲染回归：`.verify/probe-lazy.js`（按需渲染、脏页标记、importData 同数据返回 false）可用于首屏/渲染相关改动。
 - **提交与推送**：用户已长期授权——凭据走本机已配置的 GitHub token（Git Credential Manager），验证通过后直接 `git commit` + `git push origin main`，**无需再向用户确认**。GitHub 偶尔连不上（`Failed to connect to github.com`），用循环重试 `git -c http.version=HTTP/1.1 push origin main` 即可。
 
 ---
 
 ## 11. 已知技术债
 
-- `importData` 双 `stringify` 变更检测跑主线程（数据几千条时会卡）。
+- 首屏仍一次性加载全部 21 个 `defer` 脚本（约 517KB 未压缩）+ 约 134KB CSS；已做 styles.css 外置独立缓存、按页渲染懒执行、importData 增量变更检测；脚本按页动态加载评估后**未实施**（跨模块函数互引密集，按需注入易静默白屏）。
+- 全局命名空间 + 内联 handler 的结构债仍在（已加静态扫描 + 运行时 DOM 校验拦一部分）。
 - 标量字段「非空即胜」：清空 name1/anniversary 等不同步。
 - 重复 CSS 规则（`.voice-prog`×3 等）尚未合并。
 - 本文档行号会漂移——以符号搜索为准。
-- 首屏按需加载：评估后**暂未实施**（`renderAll` 全量渲染 + 跨模块函数互引密集，按需注入易静默白屏；SW 预缓存后日常无网络开销，收益低）。

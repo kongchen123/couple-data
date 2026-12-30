@@ -72,7 +72,9 @@ function onImportFile(e) {
   reader.onerror = () => toast('读取文件失败 ❌');
   reader.readAsText(f);
 }
-function mergeList(local, remote) {
+// track（可选）：传入 { changed:false }，合并真的接受/新增了远端条目时置 changed=true。
+// 用于 importData 的「是否变化」判断，代替合并前后各跑一次全量 JSON.stringify。
+function mergeList(local, remote, track) {
   if (!Array.isArray(remote)) return local;
   const map = new Map();
   local.forEach(x => map.set(x.id, x));
@@ -84,7 +86,7 @@ function mergeList(local, remote) {
   remote.forEach(r => {
     if (!r || !r.id) return;
     const l = map.get(r.id);
-    if (!l) { map.set(r.id, r); return; }
+    if (!l) { map.set(r.id, r); if (track) track.changed = true; return; }
     let win = (r.updatedAt || 0) > (l.updatedAt || 0); // 默认：时间大者胜
     if (r.deleted === true && !l.deleted) {
       // 远端删除 vs 本机活着：删除在本地时间戳之后 DEL_WIN_MS 内 → 删除胜
@@ -93,7 +95,7 @@ function mergeList(local, remote) {
       // 远端编辑 vs 本机墓碑：只有编辑明显晚于删除（超出窗口）才允许「复活」
       if ((r.updatedAt || 0) <= (l.updatedAt || 0) + DEL_WIN_MS) win = false;
     }
-    if (win) map.set(r.id, r);
+    if (win) { map.set(r.id, r); if (track) track.changed = true; }
   });
   return [...map.values()];
 }
@@ -101,23 +103,32 @@ function mergeList(local, remote) {
 // 6 小时 >> 两台手机间的最大合理时钟偏差，<< 墓碑 30 天保留期，取值安全。
 const DEL_WIN_MS = 6 * 60 * 60 * 1000;
 // 把远端数据合并进本地缓存；返回是否真的产生了变化
+// 变更判断全程增量追踪（mergeList 的 track + 标量/生日逐项比较），合并前后不再各跑一次
+// 全量 buildPayload().stringify —— 数据上千条时这两次 stringify 曾是主线程卡顿来源。
 function importData(d) {
   if (!d || typeof d !== 'object') return false;
-  const before = JSON.stringify(buildPayload());
+  const track = { changed: false };
   // 红点 diff 基线：合并前抓一份「对方条目 id」，合并后对比（见 trackTheirNew）
   const prevLists = {};
   THEIR_KINDS.forEach(([k]) => { prevLists[k] = (S[k] || []).filter(x => x && !x.deleted); });
-  LIST_FIELDS.forEach(k => { S[k] = mergeList(S[k] || [], d[k]); });
+  LIST_FIELDS.forEach(k => { S[k] = mergeList(S[k] || [], d[k], track); });
   // 远端可能来自旧版本：合并后跑一次 schema 迁移（补 __v / 新字段，幂等）
+  const prevV = S.__v;
   S = SCHEMA.migrate(S);
-  if (d.periodCfg && d.periodCfg.cycle) S.periodCfg = { cycle: d.periodCfg.cycle, len: d.periodCfg.len || 5 };
-  ['name1','name2','anniversary'].forEach(k => { if (d[k]) S[k] = d[k]; });
+  if (S.__v !== prevV) track.changed = true;
+  if (d.periodCfg && d.periodCfg.cycle) {
+    const next = { cycle: d.periodCfg.cycle, len: d.periodCfg.len || 5 };
+    const cur = S.periodCfg || {};
+    if (cur.cycle !== next.cycle || cur.len !== next.len) track.changed = true;
+    S.periodCfg = next;
+  }
+  ['name1','name2','anniversary'].forEach(k => { if (d[k] && S[k] !== d[k]) { S[k] = d[k]; track.changed = true; } });
   // 自定义标签也是按 id 合并（带墓碑），避免初始化拉取把刚加的标签冲掉
-  if (Array.isArray(d.tags)) S.tags = mergeList(S.tags, normalizeTags(d.tags));
+  if (Array.isArray(d.tags)) S.tags = mergeList(S.tags, normalizeTags(d.tags), track);
   // 云端的生日可能是旧的公历字符串，统一换算为农历对象
-  if (d.birthday1) S.birthday1 = normalizeBirthday(d.birthday1);
-  if (d.birthday2) S.birthday2 = normalizeBirthday(d.birthday2);
-  const changed = JSON.stringify(buildPayload()) !== before;
+  if (d.birthday1) { const nb = normalizeBirthday(d.birthday1); if (JSON.stringify(nb) !== JSON.stringify(S.birthday1)) track.changed = true; S.birthday1 = nb; }
+  if (d.birthday2) { const nb = normalizeBirthday(d.birthday2); if (JSON.stringify(nb) !== JSON.stringify(S.birthday2)) track.changed = true; S.birthday2 = nb; }
+  const changed = track.changed;
   // 只有内容真的变了才重写缓存并重渲染，避免定时拉取打断用户正在输入的内容
   if (changed) {
     invalidatePeriods(); // 经期数据可能被远端更新，缓存失效

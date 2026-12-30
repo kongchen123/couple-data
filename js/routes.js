@@ -196,6 +196,8 @@ function go(p, btn, dir, opts) {
   }
   target.classList.add('active');
   if (dir) target.classList.add(dir === 'l' ? 'anim-l' : 'anim-r');
+  // 按页懒渲染：数据变更只把页面标脏；切到该页时才重画。有自定义进页渲染的页面在各自分支里清脏标记
+  if (['timeline', 'voice', 'period', 'workouts', 'days', 'summary', 'bin', 'settings'].indexOf(p) < 0) renderPageIfDirty(p);
   // 松手衔接：滑动切页时把手指的最终位移传给入场动画起点（--enter-x）。
   // 手指拖走 100px → 新页从 100px 处滑入，速度继承，不再从固定 16px 跳变。
   // tabbar 点击/返回键等场景不设变量（回落默认 16px）。
@@ -217,19 +219,19 @@ function go(p, btn, dir, opts) {
   else { const el = activeScroller(); if (el) el.scrollTop = 0; }
   if (!opts.silent) pushHist(p, opts.params);
   if (p === 'home') { syncCountHeight(); setTimeout(syncCountHeight, 60); if (typeof syncHomeHero === 'function') syncHomeHero(); setTimeout(() => { if (typeof syncHomeHero === 'function') syncHomeHero(); }, 60); } // 切回首页时补量高度（隐藏时量不到；rAF 在部分 WebView 会被节流，用直接调用+短延时兜底）
-  if (p === 'timeline' || p === 'voice') { theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') { tlEnterNext = true; renderTimeline(); } else { voiceEnterNext = animOK(); renderVoices(); } } // 进页消费未读：熄红点 + 重渲染出「新」标（时间线/语音带进页入场）
+  if (p === 'timeline' || p === 'voice') { dirtyPages.delete(p); theirFreshIds = consumeTheirNew(p === 'timeline' ? 'timeline' : 'voices'); if (p === 'timeline') { tlEnterNext = true; renderTimeline(); } else { voiceEnterNext = animOK(); renderVoices(); } } // 进页消费未读：熄红点 + 重渲染出「新」标（时间线/语音带进页入场）
   if (p === 'voice') { scheduleVoicePrefetch(300); }
-  if (p === 'period') renderPeriods(); // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
-  if (p === 'workouts') renderWorkouts(); // 进运动页刷新本週统计与月历（数据可能刚从另一台设备同步过来）
-  if (p === 'days') renderDayList(); // 进自定义纪念日子页刷新列表
+  if (p === 'period') { dirtyPages.delete('period'); renderPeriods(); } // 进经期页刷新日历与预测（跨月停留后数据可能已更新）
+  if (p === 'workouts') { dirtyPages.delete('workouts'); renderWorkouts(); } // 进运动页刷新本週统计与月历（数据可能刚从另一台设备同步过来）
+  if (p === 'days') { dirtyPages.delete('days'); renderDayList(); } // 进自定义纪念日子页刷新列表
   if (p === 'exam') ensureExamLoaded().then(ok => { if (ok && typeof examEnter === 'function') examEnter(); });
   // 软考高项：脚本按需注入，加载完成后再渲染（避免自愈式白屏）
   if (p === 'summary') { // 年度小结：没有 month 参数时回到全年视图
     if (typeof sanitizeSummaryMonth === 'function') SUM_MONTH = sanitizeSummaryMonth(opts.params && opts.params.month);
-    renderSummary();
+    dirtyPages.delete('summary'); renderSummary();
   } // 年度小结：进入时重新统计（数据可能刚同步过来）
-  if (p === 'bin') renderBin(); // 回收站：进入时重新扫墓碑（删除时间可能已过期）
-  if (p === 'settings') renderPhotoCacheRow(); // 缓存数字进页重算（缓存量在别的页会变，不能只靠启动那一次）
+  if (p === 'bin') { dirtyPages.delete('bin'); renderBin(); } // 回收站：进入时重新扫墓碑（删除时间可能已过期）
+  if (p === 'settings') { if (!renderPageIfDirty('settings')) renderPhotoCacheRow(); } // 脏了整页重画；否则只重算缓存数字（缓存量在别的页会变）
   updateFab(p);
   // 深链参数（时间线记录 id / 小结月份）等所有渲染完成后再定位
   applyRouteParams(p, opts.params);
@@ -362,9 +364,34 @@ onSwipe(document.querySelector('main'), {
   }
 });
 
+/* ---- 按页懒渲染：数据变更只把页面标脏，进入该页时才重绘（不再一次重画全部 11 页） ---- */
+const PAGE_RENDERERS = {
+  home: () => renderHome(),
+  timeline: () => renderTimeline(),
+  wishes: () => renderWishes(),
+  capsule: () => renderCapsules(),
+  voice: () => renderVoices(),
+  period: () => renderPeriods(),
+  workouts: () => renderWorkouts(),
+  days: () => renderDayList(),
+  summary: () => renderSummary(),
+  bin: () => renderBin(),
+  settings: () => renderSettings(),
+  more: () => {}, // 纯静态
+  exam: () => {}, // 软考进入时自行渲染（ensureExamLoaded → examEnter）
+};
+const dirtyPages = new Set(Object.keys(PAGES));
+function renderPageIfDirty(p) {
+  if (!dirtyPages.has(p)) return false;
+  dirtyPages.delete(p);
+  const fn = PAGE_RENDERERS[p];
+  if (fn) fn();
+  return true;
+}
 function renderAll() {
-  renderHome(); renderTimeline(); renderWishes(); renderCapsules(); renderVoices(); renderPeriods(); renderSettings();
-  refreshCacheUI(); renderSetupChecklist(); // 数据一变就同步刷新首页三步清单
+  Object.keys(PAGES).forEach(k => dirtyPages.add(k));
+  renderPageIfDirty(currentPage()); // 只渲染当前可见页；其余页面等切过去时再画
+  refreshCacheUI(); // 同步时间/计数是全局数字，跟随数据刷新
   renderTabDots(); // 红点跟随最新数据（删除/对方撤回后未读集合可能失效）
   // 深链目标可能刚同步下来（boot()/pullLatest 后 importData → renderAll），再试一次定位
   if (tlDeepId && typeof tryTimelineDeepLink === 'function') tryTimelineDeepLink();

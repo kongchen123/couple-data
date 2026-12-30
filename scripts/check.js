@@ -31,17 +31,21 @@ extJs.forEach(src => {
   catch (e) { ok = false; console.log(`ext ${src}: FAIL ${e.message}`); }
 });
 
-// 2) CSS 花括号平衡（只看第一个 <style> 块）
-const st = html.match(/<style[^>]*>([\s\S]*?)<\/style>/);
-if (st) {
-  const css = st[1];
+// 2) CSS 花括号平衡（styles.css；仍兼容 index.html 内联 <style>）
+const cssSrcs = [];
+const cssFile = path.join(__dirname, '..', 'styles.css');
+if (fs.existsSync(cssFile)) cssSrcs.push(['styles.css', fs.readFileSync(cssFile, 'utf8')]);
+const inlineStyle = html.match(/<style[^>]*>([\s\S]*?)<\/style>/);
+if (inlineStyle) cssSrcs.push(['index.html <style>', inlineStyle[1]]);
+if (!cssSrcs.length) { ok = false; console.log('css: 未找到 styles.css 或内联 <style>'); }
+for (const [label, css] of cssSrcs) {
   let depth = 0, bad = -1;
   for (let i = 0; i < css.length; i++) {
     if (css[i] === '{') depth++;
     else if (css[i] === '}') { depth--; if (depth < 0 && bad < 0) bad = i; }
   }
-  if (depth === 0 && bad < 0) console.log('css braces: OK');
-  else { ok = false; console.log('css braces: FAIL depth=' + depth + ' firstExtraClose=' + bad); }
+  if (depth === 0 && bad < 0) console.log('css braces (' + label + '): OK');
+  else { ok = false; console.log('css braces (' + label + '): FAIL depth=' + depth + ' firstExtraClose=' + bad); }
 }
 
 // 3) 内联 handler 引用的函数是否存在（全局 function 声明 + 箭头函数 + 外部 js 全局函数白名单）
@@ -51,15 +55,20 @@ for (const mm of js.matchAll(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm)
 for (const mm of js.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/g)) names.add(mm[1]);
 const missing = [];
 const seen = new Set();
-for (const mm of html.matchAll(/on(?:click|change|input|submit|load|error)="([^"]*)"/g)) {
-  for (const cm of mm[1].matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)) {
-    const fn = cm[1];
-    if (seen.has(fn)) continue;
-    seen.add(fn);
-    // 外部 js（period.js/lightbox.js/exam.js/notes.js）里的全局函数 + 事件对象方法，属已知误报
-    if (['if', 'for', 'while', 'switch', 'return', 'function', 'typeof', 'catch', 'this', 'stopPropagation'].includes(fn)) continue;
-    if (['calShift', 'calConfirmSave', 'calCancelPick', 'closeLightbox', 'lbStep', 'examPanelClose', 'ntTocOpen', 'ntTocClose', 'startPeriodToday', 'claimPeriodRecorder'].includes(fn)) continue;
-    if (!names.has(fn)) missing.push(fn);
+const handlerRe = /on(?:click|change|input|submit|load|error)="([^"]*)"/g;
+// 扫两处：index.html 的静态属性 + JS 源码里拼接出来的 onclick="fn(...)" 字符串
+// （约 120+ 处时间线/心愿/语音卡片由 JS 模板生成，重命名函数漏改同样会点击静默失败）。
+for (const text of [html, js]) {
+  for (const mm of text.matchAll(handlerRe)) {
+    for (const cm of mm[1].matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)) {
+      const fn = cm[1];
+      if (seen.has(fn)) continue;
+      seen.add(fn);
+      // 外部 js（period.js/lightbox.js/exam.js/notes.js）里的全局函数 + 事件对象方法，属已知误报
+      if (['if', 'for', 'while', 'switch', 'return', 'function', 'typeof', 'catch', 'this', 'stopPropagation'].includes(fn)) continue;
+      if (['calShift', 'calConfirmSave', 'calCancelPick', 'closeLightbox', 'lbStep', 'examPanelClose', 'ntTocOpen', 'ntTocClose', 'startPeriodToday', 'claimPeriodRecorder'].includes(fn)) continue;
+      if (!names.has(fn)) missing.push(fn);
+    }
   }
 }
 if (missing.length) { ok = false; console.log('inline handlers: 缺失 ' + [...new Set(missing)].join(', ')); }
