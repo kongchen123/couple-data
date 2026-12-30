@@ -417,7 +417,15 @@ function updateBdCur() {
   };
   el.textContent = '保存为：我 ' + fmt(v1) + ' · TA ' + fmt(v2);
 }
-function pickWhoMe(n) { if (S.me === n) return; S.me = n; commit(); toast('本机身份：' + myName()); }
+function pickWhoMe(n) {
+  if (S.me === n) return;
+  S.me = n;
+  // S.me 是每台设备自己的身份（buildPayload 不含它），只落本地并重渲染；
+  // 走 commit 会误置 pendingPush，出现「有改动待上传」但云端其实什么都没变
+  persist();
+  renderAll();
+  toast('本机身份：' + myName());
+}
 function saveWho() {
   S.name1 = $('whoName1').value.trim();
   S.name2 = $('whoName2').value.trim();

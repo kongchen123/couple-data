@@ -22,8 +22,11 @@ function toggleVoiceFav(id) {
 function markVoiceHeard(id) {
   const v = S.voices.find(x => x.id === id && !x.deleted);
   if (!v || v.heardAt) return;
-  v.heardAt = Date.now(); touch(v);
-  commit('voices'); // per-device 字段走同步也没关系：以最后标记的为准，语义无害
+  v.heardAt = Date.now();
+  // heardAt 是本机字段（不同步），只落本地缓存并重渲染，不走 commit：
+  // commit 会 schedulePush → 把 pendingPush 置真，仅「听了一条语音」就误报「有改动待上传」
+  persist();
+  renderVoices();
 }
 function blobToUrl(blob) {
   return (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') ? URL.createObjectURL(blob) : null;
