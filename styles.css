@@ -1689,6 +1689,12 @@ html[data-skin="glass"] textarea:focus-visible {
   outline: 2px solid transparent;
   box-shadow: 0 0 0 2px var(--skin-focus-gap), 0 0 0 4px var(--primary-light);
 }
+/* 文本输入框本身已有聚焦粉色描边：不再叠一层外环（双边框观感），也避免外环被滚动容器裁掉顶部 */
+html[data-skin="glass"] input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+html[data-skin="glass"] textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 /* 动效档位 / 系统减弱动态：光斑静止 */
 body[data-motion="less"]::before, body[data-motion="off"]::before { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
