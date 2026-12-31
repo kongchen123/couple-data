@@ -6,7 +6,7 @@
    注意：该文件不在 workflow 的 paths 过滤里，写它不会误触发通知。 */
 
 // VAPID 公钥（可公开；私钥只存在 GitHub Secrets：VAPID_PRIVATE_KEY）
-const VAPID_PUBLIC_KEY = 'BHc-EjNxRisonTjbylv7eiSIPh6I5wCMzEMh08J2WdYuQ54__79BoFxOUzArfFgHCKFK_29NU9jZGAQn77IWypw';
+const VAPID_PUBLIC_KEY = 'BLTCqjLlW7_iFjx3YTrh7wOx0Ibq4DUXuwpQw0kLclbV7Etg_6TIErXKWTEaPV0qBMr5OBt--gxRlteEJ8X_H_Q';
 const SUBS_PATH = 'push-subs.json';
 
 // base64url → Uint8Array（applicationServerKey 需要二进制）
