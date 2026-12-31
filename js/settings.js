@@ -46,15 +46,6 @@ function validateCloudFields(f) {
   if (!/^(github_pat_|ghp_)/.test(f.token)) return { field: 'ghTokenIpt', msg: '访问密钥格式不对：应以 github_pat_ 开头（或旧版 ghp_）' };
   return null;
 }
-function loadSavedPrecheck(slug) {
-  if (cloudPrecheck && cloudPrecheck.slug === slug) return cloudPrecheck;
-  if (!slug) return cloudPrecheck;
-  try {
-    const p = JSON.parse(localStorage.getItem(CLOUD_PRECHECK_KEY) || 'null');
-    if (p && typeof p === 'object' && p.slug === slug) { cloudPrecheck = p; return p; }
-  } catch (e) {}
-  return null;
-}
 function savePrecheck(p) {
   cloudPrecheck = p;
   try { localStorage.setItem(CLOUD_PRECHECK_KEY, JSON.stringify(p)); } catch (e) {}
@@ -426,7 +417,6 @@ function openSettingsTab(name) {
   if (typeof go === 'function') go('settings', null, 'l');
   showSettingsTab(name, true);
 }
-function openSettingsCloud() { openSettingsTab('cloud'); }
 function openWhoSettings() { openSettingsTab('who'); }
 function startCloudSetup() {
   openSettingsTab('cloud');

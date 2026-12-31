@@ -458,7 +458,6 @@ function renderSyncState() {
   if (typeof refreshCacheUI === 'function') refreshCacheUI();
   const el = $('syncState');
   if (el) {
-    const cfg = ghCfg();
     let msg = '', err = false;
     // 顶部状态条 + 云端清单已经说清「未连接/缺 Token」；这里只放完整错误原因与处理建议，不重复正常或未配置状态
     if (cloudReady() && S.syncError) {

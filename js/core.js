@@ -1,7 +1,7 @@
 
 'use strict';
 /* 前端构建标记：由 scripts/bump-sw.js 与 index.html 里的 APP_BUILD 同步改写（勿手改） */
-const APP_BUILD = 'v-e6b4d6b847e3';
+const APP_BUILD = 'v-808bc11d5602';
 /* ================= 数据层（与 Vue 版 store/modules/couple.js 同构） ================= */
 /* ================= 数据空间（仓库/分支隔离）与 GitHub 配置 =================
    同一份前端壳可指向不同私有仓库/分支。本机所有数据键都按「仓库+分支」分空间存储
@@ -36,7 +36,6 @@ const scopeLabelOf = (c) => (!c || !c.owner || !c.repo)
   ? '还没连接云端（仅本机）'
   : c.owner + '/' + c.repo + (c.branch ? ' @ ' + c.branch : '（默认分支）');
 const SCOPE_SLUG = scopeSlugOf(ghCfg());
-const scopeKeyFor = (base, c) => base + '::' + scopeSlugOf(c);
 const scopedKey = (base) => base + '::' + SCOPE_SLUG;
 // 升级迁移：把旧版无后缀数据键搬到当前配置对应的空间（一次性；搬完删旧键，避免以后被别的空间误读）
 (function migrateLegacyScopes() {
@@ -133,9 +132,8 @@ function clearScopeLocalKeys() {
 const QUOTES = ['喜欢是乍见之欢，爱是久处不厌。','我见过很多风景，但都不及你眼里的星光。','愿我们的故事，细水长流，来日方长。','你是我平淡日子里的星辰大海。','世界上有很多美好的词语，但都不如"我们"好听。','往后余生，风雪是你，平淡是你。','和你在一起的每一天，都值得被记住。','爱不是彼此凝视，而是一起望向同一个方向。','慢慢来，我们有一辈子的时间。','想把所有的温柔，都留给你一个人。'];
 const MAX_SECONDS = 60;
 
-// 平台检测：安卓默认身份为名字 1，苹果（iOS）默认身份为名字 2
+// 平台检测：安卓/iOS 判定（设备标记、通知引导等用）
 const isAndroid = () => /android/i.test(navigator.userAgent);
-const defaultMe = () => isAndroid() ? 1 : 2;
 function defaultData() {
   // 数据契约在 schema.js：字段默认值 + 迁移 + 自检都在那里，这里只做委托
   return SCHEMA.defaultData();

@@ -8,11 +8,14 @@
 ## 结构
 
 ```
-index.html      CSS + HTML + 核心 JS（数据层 / GitHub 同步 / 各页面）
+index.html      页面结构（HTML；脚本在 head 按序 defer 加载）
+styles.css      全部样式（经典皮肤 + html[data-skin="glass"] 玻璃皮肤）
+js/             17 个脚本模块（数据层 / 同步 / 首页 / 时间线 / 设置等）
+schema.js       数据契约（默认值 / 迁移 / 自检）
 lunar.js        农历工具库（阻塞加载）
 lightbox.js     灯箱手势
 period.js       经期记录 & 预测
-exam-*.js       软考模块（进入页面时按需加载）
+exam-*.js       软考模块（exam-data / exam-notes / exam / notes，进入页面时按需加载）
 sw.js           离线缓存 + Web Push
 tests/          测试脚本（tests/README.md 有运行说明）
 scripts/        bump-sw.js（SW 版本自动化）· pack-notes.py · send-push.js
@@ -39,5 +42,6 @@ node tests/test-sw-click.js
 
 GitHub Pages 直接服务仓库根；数据（couple-data.json / 照片 / 语音）存私有仓库
 `couple-data-private`，通过 GitHub Contents API 读写（Token 在各设备设置页填写，仅存本机）。
+公开仓库不收录 `couple-data.json`（已在 `.gitignore` 忽略）；设备的数据空间也别配到公开仓库。
 
 > AI/自动化维护请先读 [AGENTS.md](AGENTS.md)。

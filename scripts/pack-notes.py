@@ -92,12 +92,11 @@ def main():
 
     js = (
         '/* 软考资料（exam-notes.js）—— 自动生成，勿手改\n'
-        '   来源：软考资料/*.md，由 tools/pack-notes.py 打包\n'
-        '   重新生成： python tools/pack-notes.py\n'
+        '   来源：软考资料/*.md，由 scripts/pack-notes.py 打包\n'
+        '   重新生成： python scripts/pack-notes.py\n'
         '   只读内容，不写进 S，不参与情侣同步 */\n'
         "'use strict';\n"
         'const EXAM_NOTES = [\n' + ',\n'.join(parts) + '\n];\n'
-        'const EXAM_NOTES_VERSION = %s;\n' % safe_js_str('n%d' % len(notes))
     )
 
     with io.open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

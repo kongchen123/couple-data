@@ -49,7 +49,7 @@
 /* 首屏前应用主题与皮肤（避免闪烁）：theme=auto 跟随系统，skin 默认经典，glass 为可选液态玻璃 */
 (function(){try{var t=localStorage.getItem('coupleTheme');if(t!=='light'&&t!=='dark')t='auto';var d=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var s=localStorage.getItem('coupleSkin');if(s!=='glass')s='classic';document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-skin',s);document.documentElement.style.colorScheme=d?'dark':'light';var m=document.getElementById('themeColor');if(m)m.setAttribute('content',s==='glass'?(d?'#141117':'#f6eef2'):(d?'#201a1d':'#ffe4ec'));}catch(e){}})();
 </script>
-<script>window.APP_BUILD = 'v-e6b4d6b847e3';</script>
+<script>window.APP_BUILD = 'v-808bc11d5602';</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -100,7 +100,7 @@
   <h1 id="pageTitle">情侣小站</h1>
 </header>
 <!-- 同步进度线独立于标题栏：一级页没有标题栏，但同步过程仍要能看见（需要处理的事件走下面的横幅） -->
-<div class="sync-bar" id="syncBar" role="status" aria-live="polite"><div class="inner"><span id="syncBarTxt"></span><button type="button" onclick="syncNow()" id="syncBarAct">立即更新</button><button type="button" class="x" id="syncBarClose" onclick="dismissSyncBar()" aria-label="关闭">×</button></div></div>
+<div class="sync-bar" id="syncBar" role="status" aria-live="polite"><div class="inner"><span id="syncBarTxt"></span><button type="button" onclick="syncNow()" id="syncBarAct">立即更新</button><button type="button" class="x" onclick="dismissSyncBar()" aria-label="关闭">×</button></div></div>
 
 <main>
   <!-- ============ 首页 ============ -->
@@ -136,7 +136,7 @@
     </div>
     <div class="card">
       <h2 class="wall-hd">📷 照片墙
-        <button class="wall-sel-fab" id="wallSelBtn" onclick="toggleWallSelect()" title="多选照片" aria-label="多选照片">☑︎</button>
+        <button class="wall-sel-fab" onclick="toggleWallSelect()" title="多选照片" aria-label="多选照片">☑︎</button>
         <button class="quote-refresh" onclick="wallPick()" title="添加照片" aria-label="添加照片">＋</button>
       </h2>
       <div class="wall-wrap">
@@ -228,7 +228,7 @@
     <div class="per-tip" id="perRecTip" style="display:none">
       这段时间是你负责记的吗？<button type="button" onclick="claimPeriodRecorder()">按我记录来显示</button>
     </div>
-    <div class="per-privacy" id="perPrivacyTip">
+    <div class="per-privacy">
       <div class="per-privacy-txt">🔒 首页只在经期进行中或临近 3 天时显示经期卡片，平时隐藏，是为了不打扰，也保护隐私。</div>
       <label class="per-privacy-opt"><input type="checkbox" id="perShowAlways" onchange="setPeriodShowAlways(this.checked)"><span>首页平时也显示「下次预计」</span></label>
     </div>
@@ -500,7 +500,7 @@
           <button class="btn small ghost" id="notifyOffBtn" onclick="disablePush()" style="display:none">关闭通知</button>
         </div>
         <p class="tips" id="notifyTips">开启后，TA 更新内容时这台设备会收到系统通知。iPhone 需先把本站「添加到主屏幕」，并从主屏幕图标打开本页。</p>
-        <details class="adv" id="notifyDiagBox" style="margin-top:8px">
+        <details class="adv" style="margin-top:8px">
           <summary>诊断与排查</summary>
           <div class="adv-body">
             <div class="btn-row tight">
@@ -559,7 +559,7 @@
   <button data-p="wishes" onclick="go('wishes', this)"><span class="ico">💫</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 5.9L12 16.8 6.7 19.6l1.1-5.9L3.4 9.5l6-.8z"/></svg><span class="label">心愿</span></button>
   <button data-p="voice" onclick="go('voice', this)"><span class="ico">🎙</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4a2.8 2.8 0 0 0-2.8 2.8v5.6a2.8 2.8 0 0 0 5.6 0V6.2A2.8 2.8 0 0 0 12 3.4z"/><path class="keep" d="M5.4 10.8a6.6 6.6 0 0 0 13.2 0"/><path class="keep" d="M12 17.6V21"/><path class="keep" d="M8.6 21h6.8"/></svg><span class="label">语音</span><i class="tab-dot" id="tabDotVoice"></i></button>
   <button data-p="more" onclick="go('more', this)"><span class="ico">🧩</span><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.6" y="3.6" width="7" height="7" rx="2"/><rect x="13.4" y="3.6" width="7" height="7" rx="2"/><rect x="3.6" y="13.4" width="7" height="7" rx="2"/><rect x="13.4" y="13.4" width="7" height="7" rx="2"/></svg><span class="label">更多</span></button>
-  <i class="tab-ind" id="tabInd" aria-hidden="true"></i>
+  <i class="tab-ind" aria-hidden="true"></i>
 </nav>
 <!-- FAB：浮动主操作按钮（时间线/心愿/胶囊页显示），弹层或键盘出现时自动隐藏 -->
 <div id="wallSelBar"><span id="wallSelTxt">已选 0 张</span><button class="wsel-del" id="wallSelDel" onclick="deleteWallSelected()" disabled>删除</button><button class="wsel-cancel" onclick="exitWallSelect()">取消</button></div>
