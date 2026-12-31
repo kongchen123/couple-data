@@ -1406,10 +1406,10 @@ mark.tl-hl { background: rgba(233,64,122,.16); color: inherit; border-radius: 3p
 html[data-skin="glass"] {
   /* 背景光斑单独成层（body::before）：静止底 + 只动 transform 的光斑层 */
   --skin-blobs:
-    radial-gradient(560px 420px at 0% 0%, rgba(255,157,187,.55), transparent 70%),
-    radial-gradient(480px 420px at 100% 18%, rgba(255,208,168,.45), transparent 70%),
-    radial-gradient(560px 480px at 0% 80%, rgba(201,182,255,.45), transparent 70%),
-    radial-gradient(480px 440px at 100% 95%, rgba(168,216,255,.45), transparent 70%);
+    radial-gradient(560px 420px at 0% 0%, rgba(255,157,187,.68), transparent 70%),
+    radial-gradient(480px 420px at 100% 18%, rgba(255,208,168,.58), transparent 70%),
+    radial-gradient(560px 480px at 0% 80%, rgba(201,182,255,.58), transparent 70%),
+    radial-gradient(480px 440px at 100% 95%, rgba(168,216,255,.58), transparent 70%);
   --bg-page: #f6eef2;
   --bg-card: rgba(255,255,255,.52);
   --bg-soft: rgba(255,255,255,.32);
@@ -1443,6 +1443,7 @@ html[data-skin="glass"] {
   --skin-tabbar-shadow: 0 12px 32px rgba(60,30,60,.18), inset 0 1px 0 rgba(255,255,255,.85);
   --skin-ring: rgba(255,255,255,.62);
   --skin-hi: rgba(255,255,255,.85);
+  --skin-edge: rgba(110,40,70,.06);
   --skin-tab-pill: rgba(233,64,122,.14);
   --skin-btn-ghost-bg: rgba(255,255,255,.4);
   --skin-btn-ghost-border: rgba(255,255,255,.7);
@@ -1497,6 +1498,7 @@ html[data-theme="dark"][data-skin="glass"] {
   --skin-tabbar-shadow: 0 12px 32px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.22);
   --skin-ring: rgba(255,255,255,.14);
   --skin-hi: rgba(255,255,255,.16);
+  --skin-edge: rgba(0,0,0,.32);
   --skin-tab-pill: rgba(255,143,168,.16);
   --skin-btn-ghost-bg: rgba(255,255,255,.08);
   --skin-btn-ghost-border: rgba(255,255,255,.18);
@@ -1539,7 +1541,7 @@ html[data-skin="glass"] .tl-item {
   background-image: linear-gradient(90deg, transparent, var(--skin-hi) 22%, var(--skin-hi) 78%, transparent);
   background-size: 100% 1px; background-repeat: no-repeat; background-position: top;
 }
-html[data-skin="glass"] .card { box-shadow: var(--shadow-card), inset 0 1px 0 var(--skin-hi); outline: 1px solid var(--skin-ring); outline-offset: -1px; }
+html[data-skin="glass"] .card { box-shadow: var(--shadow-card), inset 0 1px 0 var(--skin-hi), inset 0 -1px 0 var(--skin-edge); outline: 1px solid var(--skin-ring); outline-offset: -1px; }
 html[data-skin="glass"] .hero { box-shadow: var(--shadow-hero); }
 html[data-skin="glass"] .hero::after {
   content: ""; left: 8%; right: 8%; top: 0; bottom: auto; width: auto; height: 1px; font-size: 0; opacity: 1;
@@ -1564,8 +1566,20 @@ html[data-skin="glass"] .bin-item {
   outline: 1px solid var(--skin-ring);
   outline-offset: -1px;
 }
-html[data-skin="glass"] .tl-item { box-shadow: var(--shadow-card); }
+html[data-skin="glass"] .tl-item { box-shadow: var(--shadow-card), inset 0 -1px 0 var(--skin-edge); }
 html[data-skin="glass"] .tl-stat { box-shadow: var(--shadow-card); }
+/* 玻璃：小块也有顶部高光 + 底部内暗边，厚度与卡片一致；用伪元素避免覆盖它们各自的背景渐变/阴影（这些块未占用伪元素） */
+html[data-skin="glass"] :is(.tl-stat, .count-item, .per-home-body, .wish-item, .voice-item, .capsule-item, .period-item, .day-item, .more-item, .wk-stat, .as-item, .sum-cell, .sum-card, .bin-item) { position: relative; }
+html[data-skin="glass"] :is(.tl-stat, .count-item, .per-home-body, .wish-item, .voice-item, .capsule-item, .period-item, .day-item, .more-item, .wk-stat, .as-item, .sum-cell, .sum-card, .bin-item)::before {
+  content: ""; position: absolute; left: 8%; right: 8%; top: 0; height: 1px; border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--skin-hi) 22%, var(--skin-hi) 78%, transparent);
+  pointer-events: none;
+}
+html[data-skin="glass"] :is(.tl-stat, .count-item, .per-home-body, .wish-item, .voice-item, .capsule-item, .period-item, .day-item, .more-item, .wk-stat, .as-item, .sum-cell, .sum-card, .bin-item)::after {
+  content: ""; position: absolute; left: 8%; right: 8%; bottom: 0; height: 1px; border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--skin-edge) 22%, var(--skin-edge) 78%, transparent);
+  pointer-events: none;
+}
 html[data-skin="glass"] .tl-item::before { box-shadow: 0 0 0 3px var(--skin-ring); }
 html[data-skin="glass"] .tl-item.who2::before { box-shadow: 0 0 0 3px var(--skin-ring); }
 html[data-skin="glass"] .tl-item::after { background: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.12)); }
@@ -1584,7 +1598,12 @@ html[data-skin="glass"] .quote-refresh { border-color: var(--border-chip); }
 html[data-skin="glass"] .sync-summary { border-color: var(--skin-ring); }
 html[data-skin="glass"] .btn.ghost, html[data-skin="glass"] .btn.danger { background: var(--skin-btn-ghost-bg); border-color: var(--skin-btn-ghost-border); box-shadow: inset 0 1px 0 var(--skin-hi); }
 html[data-skin="glass"] .st-tabs { box-shadow: var(--tabtrack-shadow); }
-html[data-skin="glass"] .st-tab.on { background: linear-gradient(90deg, rgba(255,143,168,.92), rgba(233,64,122,.85)); box-shadow: 0 2px 8px rgba(233,64,122,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+html[data-skin="glass"] .st-tab.on,
+html[data-skin="glass"] .chip.on {
+  background: linear-gradient(90deg, rgba(255,143,168,.92), rgba(233,64,122,.85));
+  border-color: rgba(255,255,255,.5);
+  box-shadow: 0 2px 8px rgba(233,64,122,.25), inset 0 1px 0 rgba(255,255,255,.4);
+}
 /* 玻璃：同步横幅与 toast 不再用实色，改带色透明底 + 模糊 + 顶部高光 */
 html[data-skin="glass"] .sync-bar .inner {
   background: var(--skin-notice-bg); border-color: var(--skin-notice-border); color: var(--skin-notice-fg);
@@ -1597,6 +1616,13 @@ html[data-skin="glass"] .sync-bar .inner button.x { background: transparent; box
 html[data-skin="glass"] .toast {
   background: var(--skin-toast-bg); box-shadow: var(--shadow-card), inset 0 1px 0 var(--skin-hi);
   -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+}
+/* 玻璃：底部面板遮罩加深模糊 + 暗底，拉开面板与内容的层次 */
+html[data-skin="glass"] #asMask,
+html[data-skin="glass"] #tlComposeMask {
+  background: rgba(30, 16, 24, .45);
+  -webkit-backdrop-filter: blur(9px) saturate(1.25);
+  backdrop-filter: blur(9px) saturate(1.25);
 }
 /* 玻璃：卡片/列表项轻按压反馈（按钮已有 .94，不重复） */
 html[data-skin="glass"] .card { transition: transform .16s ease; }
@@ -1691,7 +1717,9 @@ body[data-motion="less"]::before, body[data-motion="off"]::before { animation: n
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   html[data-skin="glass"] .sync-bar .inner,
-  html[data-skin="glass"] .toast {
+  html[data-skin="glass"] .toast,
+  html[data-skin="glass"] #asMask,
+  html[data-skin="glass"] #tlComposeMask {
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
