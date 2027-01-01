@@ -51,7 +51,7 @@
 | `js/workouts.js` | 151 | 运动记录（情侣打卡） |
 | `period.js` | 386 | 经期记录 & 预测（启动期被渲染依赖，阻塞加载） |
 | `js/settings.js` | ~660 | 设置页（我们是谁/数据与 Token/状态摘要）+ 自定义纪念日 + 缓存状态 + 主题（`applyThemeChoice`/`setTheme`/`renderThemeRow`）+ 换肤（`SKIN_KEY`=`coupleSkin`、`skinChoice`/`applySkinChoice`/`setSkin`/`renderSkinRow`、`runViewTransition` 包裹皮肤/主题切换）+ 动效档位 |
-| `js/push.js` | 476 | Web Push（VAPID/订阅/自愈） |
+| `js/push.js` | ~700 | Web Push（VAPID/订阅/自愈/本机订阅状态） |
 | `js/routes.js` | ~490 | **PAGES 注册表** + `go()` + **按页懒渲染**（`PAGE_RENDERERS`/`dirtyPages`/`renderPageIfDirty`）+ `renderAll()`（只渲染当前页）+ 软考加载 + 滚动记忆 + 下拉刷新 + 左右滑 + **末尾启动段** |
 | `js/keyboard.js` | 72 | 键盘避让（visualViewport → `--kb`） |
 | `sw.js` | ~200 | SW：离线壳 + 静默更新（skipWaiting）+ Web Push |
@@ -103,7 +103,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 语音（js/voice.js） | `renderVoices`(:342)、`pickRecMime`、`toggleRecord`、`togglePlay`、`voiceAsrHtml`、`transcribeVoice`、`ASR_RETRY_AFTER` |
 | 运动（js/workouts.js） | `renderWorkouts`(:112)、`saveWorkout`、`wkShift` |
 | 设置（js/settings.js） | `renderSettings`(:114)、`renderSyncSummary`(:118)、`renderDayList`(:170)、`applyThemeChoice`/`setTheme`/`renderThemeRow`、`skinChoice`/`applySkinChoice`/`setSkin`/`renderSkinRow`（`SKIN_KEY='coupleSkin'`） |
-| 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`healSubscription`、`renderWho`、`updateBdCur`、`saveWho`、`setupNotifyDone`、`startNotifySetup` |
+| 推送（js/push.js） | `VAPID_PUBLIC_KEY`、`enablePush`、`disablePush`、`healSubscription`、`detectNotifySub`、`subUsesCurrentVapid`、`renderNotifyState`/`paintNotifyState`、`setupNotifyDone`、`startNotifySetup`、`renderWho`、`updateBdCur`、`saveWho` |
 | 路由（js/routes.js） | `PAGES`(单一注册表：title/tab/sub/fab)、`PAGE_RENDERERS`、`dirtyPages`、`renderPageIfDirty(p)`、`ensureExamLoaded`、`go`、`renderAll`（只渲染当前页）、`renderSummary` 月度分支、启动段（末尾）；**hash 路由**：`routeFromHash`/`routeHash`/`isKnownPage`/`pushHist`/`applyRouteParams`/`curRouteKey`（支持 `#timeline?id=xxx`、`#summary?month=YYYY-MM`） |
 | 小结与回收站（js/summary-bin.js） | `renderSummary`/`shareSummary`/`riseDonut`/`renderBin`/`tlEditSave`/`SUM_MONTH`/`sumSetMonth`/`sumShiftMonth`/`sumShowYear` |
 | 键盘（js/keyboard.js） | `setupKeyboardAvoid`（IIFE） |
@@ -133,7 +133,7 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 - 读图一律 `itemPhotos(t)`（`photos[]` 权威，`photo` 只是镜像）；`voices.duration` 不是秒语义；`capsules.unlockAt` 不是 date。
 
 ### 5.4 存储键
-`coupleStationData`(S) / `coupleGithubConfig`(token 只存这里) / `coupleRemoteSha` / `coupleStationMeta` / `coupleStationCache` / `coupleNotifySnap` / `coupleTheirSeen` / `couplePlaceHist` / `coupleIpLocCache` / `coupleDaysRollAt` / `couplePeriodRecorder` / `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` / `coupleSetupChecklistDismissed` / `coupleWkType` / `coupleQuoteCache` / `coupleExifAuto`（'0'=关闭照片拍摄信息预填） / `coupleTheme`（light/dark/auto；缺省或非法=auto） / `coupleSkin`（glass；缺省/其它=经典） / `coupleMotion`。以上为本机偏好，不参与云同步。
+`coupleStationData`(S) / `coupleGithubConfig`(token 只存这里) / `coupleRemoteSha` / `coupleStationMeta` / `coupleStationCache` / `coupleNotifySnap` / `coupleNotifyOff`（'1'=用户主动关过通知，自动补订会尊重它） / `coupleTheirSeen` / `couplePlaceHist` / `coupleIpLocCache` / `coupleDaysRollAt` / `couplePeriodRecorder` / `coupleTlDraft` / `coupleExamCfg` / `coupleSetupDismissed` / `coupleSetupChecklistDismissed` / `coupleWkType` / `coupleQuoteCache` / `coupleExifAuto`（'0'=关闭照片拍摄信息预填） / `coupleTheme`（light/dark/auto；缺省或非法=auto） / `coupleSkin`（glass；缺省/其它=经典） / `coupleMotion`。以上为本机偏好，不参与云同步。
 
 ### 5.5 IndexedDB
 `couplePhotoCache` / `coupleVoiceCache`（`createBlobStore`，不可用降级不抛错）。照片缓存：原图 30 张/60MB、缩略图 300 张/30MB，key 带 `#s` 后缀，LRU 用 `touchPhotoUrl`。
@@ -161,6 +161,12 @@ tabbar 5 按钮：home / timeline / wishes / voice / more。
 | 红点/「新」标 | 对方 → 我 | 本地 `coupleTheirSeen`，tab 红点 + 页内「新」角标 | `trackTheirNew` 在合并前后 diff |
 
 判定「是不是对方发的」统一用 `author/by !== myName()`，但两条管线独立——改一个不要动另一个的基线时机。
+
+### Web Push（前端 js/push.js）
+- 通知卡片状态必须以本机 `pushManager.getSubscription()` 为准，**不能只看** `Notification.permission`：退订后 iOS 权限仍是 granted，只看权限会误报「已开启」，还会藏掉开启按钮，用户只能点「关闭」并得到「本机未订阅」。
+- VAPID 公钥轮换后，旧订阅即使还在本机也收不到新私钥签的推送；`subUsesCurrentVapid()` 负责识别，`enablePush()` / `healSubscription()` 会退订并用新公钥重签，同时从云端 `push-subs.json` 移除旧 endpoint。
+- 本机订阅丢失且权限仍是 granted、且用户没主动关过（`coupleNotifyOff`）时，启动的 `healSubscription()` 会自动补订；主动点「关闭通知」会写入该标记。
+- `push-subs.json` 由前端 `ghPut` 按 gzip 存（与 `couple-data.json` 同）。读它的地方必须按 0x1f8b 识别：`scripts/send-push.js` 和私有仓 `remind.yml` 每日提醒那段内联读取。漏掉会报「订阅文件解析失败」，Web Push、月度小报、每日提醒会全部静默失败。
 
 ### 语音转文字（独立管线，私有仓 Actions）
 - 触发：`ghPut('couple-data.json')` 的 commit message 里有未删的 `asr==='pending'` 语音时附 ` asr=1`（`js/core.js` ghPut）；私有仓 `asr.yml` 仅当 `asr=1` 且无 `[asr-bot]` 时跑，手动 dispatch 勾 `all` 可全量补历史。

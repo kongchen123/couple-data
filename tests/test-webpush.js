@@ -14,6 +14,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { execFile } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
@@ -346,8 +347,25 @@ async function testEndToEnd() {
   const r5 = await runNode('scripts/send-push.js', Object.assign({}, baseEnv, { VAPID_PRIVATE_KEY: '' }));
   check('缺密钥时报错退出', r5.out.includes('缺少 VAPID') && r5.code !== 0);
 
+  // ---- 场景 6：订阅文件是 gzip（前端 ghPut 现在会压缩）----
+  console.log('\n  --- 场景6: gzip 压缩的订阅文件 ---');
+  received = [];
+  fs.writeFileSync('test-subs-tmp.gz.json', zlib.gzipSync(Buffer.from(JSON.stringify({ subs }, null, 2), 'utf8')));
+  const r6 = await runNode('scripts/send-push.js', Object.assign({}, baseEnv, { SUBS_FILE: 'test-subs-tmp.gz.json', PUSH_ONLY_WHO: '1' }));
+  console.log(r6.out.split('\n').filter(Boolean).map((l) => '    ' + l).join('\n'));
+  check('能读取 gzip 订阅文件并发送', !/解析失败/.test(r6.out) && /成功 1/.test(r6.out), (r6.out.match(/\[汇总\].*/) || [])[0]);
+  check('gzip 文件中的失效订阅同样被清理', (() => {
+    try {
+      const raw = fs.readFileSync('test-subs-tmp.gz.json');
+      const buf = (raw[0] === 0x1f && raw[1] === 0x8b) ? zlib.gunzipSync(raw) : raw;
+      const doc = JSON.parse(buf.toString('utf8'));
+      return doc.subs.length === 2 && !doc.subs.some((s) => String(s.endpoint).endsWith('/2'));
+    } catch (e) { return false; }
+  })());
+
   server.close();
   try { fs.unlinkSync('test-subs-tmp.json'); } catch (_) {}
+  try { fs.unlinkSync('test-subs-tmp.gz.json'); } catch (_) {}
 }
 
 /* ============================================================ */

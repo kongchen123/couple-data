@@ -58,8 +58,52 @@ function readSubKeys(sub) {
   return { p256dh, auth };
 }
 
+// 这个订阅是不是用「当前」VAPID 公钥创建的。
+// 密钥轮换后，本机旧订阅还在也收不到推送——必须退订后用新公钥重订。
+// 拿不到 applicationServerKey 时按匹配处理，避免在不支持该属性的浏览器里每次重订。
+function subUsesCurrentVapid(sub) {
+  try {
+    const key = sub && sub.options && sub.options.applicationServerKey;
+    if (!key) return true;
+    const cur = urlB64ToUint8Array(VAPID_PUBLIC_KEY);
+    const got = new Uint8Array(key);
+    if (got.length !== cur.length) return false;
+    for (let i = 0; i < cur.length; i++) if (got[i] !== cur[i]) return false;
+    return true;
+  } catch (e) {
+    return true;
+  }
+}
+
+// 用户主动点过「关闭通知」的标记。
+// iOS 退订后系统通知权限仍是 granted，不能只靠权限判断状态；
+// 有了这个标记，自动自愈才不会把用户主动关掉的通知又打开。
+const NOTIFY_OFF_KEY = 'coupleNotifyOff';
+function notifyOffByUser() {
+  try { return localStorage.getItem(NOTIFY_OFF_KEY) === '1'; } catch (e) { return false; }
+}
+function setNotifyOffByUser(off) {
+  try {
+    if (off) localStorage.setItem(NOTIFY_OFF_KEY, '1');
+    else localStorage.removeItem(NOTIFY_OFF_KEY);
+  } catch (e) {}
+}
+
+// 本机订阅的真实状态：{ has, stale }。null=还没确认过。
+// stale=true 表示有订阅，但它是用旧 VAPID 公钥登记的，收不到当前发送端的推送。
+let notifySubState = null;
+let notifySubSeq = 0;
+let notifySubChecking = false;
+
+function setNotifySubState(st) {
+  notifySubSeq++;
+  notifySubState = st;
+}
+
 // 读取云端已有订阅，按 endpoint 去重后 upsert 本机这一条
-async function upsertSubscription(sub) {
+// dropEndpoint：本次要顺手移除的旧订阅 endpoint（VAPID 轮换 / 重订时传），
+// 避免云端残留一条永远收不到、还会让发送端报错的旧记录。
+async function upsertSubscription(sub, dropEndpoint) {
   let list = [];
   let sha = null;
   try {
@@ -82,6 +126,7 @@ async function upsertSubscription(sub) {
     ua: navigator.userAgent.slice(0, 120),
     updatedAt: Date.now(),
   };
+  if (dropEndpoint) list = list.filter((x) => x && x.endpoint !== dropEndpoint);
   const idx = list.findIndex((x) => x && x.endpoint === sub.endpoint);
   if (idx >= 0) list[idx] = item; else list.push(item);
   // 只保留最近 10 条，防止无效订阅无限堆积
@@ -117,19 +162,28 @@ async function enablePush() {
     return;
   }
 
+  setNotifyOffByUser(false);
   const badge = $('notifyBadge');
   if (badge) { badge.className = 'cache-badge busy'; badge.textContent = '正在订阅…'; }
 
   try {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    let oldEndpoint = '';
+    // 密钥轮换后旧订阅还在本机，但发送端已换私钥：这种订阅必须退掉重订。
+    if (sub && !subUsesCurrentVapid(sub)) {
+      oldEndpoint = sub.endpoint;
+      try { await sub.unsubscribe(); } catch (e) { console.warn('退订旧订阅失败', e); }
+      sub = null;
+    }
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY),
       });
     }
-    await upsertSubscription(sub);
+    await upsertSubscription(sub, oldEndpoint);
+    setNotifySubState({ has: true, stale: false });
     toast('✅ 已开启通知，TA 更新时会提醒你');
   } catch (e) {
     toast('订阅失败：' + e.message);
@@ -138,24 +192,71 @@ async function enablePush() {
   renderNotifyState();
 }
 
-// 自愈：本机已有订阅，但云端那条记录缺 p256dh/auth（旧版本 bug 留下的脏数据），
-// 就重新登记一次。页面每次打开自动跑，用户无需手动关闭再开启。
+// 自愈（页面每次打开自动跑）：
+//  1) 本机订阅丢了但系统权限还在（且用户没主动关闭）→ 自动补订；
+//  2) VAPID 公钥轮换过、本机是旧订阅 → 退订并换成新公钥的订阅；
+//  3) 本机订阅正常但云端记录缺 p256dh/auth（旧版本 bug 留下的脏数据）→ 重新登记。
 async function healSubscription() {
   if (!pushSupported()) return;
   if (!cloudReady()) return;
   if (!isStandalone()) return;
   try {
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
-    if (!sub) return;
+    let sub = await reg.pushManager.getSubscription();
+    let perm = 'default';
+    try { perm = Notification.permission; } catch (e) {}
+
+    // 1) 本机订阅丢了（iOS 清理 / 重装桌面图标 / 浏览器重建注册等）：
+    //    系统权限还在，且用户没主动关闭过通知 → 自动补订，不用再让用户找按钮。
+    if (!sub) {
+      if (perm !== 'granted' || notifyOffByUser()) {
+        setNotifySubState({ has: false, stale: false });
+        paintNotifyState();
+        return;
+      }
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+      await upsertSubscription(sub);
+      setNotifySubState({ has: true, stale: false });
+      paintNotifyState();
+      console.log('[notify] 本机订阅丢失，已自动重新订阅');
+      toast('通知已恢复 ✅');
+      return;
+    }
+
+    // 2) VAPID 公钥轮换过：旧订阅必须退订重签，否则发送端的新私钥会被推送服务拒绝。
+    if (!subUsesCurrentVapid(sub)) {
+      const oldEndpoint = sub.endpoint;
+      await sub.unsubscribe();
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+      await upsertSubscription(sub, oldEndpoint);
+      setNotifySubState({ has: true, stale: false });
+      paintNotifyState();
+      console.log('[notify] VAPID 公钥已轮换，已用新公钥重新订阅');
+      toast('通知已恢复 ✅');
+      return;
+    }
+
+    // 3) 云端记录缺密钥（旧版本 bug 留下的脏记录）：重新登记一次。
     let list = [];
     try {
       const r = await ghGet(SUBS_PATH);
       if (r.data && Array.isArray(r.data.subs)) list = r.data.subs;
     } catch (e) { return; }
     const cur = list.find((x) => x && x.endpoint === sub.endpoint);
-    if (cur && cur.keys && cur.keys.p256dh && cur.keys.auth) return; // 正常，无需处理
+    if (cur && cur.keys && cur.keys.p256dh && cur.keys.auth) {
+      setNotifySubState({ has: true, stale: false });
+      paintNotifyState();
+      return; // 正常，无需处理
+    }
     await upsertSubscription(sub);
+    setNotifySubState({ has: true, stale: false });
+    paintNotifyState();
     console.log('[notify] 已补全云端订阅密钥', cur ? '(修复旧记录)' : '(新增记录)');
     toast('通知已就绪 ✅');
   } catch (e) {
@@ -164,10 +265,18 @@ async function healSubscription() {
 }
 
 async function disablePush() {
+  // 先记下「是用户自己关的」：iOS 退订不会撤销系统通知权限，
+  // 没有这个标记，下次打开会被自动补订重新打开。
+  setNotifyOffByUser(true);
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
-    if (!sub) { toast('本机未订阅'); renderNotifyState(); return; }
+    if (!sub) {
+      setNotifySubState({ has: false, stale: false });
+      toast('这台设备还没有订阅通知');
+      renderNotifyState();
+      return;
+    }
     const endpoint = sub.endpoint;
     await sub.unsubscribe();
     // 从云端列表里移除这一条
@@ -180,6 +289,7 @@ async function disablePush() {
         }
       } catch (e) { console.warn('清理云端订阅失败', e); }
     }
+    setNotifySubState({ has: false, stale: false });
     toast('已关闭通知');
   } catch (e) {
     toast('关闭失败：' + e.message);
@@ -239,8 +349,12 @@ async function diagnosePush() {
   let sub = null;
   try {
     sub = await reg.pushManager.getSubscription();
-    if (sub) ok('已有订阅', sub.endpoint.slice(0, 60) + '…');
-    else info('暂无订阅', '将尝试新建');
+    if (sub) {
+      ok('已有订阅', sub.endpoint.slice(0, 60) + '…');
+      if (!subUsesCurrentVapid(sub)) {
+        no('订阅密钥', '不是当前推送公钥创建的（密钥轮换过），需要重新开启通知');
+      }
+    } else info('暂无订阅', '将尝试新建');
   } catch (e) {
     no('读取订阅失败', e.name + ': ' + e.message);
   }
@@ -319,8 +433,36 @@ function copyNotifyDiag() {
     navigator.clipboard.writeText(text).then(() => toast('诊断信息已复制')).catch(fallback);
   } else fallback();
 }
-// 渲染通知卡片状态
+// 确认本机订阅：有没有订阅、是不是用当前 VAPID 公钥创建的。
+// 不能只看 Notification.permission —— 退订后权限仍是 granted，会误显示「已开启」，
+// 还把「开启通知」按钮藏掉，用户点「关闭」只会得到「本机未订阅」的死路。
+async function detectNotifySub() {
+  const seq = ++notifySubSeq;
+  let st;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    st = { has: !!sub, stale: !!(sub && !subUsesCurrentVapid(sub)) };
+  } catch (e) {
+    st = { has: false, stale: false };
+  }
+  if (seq !== notifySubSeq) return;
+  notifySubState = st;
+  paintNotifyState();
+}
+
+// 对外入口：先按已知状态画，再异步确认一次真实订阅
 function renderNotifyState() {
+  paintNotifyState();
+  if (!pushSupported() || notifySubChecking) return;
+  notifySubChecking = true;
+  detectNotifySub()
+    .catch((e) => console.warn('确认通知订阅失败', e))
+    .finally(() => { notifySubChecking = false; });
+}
+
+// 按当前已知状态画通知卡片（异步确认由上面的 renderNotifyState 触发）
+function paintNotifyState() {
   if (typeof renderSetupChecklist === 'function') renderSetupChecklist();
   const badge = $('notifyBadge');
   const whoEl = $('notifyWho');
@@ -367,6 +509,29 @@ function renderNotifyState() {
   }
   const perm = Notification.permission;
   if (perm === 'granted') {
+    if (!notifySubState) {
+      badge.className = 'cache-badge busy';
+      badge.textContent = '正在确认通知状态…';
+      showMain(false); showOff(false);
+      if (tips) tips.textContent = '正在确认这台设备是否真的订阅了通知…';
+      return;
+    }
+    if (!notifySubState.has) {
+      badge.className = 'cache-badge warn';
+      badge.textContent = '系统已允许，但本机未订阅';
+      showMain(true, '开启浏览器通知', () => enablePush());
+      showOff(false);
+      if (tips) tips.textContent = '系统通知权限还在，但这台设备没有订阅记录。点「开启浏览器通知」重新订阅即可；推送密钥更新后也需要这样重订一次。';
+      return;
+    }
+    if (notifySubState.stale) {
+      badge.className = 'cache-badge warn';
+      badge.textContent = '通知订阅已过期，需要重新开启';
+      showMain(true, '重新开启通知', () => enablePush());
+      showOff(true);
+      if (tips) tips.textContent = '推送密钥更新过，这台设备的旧订阅收不到新通知；点「重新开启通知」会自动换成新订阅。';
+      return;
+    }
     badge.className = 'cache-badge ok';
     badge.textContent = '✅ 通知已开启';
     showMain(false); showOff(true);
@@ -521,8 +686,12 @@ async function syncNow() {
 }
 // 通知步骤是否完成：支持通知且权限已授予
 function setupNotifyDone() {
-  try { return !!(typeof pushSupported === 'function' && pushSupported() && Notification.permission === 'granted'); }
-  catch (e) { return false; }
+  try {
+    if (!(typeof pushSupported === 'function' && pushSupported() && Notification.permission === 'granted')) return false;
+    // 权限 granted 不等于已订阅：确认过本机订阅后，以实际订阅为准。
+    if (notifySubState) return !!(notifySubState.has && !notifySubState.stale);
+    return true;
+  } catch (e) { return false; }
 }
 // 初始化清单第 3 步：按环境选择直接开启，或打开通知分区查看指引
 function startNotifySetup() {

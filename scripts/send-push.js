@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
+const zlib = require('zlib');
 
 const SUBS_FILE = process.env.SUBS_FILE || 'push-subs.json';
 const VAPID_PRIVATE = (process.env.VAPID_PRIVATE_KEY || '').trim();
@@ -191,7 +192,12 @@ async function main() {
 
   let doc;
   try {
-    doc = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
+    // 前端 ghPut 会把数据文件（含 push-subs.json）按 gzip 存储；这里两种格式都读，
+    // 否则订阅文件是 gzip 时所有推送都会报「订阅文件解析失败」。
+    // 写回统一用明文 JSON（前端 ghGet 两种格式都能读）。
+    const raw = fs.readFileSync(SUBS_FILE);
+    const buf = (raw[0] === 0x1f && raw[1] === 0x8b) ? zlib.gunzipSync(raw) : raw;
+    doc = JSON.parse(buf.toString('utf8'));
   } catch (e) {
     console.error('[FAIL] 订阅文件解析失败:', e.message);
     process.exit(1);

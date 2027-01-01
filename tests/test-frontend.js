@@ -216,10 +216,40 @@ if (fnMatch) {
         check(`padding 正确（输入 ${n} 字节）`, false, '输出不匹配');
       }
     }
+
+    // 订阅密钥与当前 VAPID 公钥的匹配判断（密钥轮换后旧订阅要能识别出来）
+    const sm = html.match(/function subUsesCurrentVapid\(sub\)\s*\{[\s\S]*?\n\}/);
+    check('找到 subUsesCurrentVapid 实现', !!sm);
+    if (sm) {
+      const subUsesCurrentVapid = new Function('urlB64ToUint8Array', 'VAPID_PUBLIC_KEY',
+        sm[0] + '; return subUsesCurrentVapid;')(fn, pk);
+      const cur = fn(pk);
+      const good = { options: { applicationServerKey: cur.buffer.slice(0) } };
+      const bad = { options: { applicationServerKey: new Uint8Array(cur).fill(0).buffer } };
+      const noKey = { options: {} };
+      check('当前 VAPID 公钥的订阅判定为匹配', subUsesCurrentVapid(good) === true);
+      check('旧 VAPID 公钥的订阅判定为不匹配', subUsesCurrentVapid(bad) === false);
+      check('拿不到 applicationServerKey 时按匹配处理', subUsesCurrentVapid(noKey) === true);
+    }
   } catch (e) {
     check('urlB64ToUint8Array 可执行', false, e.message);
   }
 }
+
+/* ---------- 11. 本机订阅状态与 VAPID 轮换自愈 ---------- */
+console.log('\n--- 11) 本机订阅状态与 VAPID 轮换自愈 ---');
+check('通知状态会实际检查本机订阅（不只看权限）',
+  /async function detectNotifySub[\s\S]{0,500}getSubscription/.test(html) &&
+  /function renderNotifyState[\s\S]{0,300}detectNotifySub/.test(html));
+check('权限已授但本机未订阅时仍提供开启按钮',
+  html.includes('系统已允许，但本机未订阅') &&
+  /showMain\(true, '开启浏览器通知'/.test(html));
+check('旧 VAPID 订阅会被识别并退订重订',
+  /function subUsesCurrentVapid[\s\S]{0,500}applicationServerKey/.test(html) &&
+  /subUsesCurrentVapid\(sub\)[\s\S]{0,200}unsubscribe/.test(html));
+check('主动关闭通知会留下本机标记', /setNotifyOffByUser\(true\)/.test(html));
+check('自动补订会尊重主动关闭标记', /if \(perm !== 'granted' \|\| notifyOffByUser\(\)\)/.test(html));
+check('首页清单按实际订阅判断通知完成', /function setupNotifyDone[\s\S]{0,500}notifySubState/.test(html));
 
 /* ---------- 10. 仓库指向 ---------- */
 console.log('\n--- 10) 仓库配置 ---');
